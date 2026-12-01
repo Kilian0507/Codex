@@ -3536,6 +3536,12 @@ body.lsv07i-fullscreen .site{
 .meld-r-staffel th,.meld-r-staffel td{background:rgba(60,126,252,0.05) !important}
 .meld-r-extern .meld-r-n{color:var(--c-text-3)}
 .meld-r-warn{color:var(--c-warn);font-weight:600}
+.meld-r-abs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.meld-abs{min-width:28px;height:26px;padding:0 6px;border-radius:13px;border:1px solid var(--c-line);background:var(--c-white);
+  color:var(--c-text-3);font:600 12px/1 inherit;cursor:pointer;text-decoration:line-through}
+.meld-abs.an{background:var(--c-blue);border-color:var(--c-blue);color:#fff;text-decoration:none}
+.meld-abs:disabled{cursor:default;opacity:.7}
+.meld-abs:focus-visible{outline:2px solid var(--c-blue);outline-offset:2px}
 
 /* ── DSV7-Ausschreibung im Wettkampf-Editor (9.17.0) ─────────────── */
 .mwke-dsv7{border:1px dashed var(--c-line);border-radius:var(--r-md);padding:8px 10px 10px;margin-bottom:10px}

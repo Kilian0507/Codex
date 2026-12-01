@@ -6669,6 +6669,8 @@ function meldLaden(vorgabe){
     Meld.liste=(rg.data&&rg.data.wettkampfliste)||[];
     Meld.darfListe=!!(rg.data&&rg.data.darf_liste);
     Meld.ohne=$.isArray(rg.data&&rg.data.kopf&&rg.data.kopf.ohne_wk)?rg.data.kopf.ohne_wk:[];
+    Meld.aus={};
+    $.each((rg.data&&rg.data.kopf&&rg.data.kopf.abschnitte_aus)||{},function(sid,l){ if($.isArray(l)&&l.length) Meld.aus[String(sid)]=$.map(l,String); });
     Meld.wklOffen=false;
     if(vorgabe){ Meld.zeilen=vorgabe; }
     else{
@@ -6713,7 +6715,7 @@ function meldVorbereiten(){
     idx['l:'+n]=spalten.length;
     spalten.push({key:'l:'+n, liste:true, nr:e.nr, abschnitt:e.abschnitt||'', strecke:e.strecke||'',
       ist_staffel:!!+e.ist_staffel, geschlecht:e.geschlecht||'', jg_von:+e.jg_von||0, jg_bis:+e.jg_bis||0,
-      wertungen:$.isArray(e.wertungen)&&e.wertungen.length?e.wertungen:null, pflicht:$.isArray(e.pflicht)?e.pflicht:[]});
+      wertungen:$.isArray(e.wertungen)&&e.wertungen.length?e.wertungen:null, pflicht:$.isArray(e.pflicht)?e.pflicht:[], dsv7:e.quelle==='dsv7'});
   });
   var kader={}; $.each(Meld.schwimmer||[],function(i,s){ kader[s.id]=s; });
   var h={abweichend:[],doppelt:[],art:[],weg:{}}, gesehen={}, behalten=[];
@@ -6763,8 +6765,20 @@ function meldJgText(sp){
   return '';
 }
 
-// Darf dieser Schwimmer in diesem Wettkampf starten?
+// Startet der Schwimmer in diesem Abschnitt? (nur mit DSV7 auswählbar)
+function meldStartetIn(sid,abschnitt){ return $.inArray(String(abschnitt),Meld.aus&&Meld.aus[String(sid)]||[])<0; }
+// Abschnitte, die sich je Schwimmer wählen lassen: die der DSV7-Wettkämpfe
+function meldDsv7Abschnitte(){
+  var a=[];
+  $.each(Meld.spalten||[],function(i,sp){ if(sp.liste&&sp.dsv7&&sp.abschnitt&&$.inArray(sp.abschnitt,a)<0) a.push(sp.abschnitt); });
+  return a.sort(function(x,y){ return (parseInt(x,10)||0)-(parseInt(y,10)||0)||String(x).localeCompare(String(y)); });
+}
+
+// Darf dieser Schwimmer in diesem Wettkampf starten? Geprüft wird nur,
+// was aus einer DSV7-Ausschreibung stammt — eine Hand-Liste ist Information.
 function meldDarf(s,sp){
+  if(!sp.dsv7) return {ok:true,warn:''};
+  if(sp.abschnitt&&!meldStartetIn(s.id,sp.abschnitt)) return {ok:false,grund:'Startet nicht in Abschnitt '+sp.abschnitt};
   var w=[];
   if(sp.geschlecht==='M'||sp.geschlecht==='W'){
     var g=s.geschlecht||'', soll=sp.geschlecht==='M'?'männlich':'weiblich';
@@ -6907,7 +6921,7 @@ function meldWklHtml(){
   h+='<span style="flex:1"></span><button type="button" class="i-btn i-btn-g i-btn-sm" id="meld-wkl-abbrechen">Abbrechen</button>'
     +'<button type="button" class="i-btn i-btn-p i-btn-sm" id="meld-wkl-speichern">'+(nurWahl?'Auswahl speichern':'Liste speichern')+'</button></div>'
     +'<div class="i-lbl-hint">„Wir starten" gilt nur für '+esc(mann)+': Nicht angehakte Wettkämpfe verschwinden aus dem Raster, schon gemeldete Starts bleiben sichtbar.'
-    +(nurWahl?' Die Liste selbst darf hier nur ändern, wer für eine der Mannschaften dieses Wettkampfs melden darf.':' Jahrgänge: der ältere zuerst, z. B. 2010 bis 2014. Leer heisst: alle. Geschlecht „mixed" gilt für gemischte Staffeln.')+'</div>';
+    +(nurWahl?' Die Liste selbst darf hier nur ändern, wer für eine der Mannschaften dieses Wettkampfs melden darf.':' Jahrgänge: der ältere zuerst, z. B. 2010 bis 2014. Leer heisst: alle. Geschlecht und Jahrgänge einer von Hand angelegten Liste sind nur Information — geprüft wird nur mit einer DSV7-Ausschreibung.')+'</div>';
   return h+'</div>';
 }
 
@@ -6980,6 +6994,7 @@ function meldTabelle(schonGelesen){
   };
 
   var such=(f.suche||'').toLowerCase().trim();
+  var absListe=meldDsv7Abschnitte();
   var leute=$.map(Meld.schwimmer||[],function(s){ return s; });
   $.each(Meld.hinweise&&Meld.hinweise.weg||{},function(sid,name){
     var z0=$.grep(Meld.zeilen,function(z){ return !z.ist_staffel&&String(z.schwimmer_id)===String(sid); })[0]||{};
@@ -7000,7 +7015,12 @@ function meldTabelle(schonGelesen){
       +(s.jahrgang?'Jg. '+esc(String(s.jahrgang)):'Jg. unbekannt')
       +(s.geschlecht==='W'?' · w':s.geschlecht==='M'?' · m':'')
       +(s.extern?' · nicht mehr in der Mannschaft':'')
-      +(s.dsv_id_fehlt?' · <span class="meld-r-warn" title="Ohne DSV-ID nimmt der Ausrichter die Meldung meist nicht an.">ohne DSV-ID</span>':'')+'</div></th>'
+      +(s.dsv_id_fehlt?' · <span class="meld-r-warn" title="Ohne DSV-ID nimmt der Ausrichter die Meldung meist nicht an.">ohne DSV-ID</span>':'')+'</div>'
+      +(absListe.length&&!s.extern?'<div class="meld-r-abs" role="group" aria-label="Abschnitte, in denen '+esc(s.name||'')+' startet">'+$.map(absListe,function(a){
+          var an=meldStartetIn(s.id,a);
+          return '<button type="button" class="meld-abs'+(an?' an':'')+'" data-sid="'+s.id+'" data-a="'+esc(a)+'" aria-pressed="'+(an?'true':'false')+'"'
+            +' title="Abschnitt '+esc(a)+': '+(an?'startet':'startet nicht')+'"'+(darfEdit?'':' disabled')+'>'+esc(a)+'</button>';
+        }).join('')+'</div>':'')+'</th>'
       +'<td class="meld-r-attest">'+(s.extern?'<span class="i-muted">–</span>'
         :'<input type="date" class="i-ctl meld-attest meld-r-att'+meldAttestKlasse(att,stichtag)+'" data-sid="'+s.id+'" value="'+esc(att)+'" title="'+esc(meldAttestHinweis(att,stichtag))+'" aria-label="Attest gültig bis, '+esc(s.name||'')+'"'+(darfEdit?'':' disabled')+' data-no-save>')+'</td>';
     $.each(einzel,function(_,i){ h+=meldZelleHtml(s,spalten[i],i,darfEdit); });
@@ -7020,9 +7040,12 @@ function meldTabelle(schonGelesen){
   h+='</tbody></table></div>'
     +'<div class="i-lbl-hint" style="margin-top:10px">Häkchen setzen = Start melden. Meldezeit freiwillig, '
     +'Format Minuten:Sekunden,Hundertstel — z. B. 1:02,45 oder 32,10. „–" heisst: passt nicht (Geschlecht oder Jahrgang). '
-    +'„Attest bis" kommt aus den Stammdaten und gilt geändert nur für diese Meldung.</div>';
-  var $box=$('#meld-tab-inhalt'), links=$box.find('.meld-raster-wrap').scrollLeft()||0;
+    +'„Attest bis" kommt aus den Stammdaten und gilt geändert nur für diese Meldung.'
+    +(absListe.length?' Die Knöpfe beim Namen sind die Abschnitte: blau = startet. Wer einen Abschnitt nicht schwimmt, lässt sich dort nicht melden.':'')
+    +($.grep(spalten,function(sp){ return sp.liste&&!sp.dsv7; }).length?' Wettkämpfe aus einer von Hand angelegten Liste werden nicht geprüft (Geschlecht, Jahrgang) — das geht nur mit einer DSV7-Ausschreibung.':'')+'</div>';
+  var $box=$('#meld-tab-inhalt'), $alt=$box.find('.meld-raster-wrap'), links=$alt.scrollLeft()||0, oben=$alt.scrollTop()||0;
   $box.html(h);
+  $box.find('.meld-raster-wrap').scrollTop(oben);
   $box.find('.meld-wkl-nurwahl .meld-wkl-f').not('.meld-wkl-wir-cb').prop('disabled',true);
   $box.find('.meld-raster-wrap').scrollLeft(links);
   meldSumme();
@@ -7031,6 +7054,15 @@ function meldTabelle(schonGelesen){
 /* ── Raster bedienen ── */
 $(document).on('change','#meld-f-abschnitt',function(){ Meld.filter.abschnitt=$(this).val(); meldTabelle(); });
 $(document).on('change','#meld-f-alle',function(){ Meld.filter.alle=this.checked; meldTabelle(); });
+$(document).on('click','.meld-abs',function(){
+  var sid=String($(this).data('sid')), a=String($(this).data('a'));
+  Meld.aus=Meld.aus||{};
+  var l=Meld.aus[sid]||[];
+  if($.inArray(a,l)<0) l.push(a); else l=$.grep(l,function(x){ return x!==a; });
+  if(l.length) Meld.aus[sid]=l; else delete Meld.aus[sid];
+  meldTabelle();
+  $('#meld-tab-inhalt .meld-abs[data-sid="'+sid+'"][data-a="'+a.replace(/"/g,'\\"')+'"]').trigger('focus');
+});
 function meldOhneSet(){ var m={}; $.each(Meld.ohne||[],function(i,n){ m[meldNrNorm(n)]=1; }); return m; }
 $(document).on('input','#meld-f-suche',function(){
   Meld.filter.suche=$(this).val();
@@ -7259,10 +7291,21 @@ $('#meld-tab-speichern').on('click',function(){
     if($f.length&&$f.is(':visible')) feldFehler(text,$f); else toast(text,'err');
     return;
   }
+  var unzulaessig=null;
+  $.each(Meld.zeilen,function(i,z){
+    if(z.ist_staffel) return;
+    var sp=(Meld.spalten||[])[z.c], s=meldSchwimmer(z.schwimmer_id);
+    if(sp&&s){ var d=meldDarf(s,sp); if(!d.ok){ unzulaessig={z:z,sp:sp,grund:d.grund}; return false; } }
+  });
+  if(unzulaessig){
+    toast((unzulaessig.z.name||'?')+' · '+meldSpalteKurz(unzulaessig.sp)+': '+unzulaessig.grund+' — bitte das rot markierte Häkchen entfernen.','err');
+    return;
+  }
   meldOrdnen();
   var $b=$(this).beschaeftigt('Speichern…');
   ajax('lsv07i_meld_save_starts',{
     meldung_id:Meld.kopf.id,
+    abschnitte_aus:JSON.stringify(Meld.aus||{}),
     starts:JSON.stringify($.map(Meld.zeilen,function(z){
       if(z.ist_staffel){
         return { ist_staffel:1, schwimmer_id:0, abschnitt:z.abschnitt||'', wettkampf_nr:z.wettkampf_nr||'', strecke:z.strecke||'' };

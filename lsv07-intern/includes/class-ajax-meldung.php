@@ -90,6 +90,10 @@ class LSV07I_Ajax_Meldung {
             if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_meldung LIKE 'ohne_wk'" ) ) {
                 $wpdb->query( "ALTER TABLE {$p}lsv07i_meldung ADD COLUMN ohne_wk TEXT NULL AFTER wettkampfnummern" );
             }
+            // 9.19.0: Abschnitte, in denen ein Schwimmer NICHT startet (nur mit DSV7)
+            if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_meldung LIKE 'abschnitte_aus'" ) ) {
+                $wpdb->query( "ALTER TABLE {$p}lsv07i_meldung ADD COLUMN abschnitte_aus TEXT NULL AFTER ohne_wk" );
+            }
             return;
         }
         $wpdb->query( "CREATE TABLE IF NOT EXISTS {$p}lsv07i_meldung (
@@ -99,6 +103,7 @@ class LSV07I_Ajax_Meldung {
             abschnitte       TINYINT UNSIGNED NOT NULL DEFAULT 1,
             wettkampfnummern SMALLINT UNSIGNED NOT NULL DEFAULT 1,
             ohne_wk          TEXT NULL,
+            abschnitte_aus   TEXT NULL,
             angelegt_von     BIGINT UNSIGNED NOT NULL DEFAULT 0,
             angelegt_am      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             geaendert_am     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -391,12 +396,30 @@ class LSV07I_Ajax_Meldung {
         ), ARRAY_A );
 
         $kopf['ohne_wk'] = self::ohne_lesen( $kopf['ohne_wk'] ?? null );
+        $kopf['abschnitte_aus'] = (object) self::aus_lesen( $kopf['abschnitte_aus'] ?? null );
         wp_send_json_success( [
             'kopf'           => $kopf,
             'starts'         => $starts ?: [],
             'wettkampfliste' => self::wkl_laden( (int) $kopf['wettkampf_id'] ),
             'darf_liste'     => self::darf( LSV07I_Permissions::SCHWIMMEN_MELDUNG_EDIT ) && self::darf_wettkampf( (int) $kopf['wettkampf_id'] ),
         ] );
+    }
+
+    /** Abschnitte je Schwimmer, in denen er NICHT startet: [ sid => [ "2", … ] ]. */
+    private static function aus_lesen( $json ) {
+        $a = json_decode( (string) $json, true );
+        if ( ! is_array( $a ) ) return [];
+        $out = [];
+        foreach ( $a as $sid => $liste ) {
+            if ( ! ctype_digit( (string) $sid ) || ! is_array( $liste ) ) continue;
+            $l = [];
+            foreach ( $liste as $ab ) {
+                if ( is_int( $ab ) ) $ab = (string) $ab;
+                if ( is_string( $ab ) && $ab !== '' && strlen( $ab ) <= 20 && ! in_array( $ab, $l, true ) ) $l[] = $ab;
+            }
+            if ( $l ) $out[ (int) $sid ] = $l;
+        }
+        return $out;
     }
 
     /** Abgewählte Wettkampfnummern einer Meldung (normalisiert); leer = alle gewählt. */
@@ -576,6 +599,29 @@ class LSV07I_Ajax_Meldung {
         $schon = [];
         $fehler = function ( $text ) { wp_send_json_error( [ 'message' => $text ] ); };
 
+        /* 9.19.0: Abschnitte je Schwimmer — nur für Wettkämpfe aus einer
+           DSV7-Ausschreibung. Gespeichert wird, wo jemand NICHT startet. */
+        $dsv7_abschnitte = [];
+        foreach ( $wkl as $e ) if ( $e['quelle'] === 'dsv7' && $e['abschnitt'] !== '' ) $dsv7_abschnitte[ $e['abschnitt'] ] = true;
+        $aus = self::aus_lesen( $kopf['abschnitte_aus'] ?? null );
+        $aus_neu = null;
+        if ( isset( $_POST['abschnitte_aus'] ) ) {
+            $roh_aus = json_decode( (string) wp_unslash( $_POST['abschnitte_aus'] ), true );
+            if ( ! is_array( $roh_aus ) ) wp_send_json_error( [ 'message' => 'Die Abschnitte sind nicht lesbar.' ] );
+            $aus = [];
+            foreach ( $roh_aus as $aus_sid => $aus_liste ) {   // eigene Namen: $liste ist die Startliste
+                if ( ! ctype_digit( (string) $aus_sid ) || ! isset( $stamm[ (int) $aus_sid ] ) ) continue;
+                if ( ! is_array( $aus_liste ) || count( $aus_liste ) > 60 ) wp_send_json_error( [ 'message' => 'Die Abschnitte sind nicht lesbar.' ] );
+                $l = [];
+                foreach ( $aus_liste as $ab ) {
+                    $ab = self::kennung_pruefen( is_scalar( $ab ) ? (string) $ab : '' );
+                    if ( isset( $dsv7_abschnitte[ $ab ] ) && ! in_array( $ab, $l, true ) ) $l[] = $ab;
+                }
+                if ( $l ) $aus[ (int) $aus_sid ] = $l;
+            }
+            $aus_neu = $aus;
+        }
+
         $zeilen = [];
         $sort   = 0;
         foreach ( $liste as $eintrag ) {
@@ -616,9 +662,14 @@ class LSV07I_Ajax_Meldung {
             $sid = absint( $eintrag['schwimmer_id'] ?? 0 );
             if ( ! isset( $stamm[ $sid ] ) ) continue;   // fremder Schwimmer: überspringen
 
-            if ( $wk_e ) {
+            /* Geprüft wird nur, was aus einer DSV7-Ausschreibung stammt. Eine
+               von Hand angelegte Liste ist Information, keine Regel. */
+            if ( $wk_e && $wk_e['quelle'] === 'dsv7' ) {
                 $name = $stamm[ $sid ]['name'];
                 $sg   = $gesch[ $sid ] ?? '';
+                if ( $wk_e['abschnitt'] !== '' && in_array( $wk_e['abschnitt'], $aus[ $sid ] ?? [], true ) ) {
+                    $fehler( $name . ' startet nicht in Abschnitt ' . $wk_e['abschnitt'] . ' — Wettkampf ' . $wk_e['nr'] . ' geht so nicht.' );
+                }
                 if ( in_array( $wk_e['geschlecht'], [ 'M', 'W' ], true ) && in_array( $sg, [ 'M', 'W' ], true ) && $sg !== $wk_e['geschlecht'] ) {
                     $fehler( $name . ' darf in Wettkampf ' . $wk_e['nr'] . ' nicht starten (nur ' . ( $wk_e['geschlecht'] === 'M' ? 'männlich' : 'weiblich' ) . ').' );
                 }
@@ -630,6 +681,9 @@ class LSV07I_Ajax_Meldung {
                 } elseif ( $jg && ( ( $wk_e['jg_von'] && $jg < $wk_e['jg_von'] ) || ( $wk_e['jg_bis'] && $jg > $wk_e['jg_bis'] ) ) ) {
                     $fehler( $name . ' (Jahrgang ' . $jg . ') darf in Wettkampf ' . $wk_e['nr'] . ' nicht starten (Jahrgänge ' . self::jg_text( $wk_e ) . ').' );
                 }
+            }
+            if ( $wk_e ) {
+                $name = $stamm[ $sid ]['name'];
                 $schluessel = $sid . '|' . self::nr_norm( $wk_e['nr'] );
                 if ( isset( $schon[ $schluessel ] ) ) $fehler( $name . ' ist für Wettkampf ' . $wk_e['nr'] . ' doppelt gemeldet.' );
                 $schon[ $schluessel ] = true;
@@ -669,9 +723,9 @@ class LSV07I_Ajax_Meldung {
             }
         }
 
-        $wpdb->update( $p . 'lsv07i_meldung',
-            [ 'geaendert_am' => current_time( 'mysql' ) ],
-            [ 'id' => $meldung_id ], [ '%s' ], [ '%d' ] );
+        $felder = [ 'geaendert_am' => current_time( 'mysql' ) ];
+        if ( $aus_neu !== null ) $felder['abschnitte_aus'] = $aus_neu ? wp_json_encode( (object) $aus_neu ) : null;
+        $wpdb->update( $p . 'lsv07i_meldung', $felder, [ 'id' => $meldung_id ] );
 
         if ( class_exists( 'LSV07I_Log' ) ) {
             LSV07I_Log::write( 'meldung.starts', [
