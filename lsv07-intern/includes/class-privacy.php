@@ -799,6 +799,8 @@ class LSV07I_Privacy {
             [ 'lsv07i_personen_sparten_rolle',   [ [ 'person_id', 'person' ] ] ],
             [ 'lsv07i_personen_mannschaft',      [ [ 'person_id', 'person' ] ] ],
             [ 'lsv07i_personen_migration_log',   [ [ 'person_id', 'person' ] ] ],
+            /* Rückgängig-Sicherung einer Zusammenführung (verschlüsselt, läuft nach 30 Tagen ab): */
+            [ 'lsv07i_fusion',                   [ [ 'bleibt_id', 'person' ] ] ],
             [ 'lsv07i_tri_sportler_gruppe',      [ [ 'sportler_id', 'tri' ] ] ],
             [ 'lsv07i_tri_anwesenheit_eintraege',[ [ 'sportler_id', 'tri' ] ] ],
             [ 'lsv07i_tri_trainer_gruppe',       [ [ 'trainer_id', 'tri_trainer' ] ] ],

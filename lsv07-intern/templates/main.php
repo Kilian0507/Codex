@@ -1437,6 +1437,7 @@ if($cT||$cV):
    <div class="i-card-hd">Personen
     <span style="display:inline-flex;gap:6px;flex-wrap:wrap">
      <button id="pers-ansicht" class="i-btn i-btn-g" aria-pressed="false" title="Alle Daten aller Personen in einer Tabelle — direkt bearbeiten">Tabelle</button>
+     <button id="pers-fusion" class="i-btn i-btn-g" title="Doppelt angelegte Personen zu einer zusammenführen — 30 Tage rückgängig machbar">Doppelte zusammenführen</button>
      <button id="pers-add" class="i-btn i-btn-p">+ Person anlegen</button>
     </span>
    </div>
@@ -2971,6 +2972,11 @@ if($cT||$cV):
  <div class="i-mft"><button class="i-btn i-btn-r" data-close="m-wk">Abbrechen</button><button id="mwk-save" class="i-btn i-btn-p">Speichern</button></div>
 </div></div>
 
+<!-- Doppelte Personen zusammenführen (9.22.0) -->
+<div id="m-pers-fusion" class="i-ov"><div class="i-modal" style="max-width:820px">
+ <div class="i-mhd"><span>Doppelte Personen zusammenführen</span><button class="i-mx" data-close="m-pers-fusion">&#10005;</button></div>
+ <div class="i-mbd" id="pf-inhalt"></div>
+</div></div>
 <!-- Person anlegen/bearbeiten (Admin-Tab Personen) -->
 <div id="m-pers-adm" class="i-ov"><div class="i-modal" style="max-width:640px">
  <div class="i-mhd"><span id="m-pers-adm-ttl">Person anlegen</span><button class="i-mx" data-close="m-pers-adm">&#10005;</button></div>

@@ -2580,6 +2580,142 @@ $(document).on('click','#pt-speichern',function(){
 window.addEventListener('beforeunload',function(e){ if(PT.an&&ptDirtyAnzahl()){ e.preventDefault(); e.returnValue=''; } });
 
 
+/* ══ PERSONEN ZUSAMMENFÜHREN (9.22.0) ══════════════════════════════
+   Vorschläge → Vorschau (Feld für Feld wählen, was umzieht, was die
+   Fusion sperrt) → Zusammenführen. 30 Tage lang rückgängig. */
+var PF={personen:[],vorschau:null};
+function pfStart(){
+  openModal('m-pers-fusion');
+  $('#pf-inhalt').html('<span class="i-laedt i-muted">Lädt…</span>');
+  var fertig=0, vs=null, li=null, alle=null;
+  function zeigen(){
+    if(++fertig<3) return;
+    PF.personen=alle||[];
+    var h='<p class="i-lbl-hint" style="margin-top:0">Die <strong>bleibende</strong> Person übernimmt alles von der zweiten: Anwesenheiten, Meldungen, Bestzeiten, Dateien, Mannschaften, Rollen … Danach gibt es die zweite nicht mehr. '
+      +'Das lässt sich <strong>30 Tage lang rückgängig</strong> machen.</p>';
+    h+='<h4 class="pf-h">Vorschläge</h4>';
+    if(vs===null) h+='<div class="i-notice i-notice-r">Vorschläge konnten nicht geladen werden.</div>';
+    else if(!vs.length) h+='<p class="i-muted">Keine möglichen Doppelungen gefunden.</p>';
+    else{
+      h+='<div class="pf-liste">';
+      $.each(vs,function(i,pp){
+        h+='<div class="pf-paar"><span>'+esc(pp.a.name)+(pp.a.geburtsdatum?' <span class="i-muted">('+de(pp.a.geburtsdatum)+')</span>':'')+' ↔ '+esc(pp.b.name)+(pp.b.geburtsdatum?' <span class="i-muted">('+de(pp.b.geburtsdatum)+')</span>':'')
+          +'<br><span class="i-muted" style="font-size:12px">'+esc(pp.gruende.join(', '))+'</span></span>'
+          +'<button class="i-btn i-btn-g i-btn-sm pf-pruefen" data-a="'+pp.a.id+'" data-b="'+pp.b.id+'">Prüfen</button></div>';
+      });
+      h+='</div>';
+    }
+    var opt='<option value="">Person wählen…</option>'+$.map(PF.personen,function(p){ return '<option value="'+p.id+'">'+esc(p.nachname+', '+p.vorname)+(p.geburtsdatum?' ('+de(p.geburtsdatum)+')':'')+' #'+p.id+'</option>'; }).join('');
+    h+='<h4 class="pf-h">Selbst wählen</h4><div class="pf-wahl">'
+      +'<label>Bleibt<select id="pf-a" class="i-ctl">'+opt+'</select></label>'
+      +'<label>Wird übernommen<select id="pf-b" class="i-ctl">'+opt+'</select></label>'
+      +'<button id="pf-wahl-los" class="i-btn i-btn-p i-btn-sm">Prüfen</button></div>';
+    h+='<h4 class="pf-h">Letzte Zusammenführungen</h4>';
+    if(!li||!li.length) h+='<p class="i-muted">Noch keine.</p>';
+    else{
+      h+='<div class="pf-liste">';
+      $.each(li,function(i,f){
+        var st=f.status==='zurueck'?'zurückgenommen'+(f.zurueck_am?' am '+de(String(f.zurueck_am).slice(0,10)):''):f.status==='abgelaufen'?'Frist abgelaufen':'rückgängig bis '+de(String(f.bis).slice(0,10));
+        h+='<div class="pf-paar"><span>'+esc(f.weg)+' → '+esc(f.bleibt)+'<br><span class="i-muted" style="font-size:12px">'+de(String(f.am).slice(0,10))+(f.von?' · '+esc(f.von):'')+' · '+esc(st)+'</span></span>'
+          +(f.kann_zurueck?'<button class="i-btn i-btn-r i-btn-sm pf-zurueck" data-id="'+f.id+'" data-name="'+esc(f.weg)+'">Rückgängig</button>':'')+'</div>';
+      });
+      h+='</div>';
+    }
+    $('#pf-inhalt').html(h);
+  }
+  ajax('lsv07i_fusion_vorschlaege').done(function(r){ vs=r&&r.success?(r.data.paare||[]):null; }).always(zeigen);
+  ajax('lsv07i_fusion_liste').done(function(r){ li=r&&r.success?(r.data.fusionen||[]):[]; }).always(zeigen);
+  ajax('lsv07i_pers_personen_list').done(function(r){ alle=r&&r.success?((r.data&&r.data.rows)||[]):[]; }).always(zeigen);
+}
+$(document).on('click','#pers-fusion',function(){
+  if(PT.an&&ptDirtyAnzahl()){ toast('Bitte zuerst die Änderungen in der Tabelle speichern oder verwerfen.','err'); return; }
+  pfStart();
+});
+$(document).on('click','#pf-inhalt .pf-pruefen',function(){ pfVorschau(parseInt($(this).data('a'),10),parseInt($(this).data('b'),10)); });
+$(document).on('click','#pf-wahl-los',function(){
+  var a=parseInt($('#pf-a').val(),10)||0, b=parseInt($('#pf-b').val(),10)||0;
+  if(!a||!b||a===b){ toast('Bitte zwei verschiedene Personen wählen.','err'); return; }
+  pfVorschau(a,b);
+});
+function pfVorschau(a,b){
+  $('#pf-inhalt').html('<span class="i-laedt i-muted">Prüft…</span>');
+  ajax('lsv07i_fusion_vorschau',{bleibt:a,weg:b}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Nicht möglich.','err'); pfStart(); return; }
+    PF.vorschau=r.data; pfVorschauZeigen();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); pfStart(); });
+}
+function pfWertText(k,v){
+  if(v==='') return '<span class="i-muted">leer</span>';
+  if(k==='aktiv') return v==='1'?'aktiv':'inaktiv';
+  if(k==='geburtsdatum') return esc(de(v));
+  if(k==='geschlecht') return esc({W:'weiblich',M:'männlich',D:'divers'}[v]||v);
+  return esc(v).replace(/\n/g,'<br>');
+}
+function pfVorschauZeigen(){
+  var v=PF.vorschau, gesperrt=v.sperren.length||!v.tresor;
+  var h='<div class="pf-kopf"><span><strong>Bleibt:</strong> '+esc(v.a.name)+' #'+v.a.id+' · <strong>wird übernommen:</strong> '+esc(v.b.name)+' #'+v.b.id+'</span>'
+    +'<button id="pf-tauschen" class="i-btn i-btn-g i-btn-sm">Tauschen</button></div>';
+  $.each(v.sperren,function(i,s){ h+='<div class="i-notice i-notice-r">'+esc(s)+'</div>'; });
+  if(!v.tresor) h+='<div class="i-notice i-notice-r">Der Tresor kann gerade nicht verschlüsseln. Ohne sichere Rückgängig-Sicherung wird nicht zusammengeführt.</div>';
+  h+='<h4 class="pf-h">Welche Angaben bleiben?</h4><div class="i-twrap"><table class="pt-tab pf-tab"><thead><tr><th>Feld</th><th>'+esc(v.a.name)+' #'+v.a.id+'</th><th>'+esc(v.b.name)+' #'+v.b.id+'</th></tr></thead><tbody>';
+  $.each(v.werte,function(k,x){
+    var gleich=x.a===x.b, standard=x.a!==''?'a':'b';
+    h+='<tr><td>'+esc(x.label)+'</td>';
+    if(gleich) h+='<td colspan="2">'+pfWertText(k,x.a)+' <span class="i-muted" style="font-size:12px">(gleich)</span></td>';
+    else $.each(['a','b'],function(j,s){
+      h+='<td><label class="pf-radio"><input type="radio" name="pf-w-'+k+'" class="pf-w" data-k="'+k+'" value="'+s+'"'+(standard===s?' checked':'')+'> '+pfWertText(k,x[s])+'</label></td>';
+    });
+    h+='</tr>';
+  });
+  if(v.konten.a||v.konten.b){
+    h+='<tr><td>WordPress-Konto</td>';
+    if(v.konten.a&&v.konten.b&&v.konten.a.id!==v.konten.b.id) $.each(['a','b'],function(j,s){
+      h+='<td><label class="pf-radio"><input type="radio" name="pf-konto" class="pf-konto" value="'+v.konten[s].id+'"'+(s==='a'?' checked':'')+'> '+esc(v.konten[s].name)+'</label></td>';
+    });
+    else { var k1=v.konten.a||v.konten.b; h+='<td colspan="2">'+esc(k1.name)+'<input type="hidden" class="pf-konto-fest" value="'+k1.id+'"></td>'; }
+    h+='</tr>';
+  }
+  h+='</tbody></table></div>';
+  if(v.konten.a&&v.konten.b&&v.konten.a.id!==v.konten.b.id) h+='<p class="i-lbl-hint">Das andere Konto wird nicht gelöscht. Es ist danach nur keiner Person mehr zugeordnet.</p>';
+  if(v.legacy.length){
+    h+='<h4 class="pf-h">Datensätze</h4><ul class="pf-ul">'+$.map(v.legacy,function(l){ return '<li><strong>'+esc(l.art)+':</strong> '+esc(l.text)+'</li>'; }).join('')+'</ul>';
+  }
+  h+='<h4 class="pf-h">Was übernommen wird</h4>';
+  if(!v.verweise.length) h+='<p class="i-muted">Die zweite Person hat keine weiteren Einträge.</p>';
+  else h+='<ul class="pf-ul">'+$.map(v.verweise,function(x){ return '<li>'+esc(x.titel)+': '+x.anzahl+(x.regel?' <span class="'+(x.regel.indexOf('sperrt')>=0?'pf-rot':'i-muted')+'">— '+esc(x.regel)+'</span>':'')+'</li>'; }).join('')+'</ul>';
+  h+='<div class="pf-knoepfe"><button id="pf-zurueck-liste" class="i-btn i-btn-g">Zurück</button> '
+    +'<button id="pf-los" class="i-btn i-btn-p"'+(gesperrt?' disabled':'')+'>Zusammenführen</button></div>';
+  $('#pf-inhalt').html(h);
+}
+$(document).on('click','#pf-tauschen',function(){ var v=PF.vorschau; pfVorschau(v.b.id,v.a.id); });
+$(document).on('click','#pf-zurueck-liste',pfStart);
+$(document).on('click','#pf-los',function(){
+  var v=PF.vorschau; if(!v) return;
+  var werte={};
+  $.each(v.werte,function(k,x){ var s=$('#pf-inhalt .pf-w[data-k="'+k+'"]:checked').val()||(x.a!==''?'a':'b'); werte[k]=x.a===x.b?x.a:x[s]; });
+  var konto=$('#pf-inhalt .pf-konto:checked').val()||$('#pf-inhalt .pf-konto-fest').val()||0;
+  if(!confirm('„'+v.b.name+'" (#'+v.b.id+') in „'+v.a.name+'" (#'+v.a.id+') zusammenführen?\n\nAlle Einträge gehen auf die bleibende Person über, die zweite wird gelöscht. Rückgängig ist '+v.tage+' Tage lang möglich.')) return;
+  ajax('lsv07i_fusion_ausfuehren',{bleibt:v.a.id,weg:v.b.id,stand:v.stand,werte:JSON.stringify(werte),wp_user_id:konto}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Nicht zusammengeführt.','err'); return; }
+    toast(r.data.message||'Zusammengeführt.');
+    S_persAdm.items=[]; S_persAdm.wpUsers=[];
+    if(PT.an) ptLaden(); else loadAdmPersonen();
+    pfStart();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); });
+});
+$(document).on('click','#pf-inhalt .pf-zurueck',function(){
+  var id=$(this).data('id'), name=$(this).data('name');
+  if(!confirm('Zusammenführung zurücknehmen? „'+name+'" wird wieder eine eigene Person mit ihren Einträgen.\n\nWas seitdem an der bleibenden Person geändert wurde, bleibt erhalten.')) return;
+  ajax('lsv07i_fusion_zurueck',{id:id}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Nicht zurückgenommen.','err'); return; }
+    toast(r.data.message||'Zurückgenommen.');
+    S_persAdm.items=[]; S_persAdm.wpUsers=[];
+    if(PT.an) ptLaden(); else loadAdmPersonen();
+    pfStart();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); });
+});
+
+
 /* ══ SCHWIMMEN ══════════════════════════════════════════════════ */
 function loadSchwimmen(){
   // Schlägt das fehl, MUSS das sichtbar werden. Vorher wurde stillschweigend

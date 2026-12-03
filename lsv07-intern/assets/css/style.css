@@ -4629,3 +4629,16 @@ label.mwke-dok-upload,label.mwke-dok-ersetzen{cursor:pointer;margin:0}
 .pt-tab td.pt-leer{color:#9aa0b0;text-align:center}
 .pt-tab td.pt-lesen{font-size:12px;white-space:nowrap}
 .pt-angleichen{border:1px solid var(--c-line);background:transparent;border-radius:5px;cursor:pointer;padding:0 5px;margin-top:2px;color:inherit}
+
+/* Personen zusammenführen (9.22.0) */
+.pf-h{margin:16px 0 6px;font-size:14px}
+.pf-liste{display:flex;flex-direction:column;gap:6px}
+.pf-paar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid var(--c-line);border-radius:8px}
+.pf-wahl{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.pf-wahl label{display:flex;flex-direction:column;gap:4px;font-size:13px;flex:1;min-width:200px}
+.pf-kopf{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.pf-tab td{white-space:normal}
+.pf-radio{display:flex;gap:6px;align-items:flex-start;cursor:pointer}
+.pf-ul{margin:4px 0 0 18px;padding:0;font-size:13px}
+.pf-rot{color:var(--c-err)}
+.pf-knoepfe{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
