@@ -204,11 +204,136 @@ class LSV07I_Personen_Fusion {
         }
         $paare = array_values( $paare );
         usort( $paare, fn( $x, $y ) => count( $y['gruende'] ) <=> count( $x['gruende'] ) );
-        wp_send_json_success( [ 'paare' => array_slice( $paare, 0, 200 ) ] );
+        $paare = array_slice( $paare, 0, 200 );
+        $hk = self::herkunft( array_merge( array_map( fn( $pp ) => $pp['a']['id'], $paare ), array_map( fn( $pp ) => $pp['b']['id'], $paare ) ) );
+        foreach ( $paare as &$pp ) foreach ( [ 'a', 'b' ] as $s ) $pp[ $s ]['herkunft'] = $hk[ $pp[ $s ]['id'] ] ?? [ 'herkunft' => [], 'inaktiv' => [] ];
+        unset( $pp );
+        wp_send_json_success( [ 'paare' => $paare ] );
     }
 
     private static function kurz( $r ) {
         return [ 'id' => (int) $r['id'], 'name' => trim( $r['vorname'] . ' ' . $r['nachname'] ), 'geburtsdatum' => (string) $r['geburtsdatum'], 'aktiv' => (int) $r['aktiv'] ];
+    }
+
+    /* ── Herkunft (9.24.0) ─────────────────────────────────────────────── */
+
+    const QUELLE = [ 'mv_swimmers' => 'Schwimmer', 'lsv07i_trainer' => 'Trainer', 'lsv07i_tri_sportler' => 'Triathlon-Sportler',
+                     'lsv07i_tri_trainer' => 'Triathlon-Trainer', 'lsv07i_fit_sportler' => 'Fitness-Sportler', 'lsv07i_fit_trainer' => 'Fitness-Trainer' ];
+
+    private static function de( $dt ) {
+        $dt = (string) $dt;
+        return preg_match( '/^(\d{4})-(\d{2})-(\d{2})/', $dt, $m ) ? "$m[3].$m[2].$m[1]" : $dt;
+    }
+
+    /**
+     * Woher stammt eine Person, und warum ist sie (oder ihr Datensatz)
+     * inaktiv? Aus den Spuren, die es gibt: Umstellungs-Protokoll 6.6.0
+     * (mit dem ursprünglichen Namen), Protokoll (Einlesen, Anlegen und
+     * Löschen von Schwimmern/Trainern, Tabelle, automatisches Verknüpfen)
+     * und dem Anlegedatum. Was nur zeitlich passt, heisst „vermutlich".
+     * Das Protokoll reicht 180 Tage zurück.
+     *
+     * @return array [ person_id => [ 'herkunft' => string[], 'inaktiv' => string[] ] ]
+     */
+    public static function herkunft( array $ids ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+        if ( ! $ids ) return [];
+        $in = implode( ',', $ids );
+        $P = [];
+        foreach ( (array) $wpdb->get_results( "SELECT * FROM {$p}lsv07i_personen WHERE id IN ($in)", ARRAY_A ) as $r ) $P[ (int) $r['id'] ] = $r;
+        $out = [];
+        foreach ( $P as $id => $r ) $out[ $id ] = [ 'herkunft' => [], 'inaktiv' => [] ];
+        if ( ! $P ) return $out;
+
+        // 1. Umstellung 6.6.0 und (ab 9.24) automatisches Verknüpfen, je Person festgehalten
+        $mig = [];
+        if ( self::da( 'lsv07i_personen_migration_log' ) ) {
+            foreach ( (array) $wpdb->get_results( "SELECT * FROM {$p}lsv07i_personen_migration_log WHERE person_id IN ($in) AND aktion IN ('neu','erweitert','auto_neu','auto_verknuepft') ORDER BY zeitpunkt, id", ARRAY_A ) as $m ) {
+                $mig[ (int) $m['person_id'] ][] = $m;
+            }
+        }
+        // 2. Protokoll: Einlesen, Verknüpfen, Datensätze, Tabelle
+        $log = function ( $wo ) use ( $wpdb, $p ) {
+            if ( ! self::da( 'lsv07i_log' ) ) return [];
+            return (array) $wpdb->get_results( "SELECT aktion, ziel_typ, ziel_id, user_name, details, zeitpunkt FROM {$p}lsv07i_log WHERE $wo ORDER BY zeitpunkt, id", ARRAY_A );
+        };
+        $global = $log( "aktion LIKE 'import.%' OR aktion = 'personen.abgleich'" );
+        $leg = [];
+        foreach ( [ 'sw' => [ 'legacy_swimmer_id', 'schwimmer' ], 'tr' => [ 'legacy_trainer_id', 'trainer' ] ] as $art => [ $sp, $typ ] ) {
+            $lids = array_filter( array_map( fn( $r ) => (int) $r[ $sp ], $P ) );
+            if ( ! $lids ) continue;
+            foreach ( $log( $wpdb->prepare( 'ziel_typ = %s', $typ ) . " AND aktion IN ('$typ.create','$typ.delete') AND ziel_id IN ('" . implode( "','", $lids ) . "')" ) as $l ) $leg[ $typ ][ (string) $l['ziel_id'] ][] = $l;
+        }
+        $tab = [];
+        foreach ( $log( "aktion = 'personen.tabelle' AND ziel_typ = 'person' AND ziel_id IN ('" . implode( "','", array_keys( $P ) ) . "') AND details LIKE '%Aktiv%'" ) as $l ) $tab[ (string) $l['ziel_id'] ][] = $l;
+
+        foreach ( $P as $id => $r ) {
+            $h = &$out[ $id ]['herkunft'];
+            $neu_aus_umstellung = false;
+            foreach ( $mig[ $id ] ?? [] as $m ) {
+                $was = self::QUELLE[ $m['quelle'] ] ?? $m['quelle'];
+                $orig = trim( (string) $m['notiz'] );
+                switch ( $m['aktion'] ) {
+                    case 'neu':
+                        $neu_aus_umstellung = true;
+                        $t = 'Umstellung 6.6.0 am ' . self::de( $m['zeitpunkt'] ) . ': neu angelegt aus „' . $orig . '“';
+                        if ( in_array( $m['quelle'], [ 'lsv07i_trainer', 'lsv07i_tri_trainer' ], true ) ) $t .= ' — der Name stand in einem Feld und wurde geteilt (letztes Wort = Nachname)';
+                        $h[] = $t; break;
+                    case 'erweitert':       $h[] = 'Umstellung 6.6.0 am ' . self::de( $m['zeitpunkt'] ) . ': „' . $orig . '“ an diese Person gehängt'; break;
+                    case 'auto_neu':        $h[] = 'Automatisch angelegt am ' . self::de( $m['zeitpunkt'] ) . ' aus „' . $orig . '“ (kein eindeutiger Treffer)'; break;
+                    case 'auto_verknuepft': $h[] = 'Automatisch verknüpft am ' . self::de( $m['zeitpunkt'] ) . ': „' . $orig . '“'; break;
+                }
+            }
+            $hat_eigene_spur = $neu_aus_umstellung || array_filter( $mig[ $id ] ?? [], fn( $m ) => $m['aktion'] === 'auto_neu' );
+            if ( ! $hat_eigene_spur ) {
+                // Zeitlich passender Vorgang (vermutlich)
+                $erst = strtotime( (string) $r['erstellt_am'] );
+                $treffer = null;
+                foreach ( $global as $l ) {
+                    $d = abs( strtotime( $l['zeitpunkt'] ) - $erst );
+                    $fenster = $l['aktion'] === 'personen.abgleich' ? 120 : 900;
+                    if ( $d <= $fenster && ( ! $treffer || $d < $treffer[1] ) ) $treffer = [ $l, $d ];
+                }
+                if ( $treffer ) {
+                    $l = $treffer[0];
+                    $h[] = $l['aktion'] === 'personen.abgleich'
+                        ? 'Vermutlich automatisch angelegt am ' . self::de( $l['zeitpunkt'] ) . ' (9.23, kein eindeutiger Treffer)'
+                        : 'Vermutlich beim Einlesen am ' . self::de( $l['zeitpunkt'] ) . ( $l['user_name'] !== '' ? ' von ' . $l['user_name'] : '' ) . ' (' . $l['details'] . ')';
+                } else {
+                    $h[] = 'Angelegt am ' . self::de( $r['erstellt_am'] ) . ' — der Weg ist nicht festgehalten (Personen-Assistent, von Hand oder vor dem Protokoll)';
+                }
+            }
+            foreach ( [ 'sw' => [ 'legacy_swimmer_id', 'schwimmer', 'Schwimmer' ], 'tr' => [ 'legacy_trainer_id', 'trainer', 'Trainer' ] ] as $art => [ $sp, $typ, $wort ] ) {
+                foreach ( $leg[ $typ ][ (string) (int) $r[ $sp ] ] ?? [] as $l ) {
+                    if ( $l['aktion'] === "$typ.create" ) $h[] = "$wort-Datensatz angelegt am " . self::de( $l['zeitpunkt'] ) . ( $l['user_name'] !== '' ? ' von ' . $l['user_name'] : '' );
+                }
+            }
+
+            // Inaktiv: warum?
+            $ia = &$out[ $id ]['inaktiv'];
+            foreach ( self::LEGACY as $art => [ $sp, $tb, $wort ] ) {
+                $lid = (int) ( $r[ $sp ] ?? 0 );
+                if ( ! $lid || ! self::da( $tb ) ) continue;
+                $spalte = $art === 'sw' ? 'active' : 'aktiv';
+                $akt = $wpdb->get_var( $wpdb->prepare( "SELECT $spalte FROM {$p}$tb WHERE id = %d", $lid ) );
+                if ( $akt === null || (int) $akt === 1 ) continue;
+                $typ = $art === 'sw' ? 'schwimmer' : ( $art === 'tr' ? 'trainer' : '' );
+                $del = null;
+                foreach ( $typ ? ( $leg[ $typ ][ (string) $lid ] ?? [] ) : [] as $l ) if ( $l['aktion'] === "$typ.delete" ) $del = $l;
+                $ia[] = "$wort-Datensatz ist stillgelegt" . ( $del ? ' (gelöscht am ' . self::de( $del['zeitpunkt'] ) . ( $del['user_name'] !== '' ? ' von ' . $del['user_name'] : '' ) . ' — „Löschen" legt nur still)' : ( $neu_aus_umstellung ? ' (vermutlich schon vor der Umstellung 6.6.0 — sie übernahm „inaktiv")' : '' ) );
+            }
+            if ( ! (int) $r['aktiv'] ) {
+                $tl = $tab[ (string) $id ] ?? [];
+                $l = $tl ? end( $tl ) : null;
+                if ( $l ) $ia[] = 'In der Personen-Tabelle zuletzt geändert am ' . self::de( $l['zeitpunkt'] ) . ( $l['user_name'] !== '' ? ' von ' . $l['user_name'] : '' );
+                elseif ( ! $ia ) $ia[] = 'Grund nicht festgehalten (z. B. Massenaktion, Einlesen mit Spalte „Aktiv“ oder vor dem Protokoll)';
+                array_unshift( $ia, 'Person ist inaktiv' );
+            }
+            unset( $h, $ia );
+        }
+        return $out;
     }
 
     /* ── Vorschau ──────────────────────────────────────────────────────── */
@@ -314,6 +439,7 @@ class LSV07I_Personen_Fusion {
             'tresor' => class_exists( 'LSV07I_Tresor' ) && LSV07I_Tresor::verschluesseln( 'probe', 'probe' ) !== null,
             'stand' => self::stand( $lage ),
             'tage' => self::TAGE,
+            'herkunft' => ( function () use ( $a, $b ) { $hk = self::herkunft( [ $a, $b ] ); return [ 'a' => $hk[ $a ] ?? null, 'b' => $hk[ $b ] ?? null ]; } )(),
         ] );
     }
 

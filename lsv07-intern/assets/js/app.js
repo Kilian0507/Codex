@@ -2641,6 +2641,15 @@ window.addEventListener('beforeunload',function(e){ if(PT.an&&ptDirtyAnzahl()){ 
    Vorschläge → Vorschau (Feld für Feld wählen, was umzieht, was die
    Fusion sperrt) → Zusammenführen. 30 Tage lang rückgängig. */
 var PF={personen:[],vorschau:null,filter:null};
+/* Herkunft einer Person (9.24.0): woher sie stammt, warum inaktiv */
+function pfHerkunft(hk,kurz){
+  if(!hk) return '';
+  var h=hk.herkunft||[], ia=hk.inaktiv||[];
+  if(kurz) return (h.length?'<span class="pf-hk">'+esc(h[0])+(h.length>1?' …':'')+'</span>':'')
+    +(ia.length?' <span class="i-bdg i-bdg-r" title="'+esc(ia.join(' · '))+'">'+esc(ia[0]==='Person ist inaktiv'?'inaktiv':'Datensatz stillgelegt')+'</span>':'');
+  return '<ul class="pf-ul pf-hk-liste">'+$.map(h,function(x){ return '<li>'+esc(x)+'</li>'; }).join('')
+    +$.map(ia,function(x){ return '<li class="pf-rot">'+esc(x)+'</li>'; }).join('')+'</ul>';
+}
 function pfStart(filter){
   if(filter!==undefined) PF.filter=filter||null;
   var fi=PF.filter;
@@ -2660,7 +2669,9 @@ function pfStart(filter){
       h+='<div class="pf-liste">';
       $.each(vs,function(i,pp){
         h+='<div class="pf-paar"><span>'+esc(pp.a.name)+(pp.a.geburtsdatum?' <span class="i-muted">('+de(pp.a.geburtsdatum)+')</span>':'')+' ↔ '+esc(pp.b.name)+(pp.b.geburtsdatum?' <span class="i-muted">('+de(pp.b.geburtsdatum)+')</span>':'')
-          +'<br><span class="i-muted" style="font-size:12px">'+esc(pp.gruende.join(', '))+'</span></span>'
+          +'<br><span class="i-muted" style="font-size:12px">'+esc(pp.gruende.join(', '))+'</span>'
+          +'<span class="pf-hk-zeile"><strong>#'+pp.a.id+':</strong> '+pfHerkunft(pp.a.herkunft,true)+'</span>'
+          +'<span class="pf-hk-zeile"><strong>#'+pp.b.id+':</strong> '+pfHerkunft(pp.b.herkunft,true)+'</span></span>'
           +'<button class="i-btn i-btn-g i-btn-sm pf-pruefen" data-a="'+pp.a.id+'" data-b="'+pp.b.id+'">Prüfen</button></div>';
       });
       h+='</div>';
@@ -2737,6 +2748,11 @@ function pfVorschauZeigen(){
   }
   h+='</tbody></table></div>';
   if(v.konten.a&&v.konten.b&&v.konten.a.id!==v.konten.b.id) h+='<p class="i-lbl-hint">Das andere Konto wird nicht gelöscht. Es ist danach nur keiner Person mehr zugeordnet.</p>';
+  if(v.herkunft){
+    h+='<h4 class="pf-h">Woher stammen die beiden?</h4><div class="pf-hk-zwei">'
+      +'<div><strong>'+esc(v.a.name)+' #'+v.a.id+'</strong>'+pfHerkunft(v.herkunft.a,false)+'</div>'
+      +'<div><strong>'+esc(v.b.name)+' #'+v.b.id+'</strong>'+pfHerkunft(v.herkunft.b,false)+'</div></div>';
+  }
   if(v.legacy.length){
     h+='<h4 class="pf-h">Datensätze</h4><ul class="pf-ul">'+$.map(v.legacy,function(l){ return '<li><strong>'+esc(l.art)+':</strong> '+esc(l.text)+'</li>'; }).join('')+'</ul>';
   }

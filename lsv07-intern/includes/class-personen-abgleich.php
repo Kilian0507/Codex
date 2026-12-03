@@ -151,6 +151,11 @@ class LSV07I_Personen_Abgleich {
                     $erg['neu']++;
                 }
                 $wpdb->query( $wpdb->prepare( "INSERT INTO {$p}lsv07i_personen_sparten_rolle (person_id, sparte, rolle, aktiv) VALUES (%d, %s, %s, 1) ON DUPLICATE KEY UPDATE aktiv = 1", $pid, $sparte, $rolle ) );
+                // Spur je Person (9.24.0): woher sie stammt, sieht man später beim Zusammenführen
+                if ( self::da( 'lsv07i_personen_migration_log' ) ) {
+                    $wpdb->insert( "{$p}lsv07i_personen_migration_log", [ 'quelle' => $tab, 'quelle_id' => (string) (int) $z['id'], 'person_id' => $pid,
+                        'aktion' => count( $treffer ) === 1 ? 'auto_verknuepft' : 'auto_neu', 'notiz' => substr( trim( in_array( $art, [ 'tr', 'trt', 'ft' ], true ) ? (string) $z['name'] : $z['first_name'] . ' ' . $z['last_name'] ), 0, 200 ) ] );
+                }
             }
         }
         if ( $erg['verknuepft'] || $erg['neu'] ) {

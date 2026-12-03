@@ -4646,3 +4646,10 @@ label.mwke-dok-upload,label.mwke-dok-ersetzen{cursor:pointer;margin:0}
 /* Trainer/Sportler: Werkzeugleiste (9.23.0) */
 .pt-werkzeug{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
 .pt-werkzeug .pt-gr-suche{width:auto;flex:1;min-width:160px}
+
+/* Herkunft (9.24.0) */
+.pf-hk-zeile{display:block;font-size:12px;margin-top:2px}
+.pf-hk{color:var(--c-dark)}
+.pf-hk-zwei{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.pf-hk-zwei{grid-template-columns:1fr}}
+.pf-hk-liste{font-size:12px}
