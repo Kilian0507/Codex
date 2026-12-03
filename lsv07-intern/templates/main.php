@@ -1430,6 +1430,12 @@ if($cT||$cV):
     <option value="fit">Fitness</option>
    </select>
   </div>
+  <div class="pt-werkzeug">
+   <button class="i-btn i-btn-g pt-gr-ansicht" data-gruppe="trainer" aria-pressed="false" title="Alle Daten der Trainer dieser Sportart in einer Tabelle — direkt bearbeiten">Tabelle</button>
+   <button class="i-btn i-btn-g pt-gr-fusion" data-gruppe="trainer" title="Doppelt angelegte Trainer zusammenführen — 30 Tage rückgängig machbar">Doppelte zusammenführen</button>
+   <input type="text" class="i-ctl pt-gr-suche" id="pt-suche-trainer" placeholder="Suchen…" aria-label="Trainer in der Tabelle suchen" style="display:none">
+  </div>
+  <div class="pt-host" id="pt-host-trainer" style="display:none"></div>
  </div>
  <!-- Container Personen (zentrale Personen-Tabelle) -->
  <div id="i-p-adm-personen-tab" class="i-panel" style="display:none">
@@ -1458,7 +1464,7 @@ if($cT||$cV):
      </select>
     </div>
     <div id="pers-liste"><span class="i-laedt i-muted">Lädt…</span></div>
-    <div id="pers-tabelle" style="display:none"></div>
+    <div id="pers-tabelle" class="pt-host" style="display:none"></div>
    </div>
   </div>
  </div>
@@ -1483,6 +1489,12 @@ if($cT||$cV):
     <option value="fit">Fitness</option>
    </select>
   </div>
+  <div class="pt-werkzeug">
+   <button class="i-btn i-btn-g pt-gr-ansicht" data-gruppe="sportler" aria-pressed="false" title="Alle Daten der Sportler dieser Sportart in einer Tabelle — direkt bearbeiten">Tabelle</button>
+   <button class="i-btn i-btn-g pt-gr-fusion" data-gruppe="sportler" title="Doppelt angelegte Sportler zusammenführen — 30 Tage rückgängig machbar">Doppelte zusammenführen</button>
+   <input type="text" class="i-ctl pt-gr-suche" id="pt-suche-sportler" placeholder="Suchen…" aria-label="Sportler in der Tabelle suchen" style="display:none">
+  </div>
+  <div class="pt-host" id="pt-host-sportler" style="display:none"></div>
  </div>
  <!-- Container Zeiten -->
  <div id="i-p-adm-zeiten" class="i-panel" style="display:none">

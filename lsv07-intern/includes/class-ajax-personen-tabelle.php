@@ -53,6 +53,7 @@ class LSV07I_Ajax_Personen_Tabelle {
         'tr_lizenznummer'     => [ 'tr',  'text60',     'lizenznummer',     'Lizenznummer' ],
         'tr_lizenz_gueltig'   => [ 'tr',  'datum',      'lizenz_gueltig',   'Lizenz gültig bis' ],
         'tri_notes'           => [ 'tri', 'lang',       'notes',            'Notizen (Triathlon)' ],
+        'fit_notes'           => [ 'fs',  'lang',       'notes',            'Notizen (Fitness)' ],
     ];
 
     /**
@@ -61,16 +62,19 @@ class LSV07I_Ajax_Personen_Tabelle {
      * verglichen.
      */
     const ABGLEICH = [
-        'vorname'      => [ 'sw' => 'first_name', 'tri' => 'first_name', 'tr' => 'vorname' ],
-        'nachname'     => [ 'sw' => 'last_name',  'tri' => 'last_name' ],
-        'geburtsdatum' => [ 'sw' => 'birth_date', 'tri' => 'birth_date', 'tr' => 'geburtsdatum' ],
-        'email'        => [ 'sw' => 'email',      'tri' => 'email',      'tr' => 'email_privat', 'trt' => 'email' ],
+        'vorname'      => [ 'sw' => 'first_name', 'tri' => 'first_name', 'tr' => 'vorname', 'fs' => 'first_name' ],
+        'nachname'     => [ 'sw' => 'last_name',  'tri' => 'last_name',  'fs' => 'last_name' ],
+        'geburtsdatum' => [ 'sw' => 'birth_date', 'tri' => 'birth_date', 'tr' => 'geburtsdatum', 'fs' => 'birth_date' ],
+        'email'        => [ 'sw' => 'email',      'tri' => 'email',      'tr' => 'email_privat', 'trt' => 'email', 'fs' => 'email', 'ft' => 'email' ],
         'telefon'      => [ 'tr' => 'telefon' ],
         'dsv_id'       => [ 'sw' => 'dsv_id' ],
-        'aktiv'        => [ 'sw' => 'active',     'tri' => 'aktiv',      'tr' => 'aktiv',        'trt' => 'aktiv' ],
+        'aktiv'        => [ 'sw' => 'active',     'tri' => 'aktiv',      'tr' => 'aktiv',        'trt' => 'aktiv', 'fs' => 'aktiv', 'ft' => 'aktiv' ],
     ];
 
-    const QUELLE_TEXT = [ 'sw' => 'Schwimmer', 'tr' => 'Trainer', 'tri' => 'Triathlon', 'trt' => 'Triathlon-Trainer' ];
+    const QUELLE_TEXT = [ 'sw' => 'Schwimmer', 'tr' => 'Trainer', 'tri' => 'Triathlon', 'trt' => 'Triathlon-Trainer', 'fs' => 'Fitness', 'ft' => 'Fitness-Trainer' ];
+    /** Alte Datensätze: Art => [ Spalte in lsv07i_personen, Tabelle ] */
+    const LEGACY = [ 'sw' => [ 'legacy_swimmer_id', 'mv_swimmers' ], 'tr' => [ 'legacy_trainer_id', 'lsv07i_trainer' ], 'tri' => [ 'legacy_tri_sportler_id', 'lsv07i_tri_sportler' ],
+                     'trt' => [ 'legacy_tri_trainer_id', 'lsv07i_tri_trainer' ], 'fs' => [ 'legacy_fit_sportler_id', 'lsv07i_fit_sportler' ], 'ft' => [ 'legacy_fit_trainer_id', 'lsv07i_fit_trainer' ] ];
 
     public static function init() {
         foreach ( [ 'laden', 'speichern', 'massen' ] as $a ) {
@@ -94,7 +98,9 @@ class LSV07I_Ajax_Personen_Tabelle {
 
     public static function laden() {
         self::require_admin();
+        $abgleich = class_exists( 'LSV07I_Personen_Abgleich' ) ? LSV07I_Personen_Abgleich::fehlende_verknuepfen() : [ 'verknuepft' => 0, 'neu' => 0 ];
         wp_send_json_success( [
+            'abgleich'     => $abgleich,
             'zeilen'       => array_values( self::zeilen( null ) ),
             'felder'       => array_map( fn( $f ) => [ 'quelle' => $f[0], 'typ' => $f[1], 'label' => $f[3] ], self::FELDER ),
             'mannschaften' => self::mannschaften(),
@@ -118,6 +124,7 @@ class LSV07I_Ajax_Personen_Tabelle {
      * nur-lesen-Angaben und stand (Prüfsumme der Werte).
      */
     private static function zeilen( $ids ) {
+        if ( class_exists( 'LSV07I_Personen_Abgleich' ) ) LSV07I_Personen_Abgleich::schema();
         global $wpdb;
         $p = $wpdb->prefix;
         $wo = '';
@@ -138,10 +145,8 @@ class LSV07I_Ajax_Personen_Tabelle {
             foreach ( (array) $wpdb->get_results( "SELECT * FROM {$p}$tabelle WHERE id IN (" . implode( ',', $ids ) . ')', ARRAY_A ) as $r ) $out[ (int) $r['id'] ] = $r;
             return $out;
         };
-        $sw  = $lade( 'mv_swimmers', $sammle( 'legacy_swimmer_id' ) );
-        $tr  = $lade( 'lsv07i_trainer', $sammle( 'legacy_trainer_id' ) );
-        $tri = $lade( 'lsv07i_tri_sportler', $sammle( 'legacy_tri_sportler_id' ) );
-        $trt = $lade( 'lsv07i_tri_trainer', $sammle( 'legacy_tri_trainer_id' ) );
+        $alt = [];
+        foreach ( self::LEGACY as $art => [ $sp, $tab ] ) $alt[ $art ] = array_key_exists( $sp, $personen[0] ) ? $lade( $tab, $sammle( $sp ) ) : [];
         $pids = array_map( fn( $r ) => (int) $r['id'], $personen );
         $in   = implode( ',', $pids );
 
@@ -163,8 +168,8 @@ class LSV07I_Ajax_Personen_Tabelle {
         // Zusätzlich, was in den alten Tabellen gilt (das ist, was der Rest des Plugins sieht)
         $p_von = [];
         foreach ( $personen as $r ) {
-            foreach ( [ 'legacy_swimmer_id' => 'sw', 'legacy_trainer_id' => 'tr', 'legacy_tri_sportler_id' => 'tri', 'legacy_tri_trainer_id' => 'trt' ] as $sp => $q ) {
-                if ( (int) $r[ $sp ] ) $p_von[ $q ][ (int) $r[ $sp ] ][] = (int) $r['id'];
+            foreach ( self::LEGACY as $q => [ $sp ] ) {
+                if ( (int) ( $r[ $sp ] ?? 0 ) ) $p_von[ $q ][ (int) $r[ $sp ] ][] = (int) $r['id'];
             }
         }
         $legacy_mn = function ( $sql, $q, $sparte, $rolle, $art ) use ( $wpdb, $p_von, $mn_add ) {
@@ -178,6 +183,8 @@ class LSV07I_Ajax_Personen_Tabelle {
         if ( self::hat_tabelle( 'lsv07i_trainer_mannschaft' ) ) $legacy_mn( "SELECT trainer_id AS lid, mannschaft_id AS mid FROM {$p}lsv07i_trainer_mannschaft WHERE trainer_id IN (%s)", 'tr', 'schwimmen', 'trainer', 'legacy' );
         if ( self::hat_tabelle( 'lsv07i_tri_sportler_gruppe' ) ) $legacy_mn( "SELECT sportler_id AS lid, gruppe_id AS mid FROM {$p}lsv07i_tri_sportler_gruppe WHERE sportler_id IN (%s)", 'tri', 'triathlon', 'sportler', 'legacy' );
         if ( self::hat_tabelle( 'lsv07i_tri_trainer_gruppe' ) ) $legacy_mn( "SELECT trainer_id AS lid, gruppe_id AS mid FROM {$p}lsv07i_tri_trainer_gruppe WHERE trainer_id IN (%s)", 'trt', 'triathlon', 'trainer', 'legacy' );
+        if ( self::hat_tabelle( 'lsv07i_fit_sportler_gruppe' ) ) $legacy_mn( "SELECT sportler_id AS lid, gruppe_id AS mid FROM {$p}lsv07i_fit_sportler_gruppe WHERE sportler_id IN (%s)", 'fs', 'fitness', 'sportler', 'legacy' );
+        if ( self::hat_tabelle( 'lsv07i_fit_trainer_gruppe' ) ) $legacy_mn( "SELECT trainer_id AS lid, gruppe_id AS mid FROM {$p}lsv07i_fit_trainer_gruppe WHERE trainer_id IN (%s)", 'ft', 'fitness', 'trainer', 'legacy' );
 
         $kontakte = [];
         if ( ! empty( $p_von['sw'] ) && self::hat_tabelle( 'lsv07i_kontakte' ) ) {
@@ -193,13 +200,8 @@ class LSV07I_Ajax_Personen_Tabelle {
         $out = [];
         foreach ( $personen as $r ) {
             $pid = (int) $r['id'];
-            $q = [
-                'p'   => $r,
-                'sw'  => $sw[ (int) $r['legacy_swimmer_id'] ] ?? null,
-                'tr'  => $tr[ (int) $r['legacy_trainer_id'] ] ?? null,
-                'tri' => $tri[ (int) $r['legacy_tri_sportler_id'] ] ?? null,
-                'trt' => $trt[ (int) $r['legacy_tri_trainer_id'] ] ?? null,
-            ];
+            $q = [ 'p' => $r ];
+            foreach ( self::LEGACY as $art => [ $sp ] ) $q[ $art ] = $alt[ $art ][ (int) ( $r[ $sp ] ?? 0 ) ] ?? null;
             $werte = [];
             foreach ( self::FELDER as $k => [ $quelle, $typ, $spalte ] ) {
                 $werte[ $k ] = $q[ $quelle ] === null ? null : self::anzeige( $typ, $q[ $quelle ][ $spalte ] ?? null );
@@ -217,7 +219,7 @@ class LSV07I_Ajax_Personen_Tabelle {
             $out[ $pid ] = [
                 'id'             => $pid,
                 'werte'          => $werte,
-                'hat'            => [ 'sw' => $q['sw'] !== null, 'tr' => $q['tr'] !== null, 'tri' => $q['tri'] !== null, 'trt' => $q['trt'] !== null ],
+                'hat'            => array_map( fn( $x ) => $x !== null, array_diff_key( $q, [ 'p' => 1 ] ) ),
                 'abweichungen'   => (object) $abw,
                 'wp_konto'       => (int) $r['wp_user_id'] ? ( $wp_namen[ (int) $r['wp_user_id'] ] ?? '(Konto gelöscht)' ) : '',
                 'sparten_rollen' => $sr[ $pid ] ?? [],
@@ -236,6 +238,7 @@ class LSV07I_Ajax_Personen_Tabelle {
         foreach ( self::ABGLEICH as $ziele ) foreach ( $ziele as $quelle => $spalte ) $teile[] = $q[ $quelle ] === null ? null : (string) ( $q[ $quelle ][ $spalte ] ?? '' );
         $teile[] = $q['tr'] !== null ? (string) $q['tr']['name'] : null;
         $teile[] = $q['trt'] !== null ? (string) $q['trt']['name'] : null;
+        $teile[] = ( $q['ft'] ?? null ) !== null ? (string) $q['ft']['name'] : null;
         return md5( wp_json_encode( $teile ) );
     }
 
@@ -362,8 +365,8 @@ class LSV07I_Ajax_Personen_Tabelle {
         $wpdb->query( 'START TRANSACTION' );
         foreach ( $plan as $id => $neu ) {
             $r = $personen[ $id ];
-            $lid = [ 'sw' => (int) $r['legacy_swimmer_id'], 'tr' => (int) $r['legacy_trainer_id'], 'tri' => (int) $r['legacy_tri_sportler_id'], 'trt' => (int) $r['legacy_tri_trainer_id'] ];
-            $tab = [ 'p' => 'lsv07i_personen', 'sw' => 'mv_swimmers', 'tr' => 'lsv07i_trainer', 'tri' => 'lsv07i_tri_sportler', 'trt' => 'lsv07i_tri_trainer' ];
+            $lid = []; $tab = [ 'p' => 'lsv07i_personen' ];
+            foreach ( self::LEGACY as $art => [ $sp, $tb ] ) { $lid[ $art ] = (int) ( $r[ $sp ] ?? 0 ); $tab[ $art ] = $tb; }
             $upd = [];
             foreach ( $neu as $k => $v ) {
                 [ $quelle, $typ, $spalte ] = self::FELDER[ $k ];
@@ -379,6 +382,7 @@ class LSV07I_Ajax_Personen_Tabelle {
                 $voll = trim( ( $neu['vorname'] ?? $r['vorname'] ) . ' ' . ( $neu['nachname'] ?? $r['nachname'] ) );
                 if ( $lid['tr'] )  $upd['tr']['name']  = $voll;
                 if ( $lid['trt'] ) $upd['trt']['name'] = $voll;
+                if ( $lid['ft'] )  $upd['ft']['name']  = $voll;
             }
             foreach ( $upd as $q => $daten ) {
                 $wo = $q === 'p' ? $id : $lid[ $q ];
@@ -438,6 +442,7 @@ class LSV07I_Ajax_Personen_Tabelle {
         foreach ( $personen as $id => $r ) {
             $name = $r['vorname'] . ' ' . $r['nachname'];
             $sw = (int) $r['legacy_swimmer_id']; $tr = (int) $r['legacy_trainer_id']; $tri = (int) $r['legacy_tri_sportler_id']; $trt = (int) $r['legacy_tri_trainer_id'];
+            $fs = (int) ( $r['legacy_fit_sportler_id'] ?? 0 ); $ft = (int) ( $r['legacy_fit_trainer_id'] ?? 0 );
             switch ( $aktion ) {
                 case 'aktiv':
                 case 'inaktiv':
@@ -447,6 +452,8 @@ class LSV07I_Ajax_Personen_Tabelle {
                     if ( $tr )  $q( $wpdb->prepare( "UPDATE {$p}lsv07i_trainer SET aktiv = %d WHERE id = %d", $a, $tr ) );
                     if ( $tri && self::hat_tabelle( 'lsv07i_tri_sportler' ) ) $q( $wpdb->prepare( "UPDATE {$p}lsv07i_tri_sportler SET aktiv = %d WHERE id = %d", $a, $tri ) );
                     if ( $trt && self::hat_tabelle( 'lsv07i_tri_trainer' ) )  $q( $wpdb->prepare( "UPDATE {$p}lsv07i_tri_trainer SET aktiv = %d WHERE id = %d", $a, $trt ) );
+                    if ( $fs && self::hat_tabelle( 'lsv07i_fit_sportler' ) )  $q( $wpdb->prepare( "UPDATE {$p}lsv07i_fit_sportler SET aktiv = %d WHERE id = %d", $a, $fs ) );
+                    if ( $ft && self::hat_tabelle( 'lsv07i_fit_trainer' ) )   $q( $wpdb->prepare( "UPDATE {$p}lsv07i_fit_trainer SET aktiv = %d WHERE id = %d", $a, $ft ) );
                     $geaendert++;
                     break;
 
@@ -475,7 +482,11 @@ class LSV07I_Ajax_Personen_Tabelle {
                         $q( $wpdb->prepare( "INSERT IGNORE INTO {$p}lsv07i_tri_sportler_gruppe (sportler_id, gruppe_id) VALUES (%d, %d)", $tri, $mid ) );
                     } elseif ( $sparte === 'triathlon' && $rolle === 'trainer' && $trt && self::hat_tabelle( 'lsv07i_tri_trainer_gruppe' ) ) {
                         $q( $wpdb->prepare( "INSERT IGNORE INTO {$p}lsv07i_tri_trainer_gruppe (trainer_id, gruppe_id) VALUES (%d, %d)", $trt, $mid ) );
-                    } elseif ( $sparte !== 'fitness' ) {
+                    } elseif ( $sparte === 'fitness' && $rolle === 'sportler' && $fs && self::hat_tabelle( 'lsv07i_fit_sportler_gruppe' ) ) {
+                        $q( $wpdb->prepare( "INSERT IGNORE INTO {$p}lsv07i_fit_sportler_gruppe (sportler_id, gruppe_id) VALUES (%d, %d)", $fs, $mid ) );
+                    } elseif ( $sparte === 'fitness' && $rolle === 'trainer' && $ft && self::hat_tabelle( 'lsv07i_fit_trainer_gruppe' ) ) {
+                        $q( $wpdb->prepare( "INSERT IGNORE INTO {$p}lsv07i_fit_trainer_gruppe (trainer_id, gruppe_id) VALUES (%d, %d)", $ft, $mid ) );
+                    } else {
                         $mit = false;
                     }
                     if ( ! $mit ) $ohne[] = $name;
@@ -499,6 +510,10 @@ class LSV07I_Ajax_Personen_Tabelle {
                         $q( $wpdb->prepare( "DELETE FROM {$p}lsv07i_tri_sportler_gruppe WHERE sportler_id = %d AND gruppe_id = %d", $tri, $mid ) );
                     } elseif ( $sparte === 'triathlon' && $rolle === 'trainer' && $trt && self::hat_tabelle( 'lsv07i_tri_trainer_gruppe' ) ) {
                         $q( $wpdb->prepare( "DELETE FROM {$p}lsv07i_tri_trainer_gruppe WHERE trainer_id = %d AND gruppe_id = %d", $trt, $mid ) );
+                    } elseif ( $sparte === 'fitness' && $rolle === 'sportler' && $fs && self::hat_tabelle( 'lsv07i_fit_sportler_gruppe' ) ) {
+                        $q( $wpdb->prepare( "DELETE FROM {$p}lsv07i_fit_sportler_gruppe WHERE sportler_id = %d AND gruppe_id = %d", $fs, $mid ) );
+                    } elseif ( $sparte === 'fitness' && $rolle === 'trainer' && $ft && self::hat_tabelle( 'lsv07i_fit_trainer_gruppe' ) ) {
+                        $q( $wpdb->prepare( "DELETE FROM {$p}lsv07i_fit_trainer_gruppe WHERE trainer_id = %d AND gruppe_id = %d", $ft, $mid ) );
                     }
                     $q( $wpdb->prepare( "DELETE FROM {$p}lsv07i_personen_mannschaft WHERE person_id = %d AND sparte = %s AND mannschaft_id = %d AND rolle = %s", $id, $sparte, $mid, $rolle ) );
                     $geaendert++;

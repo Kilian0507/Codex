@@ -100,9 +100,17 @@ class LSV07I_Personen_Fusion {
         'trt' => [
             [ 'lsv07i_tri_trainer_gruppe', 'trainer_id', '', [ 'gruppe_id' ], 'weg', 'Triathlon-Gruppen (Trainer)' ],
         ],
+        'fs' => [
+            [ 'lsv07i_fit_sportler_gruppe', 'sportler_id', '', [ 'gruppe_id' ], 'weg', 'Fitness-Gruppen' ],
+            [ 'lsv07i_fit_anwesenheit_eintraege', 'sportler_id', '', [ 'anwesenheit_id' ], 'a', 'Fitness-Anwesenheiten' ],
+        ],
+        'ft' => [
+            [ 'lsv07i_fit_trainer_gruppe', 'trainer_id', '', [ 'gruppe_id' ], 'weg', 'Fitness-Gruppen (Trainer)' ],
+        ],
     ];
     const LEGACY = [ 'sw' => [ 'legacy_swimmer_id', 'mv_swimmers', 'Schwimmer' ], 'tr' => [ 'legacy_trainer_id', 'lsv07i_trainer', 'Trainer' ],
-                     'tri' => [ 'legacy_tri_sportler_id', 'lsv07i_tri_sportler', 'Triathlon' ], 'trt' => [ 'legacy_tri_trainer_id', 'lsv07i_tri_trainer', 'Triathlon-Trainer' ] ];
+                     'tri' => [ 'legacy_tri_sportler_id', 'lsv07i_tri_sportler', 'Triathlon' ], 'trt' => [ 'legacy_tri_trainer_id', 'lsv07i_tri_trainer', 'Triathlon-Trainer' ],
+                     'fs' => [ 'legacy_fit_sportler_id', 'lsv07i_fit_sportler', 'Fitness' ], 'ft' => [ 'legacy_fit_trainer_id', 'lsv07i_fit_trainer', 'Fitness-Trainer' ] ];
 
     public static function init() {
         foreach ( [ 'vorschlaege', 'vorschau', 'ausfuehren', 'liste', 'zurueck' ] as $a ) add_action( 'wp_ajax_lsv07i_fusion_' . $a, [ __CLASS__, $a ] );
@@ -162,11 +170,22 @@ class LSV07I_Personen_Fusion {
     public static function vorschlaege() {
         self::require_admin();
         global $wpdb;
-        $rows = (array) $wpdb->get_results( "SELECT id, vorname, nachname, geburtsdatum, email, dsv_id, aktiv FROM {$wpdb->prefix}lsv07i_personen ORDER BY nachname, vorname, id", ARRAY_A );
+        if ( class_exists( 'LSV07I_Personen_Abgleich' ) ) LSV07I_Personen_Abgleich::fehlende_verknuepfen();
+        // Optional nur eine Sparte/Rolle (Reiter Trainer bzw. Sportler)
+        $wo = '';
+        $sparte = (string) ( $_POST['sparte'] ?? '' ); $rolle = (string) ( $_POST['rolle'] ?? '' );
+        if ( $sparte !== '' || $rolle !== '' ) {
+            if ( ! in_array( $sparte, LSV07I_Personen::SPARTEN, true ) || ! in_array( $rolle, LSV07I_Personen::ROLLEN, true ) ) wp_send_json_error( [ 'message' => 'Unbekannte Sparte oder Rolle.' ] );
+            $sp = '';
+            foreach ( LSV07I_Personen_Abgleich::ARTEN as [ $s, , $sa, $ro ] ) if ( $sa === $sparte && $ro === $rolle ) $sp = $s;
+            $wo = $wpdb->prepare( " WHERE $sp IS NOT NULL OR id IN ( SELECT person_id FROM {$wpdb->prefix}lsv07i_personen_sparten_rolle WHERE sparte = %s AND rolle = %s AND aktiv = 1 )", $sparte, $rolle );
+        }
+        $rows = (array) $wpdb->get_results( "SELECT id, vorname, nachname, geburtsdatum, email, dsv_id, aktiv FROM {$wpdb->prefix}lsv07i_personen$wo ORDER BY nachname, vorname, id", ARRAY_A );
         $gruppen = [];
         foreach ( $rows as $r ) {
-            $n = self::norm( $r['vorname'] ) . '|' . self::norm( $r['nachname'] );
-            if ( $n !== '|' ) $gruppen[ 'n:' . $n ][] = $r;
+            // Name in beliebiger Reihenfolge (Vor-/Nachname vertauscht zählt als gleich)
+            $n = LSV07I_Personen_Abgleich::namenschluessel( $r['vorname'], $r['nachname'] );
+            if ( $n !== '' ) $gruppen[ 'n:' . $n ][] = $r;
             if ( trim( $r['dsv_id'] ) !== '' ) $gruppen[ 'd:' . strtolower( trim( $r['dsv_id'] ) ) ][] = $r;
             if ( trim( $r['email'] ) !== '' ) $gruppen[ 'e:' . strtolower( trim( $r['email'] ) ) ][] = $r;
         }
@@ -178,6 +197,7 @@ class LSV07I_Personen_Fusion {
                 if ( $k[0] === 'n' && $a['geburtsdatum'] && $b['geburtsdatum'] && $a['geburtsdatum'] !== $b['geburtsdatum'] ) continue;   // Namensvetter
                 $key = min( $a['id'], $b['id'] ) . '-' . max( $a['id'], $b['id'] );
                 $grund = $k[0] === 'n' ? ( $a['geburtsdatum'] && $b['geburtsdatum'] ? 'gleicher Name und Geburtstag' : 'gleicher Name' ) : ( $k[0] === 'd' ? 'gleiche DSV-ID' : 'gleiche E-Mail' );
+                if ( $k[0] === 'n' && self::norm( $a['vorname'] ) . '|' . self::norm( $a['nachname'] ) !== self::norm( $b['vorname'] ) . '|' . self::norm( $b['nachname'] ) ) $grund .= ' (Vor-/Nachname vertauscht)';
                 if ( ! isset( $paare[ $key ] ) ) $paare[ $key ] = [ 'a' => self::kurz( $a ), 'b' => self::kurz( $b ), 'gruende' => [] ];
                 if ( ! in_array( $grund, $paare[ $key ]['gruende'], true ) ) $paare[ $key ]['gruende'][] = $grund;
             }
@@ -210,13 +230,14 @@ class LSV07I_Personen_Fusion {
      * Stand und Ausführen.
      */
     private static function lage( $a_id, $b_id ) {
+        if ( class_exists( 'LSV07I_Personen_Abgleich' ) ) LSV07I_Personen_Abgleich::schema();
         global $wpdb;
         $p = $wpdb->prefix;
         $A = self::person( $a_id ); $B = self::person( $b_id );
         if ( ! $A || ! $B ) return null;
         $lage = [ 'A' => $A, 'B' => $B, 'legacy' => [], 'verweise' => [], 'sperren' => [] ];
         foreach ( self::LEGACY as $art => [ $spalte ] ) {
-            $la = (int) $A[ $spalte ]; $lb = (int) $B[ $spalte ];
+            $la = (int) ( $A[ $spalte ] ?? 0 ); $lb = (int) ( $B[ $spalte ] ?? 0 );
             $lage['legacy'][ $art ] = [ 'a' => $la, 'b' => $lb, 'a_zeile' => self::legacy_zeile( $art, $la ), 'b_zeile' => self::legacy_zeile( $art, $lb ) ];
         }
         $paare = [ 'p' => [ (int) $A['id'], (int) $B['id'] ] ];
@@ -443,7 +464,7 @@ class LSV07I_Personen_Fusion {
                 self::j_upd( 'lsv07i_personen', $a, $k, $A[ $k ], $db );
             }
             self::j_upd( 'lsv07i_personen', $a, 'wp_user_id', $A['wp_user_id'], $konto );
-            $tab = [ 'sw' => 'mv_swimmers', 'tr' => 'lsv07i_trainer', 'tri' => 'lsv07i_tri_sportler', 'trt' => 'lsv07i_tri_trainer' ];
+            $tab = array_map( fn( $x ) => $x[1], self::LEGACY );
             foreach ( $neu_legacy as $art => $lid ) {
                 if ( ! $lid || ! self::da( $tab[ $art ] ) ) continue;
                 $z = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$p}{$tab[ $art ]} WHERE id = %d", $lid ), ARRAY_A );
@@ -455,7 +476,7 @@ class LSV07I_Personen_Fusion {
                     self::j_upd( $tab[ $art ], $lid, $ziele[ $art ], $z[ $ziele[ $art ] ], $db );
                     if ( $art === 'tr' && $ziele[ $art ] === 'email_privat' ) self::j_upd( 'lsv07i_trainer', $lid, 'email', $z['email'], $v );
                 }
-                if ( $art === 'tr' || $art === 'trt' ) {
+                if ( $art === 'tr' || $art === 'trt' || $art === 'ft' ) {
                     self::j_upd( $tab[ $art ], $lid, 'name', $z['name'], trim( $werte['vorname'] . ' ' . $werte['nachname'] ) );
                     if ( (int) $z['wp_user_id'] !== $konto && $konto ) self::j_upd( $tab[ $art ], $lid, 'wp_user_id', $z['wp_user_id'], $konto );
                 }

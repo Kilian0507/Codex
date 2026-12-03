@@ -246,7 +246,8 @@ class LSV07I_Privacy {
         if ( $k['person'] && self::tabelle_da( 'lsv07i_personen' ) ) {
             $da = self::spalten( 'lsv07i_personen' );
             foreach ( [ 'legacy_swimmer_id' => 'swimmer', 'legacy_trainer_id' => 'trainer',
-                        'legacy_tri_sportler_id' => 'tri', 'legacy_tri_trainer_id' => 'tri_trainer' ] as $sp => $art ) {
+                        'legacy_tri_sportler_id' => 'tri', 'legacy_tri_trainer_id' => 'tri_trainer',
+                        'legacy_fit_sportler_id' => 'fit', 'legacy_fit_trainer_id' => 'fit_trainer' ] as $sp => $art ) {
                 if ( ! isset( $da[ $sp ] ) ) continue;
                 $ids = $wpdb->get_col( "SELECT $sp FROM " . self::t( 'lsv07i_personen' )
                     . " WHERE id IN (" . self::liste( $k['person'] ) . ") AND $sp > 0" );

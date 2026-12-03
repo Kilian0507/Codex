@@ -4642,3 +4642,7 @@ label.mwke-dok-upload,label.mwke-dok-ersetzen{cursor:pointer;margin:0}
 .pf-ul{margin:4px 0 0 18px;padding:0;font-size:13px}
 .pf-rot{color:var(--c-err)}
 .pf-knoepfe{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* Trainer/Sportler: Werkzeugleiste (9.23.0) */
+.pt-werkzeug{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.pt-werkzeug .pt-gr-suche{width:auto;flex:1;min-width:160px}
