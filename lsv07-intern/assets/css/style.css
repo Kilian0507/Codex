@@ -4606,3 +4606,26 @@ label.mwke-dok-upload,label.mwke-dok-ersetzen{cursor:pointer;margin:0}
 .tpv-bu-zeigerlinie{stroke-width:5;stroke-linecap:round}
 .tpv-bu-zeiger[data-z="3"] .tpv-bu-zeigerlinie{stroke-width:5.5}
 .tpv-bu-mitte{fill:#1e2a3a}
+
+/* Personen-Tabelle (9.21.0) */
+.pt-leiste{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.pt-gruppen label{margin-right:8px;white-space:nowrap;font-size:13px}
+.pt-massen{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px;margin-bottom:8px;border:1px solid var(--c-line);border-radius:8px;background:rgba(60,126,252,0.06)}
+.pt-massen.pt-aus{opacity:.55}
+.pt-massen .i-ctl{width:auto}
+.pt-wrap{overflow:auto;max-height:72vh;border:1px solid var(--c-line);border-radius:8px}
+.pt-tab{border-collapse:separate;border-spacing:0;min-width:100%}
+.pt-tab thead th{position:sticky;top:0;z-index:2;background:var(--c-white);white-space:nowrap;font-size:12px}
+.pt-tab .pt-fix{position:sticky;left:0;z-index:1;background:var(--c-white);white-space:nowrap}
+.pt-tab thead .pt-fix{z-index:3}
+.pt-tab th,.pt-tab td{padding:4px 6px;vertical-align:top;border-bottom:1px solid var(--c-line);text-align:left}
+.pt-tab thead th{font-weight:600;color:var(--c-dark)}
+.pt-tab td input[type=text],.pt-tab td input[type=email],.pt-tab td input[type=date],.pt-tab td select,.pt-tab td textarea{min-width:110px;width:100%;padding:3px 5px;border:1px solid var(--c-line);border-radius:5px;font:inherit;font-size:13px;background:transparent;color:inherit}
+.pt-tab td textarea{min-width:180px;resize:vertical}
+.pt-tab td.pt-geaendert{background:rgba(60,126,252,0.12)}
+.pt-tab td.pt-abw{box-shadow:inset 0 0 0 2px rgba(217,119,6,0.55)}
+.pt-tab td.pt-fehler{box-shadow:inset 0 0 0 2px var(--c-err)}
+.pt-tab tr.pt-konflikt td{background:rgba(220,38,38,0.08)}
+.pt-tab td.pt-leer{color:#9aa0b0;text-align:center}
+.pt-tab td.pt-lesen{font-size:12px;white-space:nowrap}
+.pt-angleichen{border:1px solid var(--c-line);background:transparent;border-radius:5px;cursor:pointer;padding:0 5px;margin-top:2px;color:inherit}

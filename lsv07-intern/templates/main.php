@@ -1435,7 +1435,10 @@ if($cT||$cV):
  <div id="i-p-adm-personen-tab" class="i-panel" style="display:none">
   <div class="i-card">
    <div class="i-card-hd">Personen
-    <button id="pers-add" class="i-btn i-btn-p">+ Person anlegen</button>
+    <span style="display:inline-flex;gap:6px;flex-wrap:wrap">
+     <button id="pers-ansicht" class="i-btn i-btn-g" aria-pressed="false" title="Alle Daten aller Personen in einer Tabelle — direkt bearbeiten">Tabelle</button>
+     <button id="pers-add" class="i-btn i-btn-p">+ Person anlegen</button>
+    </span>
    </div>
    <div class="i-card-bd">
     <div class="i-notice i-notice-b" style="margin-bottom:14px">Zentrale Personenliste über alle Sparten. Hier lassen sich Stammdaten, Sparten/Rollen und Mannschaften pflegen. Ein WordPress-Account ist optional — wird einer verknüpft, erhält die Person darüber in der Rechteverwaltung ihre Rechte.</div>
@@ -1454,6 +1457,7 @@ if($cT||$cV):
      </select>
     </div>
     <div id="pers-liste"><span class="i-laedt i-muted">Lädt…</span></div>
+    <div id="pers-tabelle" style="display:none"></div>
    </div>
   </div>
  </div>

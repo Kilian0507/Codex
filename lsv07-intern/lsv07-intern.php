@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.20.0
+ * Version:     9.21.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.20.0' );
+define( 'LSV07I_VERSION',  '9.21.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -78,6 +78,7 @@ require_once LSV07I_DIR . 'includes/class-ajax-tickets.php';
 require_once LSV07I_DIR . 'includes/class-ajax-atteste.php';
 require_once LSV07I_DIR . 'includes/class-personen.php';
 require_once LSV07I_DIR . 'includes/class-ajax-personen-admin.php';
+require_once LSV07I_DIR . 'includes/class-ajax-personen-tabelle.php';
 require_once LSV07I_DIR . 'includes/class-ajax-springer.php';
 require_once LSV07I_DIR . 'includes/class-ajax-bestzeiten.php';
 require_once LSV07I_DIR . 'includes/class-ajax-rechte.php';
@@ -1150,6 +1151,7 @@ add_action( 'plugins_loaded', function () {
     LSV07I_Ajax_Triathlon::init();
     LSV07I_Ajax_Fitness::init();
     LSV07I_Ajax_Personen_Admin::init();
+    LSV07I_Ajax_Personen_Tabelle::init();
     LSV07I_Ajax_Import::init();
     LSV07I_Shortcode::init();
     LSV07I_Cron::init();

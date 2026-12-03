@@ -2390,6 +2390,196 @@ $(document).on('click','.pers-del',function(){
 });
 
 
+/* ══ PERSONEN: Tabellenansicht + Massenbearbeitung (9.21.0) ══════════
+   Nur Admin. Alle Daten einer Person in einer Zeile — ausser Bankdaten
+   und Adresse (bleiben im Einzeldialog bzw. in der Abrechnung).
+   Änderungen werden gesammelt und markiert; „Speichern" zeigt vorher
+   eine Übersicht. Der Server prüft alles und speichert alles oder
+   nichts; hat jemand eine Person inzwischen geändert, wird nicht
+   überschrieben. */
+var PT={an:false,zeilen:[],felder:{},mann:{},dirty:{},fehler:{},konflikt:{},wahl:{},gruppen:null};
+var PT_QUELLE={p:'Person',sw:'Schwimmer',tr:'Trainer',tri:'Triathlon'};
+function ptGruppen(){
+  if(PT.gruppen) return PT.gruppen;
+  var g={p:true,sw:true,tr:true,tri:true,zu:true};
+  try{ var s=JSON.parse(localStorage.getItem('lsv07i_pt_gruppen')||'null'); if(s&&typeof s==='object') $.each(g,function(k){ if(typeof s[k]==='boolean') g[k]=s[k]; }); }catch(e){}
+  PT.gruppen=g; return g;
+}
+function ptDirtyAnzahl(){ var n=0; $.each(PT.dirty,function(id,f){ n+=Object.keys(f).length; }); return n; }
+function ptName(z){ return (z.werte.vorname||'')+' '+(z.werte.nachname||''); }
+function ptWert(z,k){ var d=PT.dirty[z.id]; return d&&Object.prototype.hasOwnProperty.call(d,k)?d[k]:z.werte[k]; }
+function ptLaden(){
+  $('#pers-tabelle').html('<span class="i-laedt i-muted">Lädt…</span>');
+  ajax('lsv07i_pers_tab_laden').done(function(r){
+    if(!r||!r.success){ $('#pers-tabelle').html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>'); return; }
+    PT.zeilen=r.data.zeilen||[]; PT.felder=r.data.felder||{}; PT.mann=r.data.mannschaften||{};
+    PT.dirty={}; PT.fehler={}; PT.konflikt={}; PT.wahl={};
+    ptRender();
+  }).fail(function(xhr){ $('#pers-tabelle').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>'); });
+}
+function ptGefiltert(){
+  var q=($('#pers-suche').val()||'').toLowerCase(), fS=$('#pers-f-sparte').val()||'', fR=$('#pers-f-rolle').val()||'';
+  return $.grep(PT.zeilen,function(z){
+    if(q){ var w=z.werte, hay=(w.vorname+' '+w.nachname+' '+(w.email||'')+' '+(w.dsv_id||'')+' '+(w.mitgliedsnummer||'')+' '+(z.wp_konto||'')).toLowerCase(); if(hay.indexOf(q)<0) return false; }
+    if(fS||fR){ if(!$.grep(z.sparten_rollen||[],function(x){ return (!fS||x.sparte===fS)&&(!fR||x.rolle===fR); }).length) return false; }
+    return true;
+  });
+}
+function ptEingabe(z,k,f){
+  var v=ptWert(z,k), lab=esc(f.label+' — '+ptName(z)), da=' class="pt-ein" data-id="'+z.id+'" data-k="'+k+'" aria-label="'+lab+'"';
+  switch(f.typ){
+    case 'bool': return '<input type="checkbox"'+da+(String(v)==='1'?' checked':'')+'>';
+    case 'geschlecht': return '<select'+da+'>'+$.map([['','–'],['W','w'],['M','m'],['D','d']],function(o){ return '<option value="'+o[0]+'"'+(String(v||'')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>';
+    case 'datum': case 'geburt': return '<input type="date"'+da+' value="'+esc(v||'')+'">';
+    case 'lang': return '<textarea rows="1"'+da+' maxlength="5000">'+esc(v||'')+'</textarea>';
+    case 'email': return '<input type="email"'+da+' value="'+esc(v||'')+'" maxlength="150">';
+    default: return '<input type="text"'+da+' value="'+esc(v||'')+'" maxlength="'+(f.typ==='text40'?40:f.typ==='text60'?60:80)+'">';
+  }
+}
+function ptZelle(z,k,f){
+  if(z.werte[k]===null) return '<td class="pt-leer" title="Kein '+PT_QUELLE[f.quelle]+'-Datensatz">–</td>';
+  var d=PT.dirty[z.id], cls=[], titel=[];
+  if(d&&Object.prototype.hasOwnProperty.call(d,k)) cls.push('pt-geaendert');
+  var abw=(z.abweichungen||{})[k];
+  if(abw&&abw.length){ cls.push('pt-abw'); titel.push('Weicht ab — '+$.map(abw,function(a){ return a.quelle+': '+(a.wert===''?'(leer)':a.wert); }).join(', ')); }
+  var fe=PT.fehler[z.id+'|'+k]; if(fe){ cls.push('pt-fehler'); titel.push(fe); }
+  return '<td class="'+cls.join(' ')+'"'+(titel.length?' title="'+esc(titel.join(' · '))+'"':'')+'>'+ptEingabe(z,k,f)
+    +(abw&&abw.length?' <button type="button" class="pt-angleichen" data-id="'+z.id+'" data-k="'+k+'" title="Diesen Wert überall eintragen" aria-label="'+esc(f.label+' bei '+ptName(z)+' überall angleichen')+'">⇄</button>':'')+'</td>';
+}
+function ptRender(){
+  var g=ptGruppen(), zeilen=ptGefiltert(), n=ptDirtyAnzahl(), nw=Object.keys(PT.wahl).length;
+  var keys=$.grep(Object.keys(PT.felder),function(k){ return g[PT.felder[k].quelle]; });
+  var h='<div class="pt-leiste">'
+    +'<span class="pt-gruppen">Spalten: '+$.map([['p','Person'],['sw','Schwimmer'],['tr','Trainer'],['tri','Triathlon'],['zu','Zuordnung']],function(o){
+        return '<label><input type="checkbox" class="pt-gruppe" data-g="'+o[0]+'"'+(g[o[0]]?' checked':'')+'> '+o[1]+'</label>'; }).join(' ')+'</span>'
+    +'<span class="pt-knoepfe"><button id="pt-verwerfen" class="i-btn i-btn-g i-btn-sm"'+(n?'':' disabled')+'>Verwerfen</button> '
+    +'<button id="pt-speichern" class="i-btn i-btn-p i-btn-sm"'+(n?'':' disabled')+'>Speichern'+(n?' ('+n+')':'')+'</button></span></div>';
+  h+='<div class="pt-massen'+(nw?'':' pt-aus')+'"><strong>'+nw+' gewählt:</strong> '
+    +'<select id="pt-m-aktion" class="i-ctl" aria-label="Massenaktion"><option value="">Aktion wählen…</option><option value="aktiv">Aktiv setzen</option><option value="inaktiv">Inaktiv setzen</option>'
+    +'<option value="mannschaft_add">Mannschaft zuweisen</option><option value="mannschaft_weg">Aus Mannschaft entfernen</option><option value="rolle_add">Sparte/Rolle zuweisen</option><option value="rolle_weg">Sparte/Rolle entfernen</option></select> '
+    +'<select id="pt-m-sparte" class="i-ctl" aria-label="Sparte" style="display:none"><option value="schwimmen">Schwimmen</option><option value="triathlon">Triathlon</option><option value="fitness">Fitness</option></select> '
+    +'<select id="pt-m-rolle" class="i-ctl" aria-label="Rolle" style="display:none"><option value="sportler">Sportler</option><option value="trainer">Trainer</option></select> '
+    +'<select id="pt-m-mann" class="i-ctl" aria-label="Mannschaft" style="display:none"></select> '
+    +'<button id="pt-m-los" class="i-btn i-btn-p i-btn-sm"'+(nw?'':' disabled')+'>Ausführen</button></div>';
+  if(!zeilen.length){ $('#pers-tabelle').html(h+'<span class="i-muted">Keine Personen gefunden.</span>'); return; }
+  var alleGewaehlt=zeilen.every(function(z){ return PT.wahl[z.id]; });
+  h+='<div class="pt-wrap"><table class="pt-tab"><thead><tr><th class="pt-fix"><input type="checkbox" id="pt-alle"'+(alleGewaehlt?' checked':'')+' aria-label="Alle angezeigten wählen"> Name</th>';
+  $.each(keys,function(i,k){ h+='<th class="pt-q-'+PT.felder[k].quelle+'">'+esc(PT.felder[k].label)+'</th>'; });
+  if(g.zu) h+='<th>Sparten / Rollen</th><th>Mannschaften</th><th>WP-Konto</th><th>Kontakte</th>';
+  h+='</tr></thead><tbody>';
+  $.each(zeilen,function(i,z){
+    h+='<tr data-id="'+z.id+'"'+(PT.konflikt[z.id]?' class="pt-konflikt" title="Inzwischen woanders geändert — bitte neu laden"':'')+'>'
+      +'<td class="pt-fix"><input type="checkbox" class="pt-wahl" data-id="'+z.id+'"'+(PT.wahl[z.id]?' checked':'')+' aria-label="'+esc(ptName(z))+' wählen"> '
+      +'<strong>'+esc((z.werte.nachname||'')+', '+(z.werte.vorname||''))+'</strong>'+(String(z.werte.aktiv)==='0'?' <span class="i-bdg i-bdg-r">inaktiv</span>':'')+'</td>';
+    $.each(keys,function(j,k){ h+=ptZelle(z,k,PT.felder[k]); });
+    if(g.zu){
+      h+='<td class="pt-lesen">'+($.map(z.sparten_rollen||[],function(x){ return esc(x.sparte+': '+x.rolle); }).join('<br>')||'<span class="i-muted">–</span>')+'</td>'
+        +'<td class="pt-lesen">'+($.map(z.mannschaften||[],function(m){ return esc(m.name)+' <span class="i-muted">('+esc(m.rolle)+(m.art==='haupt'?', Haupt':m.art==='zusatz'?', zusätzlich':'')+')</span>'; }).join('<br>')||'<span class="i-muted">–</span>')+'</td>'
+        +'<td class="pt-lesen">'+(z.wp_konto?esc(z.wp_konto):'<span class="i-muted">–</span>')+'</td>'
+        +'<td class="pt-lesen">'+(z.kontakte===null?'<span class="i-muted">–</span>':($.map(z.kontakte,esc).join('<br>')||'<span class="i-muted">keine</span>'))+'</td>';
+    }
+    h+='</tr>';
+  });
+  h+='</tbody></table></div><div class="i-lbl-hint" style="margin-top:8px">Gelb umrandet: Der Wert weicht im Schwimmer-, Trainer- oder Triathlon-Datensatz ab — ⇄ trägt ihn überall ein. '
+    +'Name, Geburtsdatum, E-Mail, Telefon, DSV-ID und Aktiv werden beim Speichern überall mitgeschrieben. Sparten, Mannschaften und WP-Konto ändern: Massenaktion oder „Bearbeiten" in der Liste. Bankdaten und Adresse stehen bewusst nicht in der Tabelle.</div>';
+  var $w=$('#pers-tabelle .pt-wrap'), oben=$w.scrollTop()||0, links=$w.scrollLeft()||0;
+  $('#pers-tabelle').html(h);
+  $('#pers-tabelle .pt-wrap').scrollTop(oben).scrollLeft(links);
+}
+function ptAnsicht(an){
+  if(!an&&ptDirtyAnzahl()&&!confirm('Es gibt ungespeicherte Änderungen in der Tabelle. Verwerfen?')) return;
+  PT.an=an; if(!an){ PT.dirty={}; }
+  $('#pers-ansicht').attr('aria-pressed',an?'true':'false').text(an?'Liste':'Tabelle');
+  $('#pers-liste').toggle(!an); $('#pers-tabelle').toggle(an);
+  if(an) ptLaden(); else renderAdmPersonen();
+}
+$(document).on('click','#pers-ansicht',function(){ ptAnsicht(!PT.an); });
+$(document).on('input change','#pers-suche,#pers-f-sparte,#pers-f-rolle',function(){ if(PT.an) ptRender(); });
+$(document).on('change','.pt-gruppe',function(){
+  var g=ptGruppen(); g[$(this).data('g')]=this.checked;
+  try{ localStorage.setItem('lsv07i_pt_gruppen',JSON.stringify(g)); }catch(e){}
+  ptRender();
+});
+$(document).on('input change','#pers-tabelle .pt-ein',function(){
+  var id=parseInt($(this).data('id'),10), k=String($(this).data('k')), z=$.grep(PT.zeilen,function(x){ return x.id===id; })[0]; if(!z) return;
+  var v=this.type==='checkbox'?(this.checked?1:0):$(this).val();
+  var gleich=String(v)===String(z.werte[k]);
+  if(gleich){ if(PT.dirty[id]){ delete PT.dirty[id][k]; if(!Object.keys(PT.dirty[id]).length) delete PT.dirty[id]; } }
+  else { (PT.dirty[id]=PT.dirty[id]||{})[k]=v; }
+  delete PT.fehler[id+'|'+k];
+  $(this).closest('td').toggleClass('pt-geaendert',!gleich).removeClass('pt-fehler');
+  var n=ptDirtyAnzahl();
+  $('#pt-speichern').prop('disabled',!n).text('Speichern'+(n?' ('+n+')':'')); $('#pt-verwerfen').prop('disabled',!n);
+});
+$(document).on('click','#pers-tabelle .pt-angleichen',function(){
+  var id=parseInt($(this).data('id'),10), k=String($(this).data('k')), z=$.grep(PT.zeilen,function(x){ return x.id===id; })[0]; if(!z) return;
+  (PT.dirty[id]=PT.dirty[id]||{})[k]=ptWert(z,k);
+  ptRender();
+  $('#pers-tabelle .pt-ein[data-id="'+id+'"][data-k="'+k+'"]').trigger('focus');
+});
+$(document).on('click','#pt-verwerfen',function(){
+  if(!confirm('Alle '+ptDirtyAnzahl()+' ungespeicherten Änderungen verwerfen?')) return;
+  PT.dirty={}; PT.fehler={}; ptRender();
+});
+$(document).on('change','#pt-alle',function(){
+  var an=this.checked; $.each(ptGefiltert(),function(i,z){ if(an) PT.wahl[z.id]=true; else delete PT.wahl[z.id]; }); ptRender();
+});
+$(document).on('change','#pers-tabelle .pt-wahl',function(){
+  var id=parseInt($(this).data('id'),10); if(this.checked) PT.wahl[id]=true; else delete PT.wahl[id]; ptRender();
+  $('#pers-tabelle .pt-wahl[data-id="'+id+'"]').trigger('focus');
+});
+function ptMassenFelder(){
+  var a=$('#pt-m-aktion').val()||'', sp=$('#pt-m-sparte').val()||'schwimmen', mit=a.indexOf('mannschaft')===0, rol=a.indexOf('rolle')===0;
+  $('#pt-m-sparte,#pt-m-rolle').toggle(mit||rol); $('#pt-m-mann').toggle(mit);
+  if(mit){ var m=PT.mann[sp]||{}, h='';
+    $.each(m,function(id,name){ h+='<option value="'+esc(id)+'">'+esc(name)+'</option>'; });
+    $('#pt-m-mann').html(h||'<option value="">keine Mannschaften</option>'); }
+}
+$(document).on('change','#pt-m-aktion,#pt-m-sparte',ptMassenFelder);
+$(document).on('click','#pt-m-los',function(){
+  var ids=Object.keys(PT.wahl).map(function(x){ return parseInt(x,10); }), a=$('#pt-m-aktion').val()||'';
+  if(!ids.length) return;
+  if(!a){ toast('Bitte eine Aktion wählen.','err'); return; }
+  if(ptDirtyAnzahl()){ toast('Bitte zuerst die Änderungen in der Tabelle speichern oder verwerfen.','err'); return; }
+  var d={ids:JSON.stringify(ids),aktion:a};
+  if(a!=='aktiv'&&a!=='inaktiv'){ d.sparte=$('#pt-m-sparte').val(); d.rolle=$('#pt-m-rolle').val(); }
+  if(a.indexOf('mannschaft')===0){ d.mannschaft_id=$('#pt-m-mann').val(); if(!d.mannschaft_id){ toast('Bitte eine Mannschaft wählen.','err'); return; } }
+  var text=$('#pt-m-aktion option:selected').text()+(d.mannschaft_id?' „'+$('#pt-m-mann option:selected').text()+'"':'')+(d.sparte?' ('+$('#pt-m-sparte option:selected').text()+', '+$('#pt-m-rolle option:selected').text()+')':'');
+  if(!confirm(text+' — für '+ids.length+(ids.length===1?' Person':' Personen')+'?')) return;
+  ajax('lsv07i_pers_tab_massen',d).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Nicht ausgeführt.','err'); return; }
+    ptErsetzen(r.data.zeilen||[]); PT.wahl={}; S_persAdm.items=[]; ptRender();
+    toast(r.data.message||'Ausgeführt.', (r.data.uebersprungen&&r.data.uebersprungen.length)?'info':undefined);
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); });
+});
+function ptErsetzen(neu){
+  var nach={}; $.each(neu,function(i,z){ nach[z.id]=z; });
+  PT.zeilen=$.map(PT.zeilen,function(z){ if(nach[z.id]){ delete PT.dirty[z.id]; delete PT.konflikt[z.id]; return nach[z.id]; } return z; });
+}
+$(document).on('click','#pt-speichern',function(){
+  var aend=[], zeilen=[];
+  $.each(PT.dirty,function(id,f){
+    var z=$.grep(PT.zeilen,function(x){ return String(x.id)===String(id); })[0]; if(!z) return;
+    var felder={}; $.each(f,function(k,v){ felder[k]=String(v); });
+    aend.push({id:z.id,stand:z.stand,felder:felder});
+    zeilen.push(ptName(z)+': '+$.map(Object.keys(f),function(k){ return PT.felder[k].label; }).join(', '));
+  });
+  if(!aend.length) return;
+  if(!confirm('Diese Änderungen speichern?\n\n'+zeilen.slice(0,15).join('\n')+(zeilen.length>15?'\n… und '+(zeilen.length-15)+' weitere Personen':''))) return;
+  ajax('lsv07i_pers_tab_speichern',{aenderungen:JSON.stringify(aend)}).done(function(r){
+    if(!r||!r.success){
+      var d=(r&&r.data)||{}; PT.fehler={};
+      $.each(d.fehler||[],function(i,f){ PT.fehler[f.id+'|'+f.feld]=f.text; });
+      $.each(d.konflikte||[],function(i,k){ PT.konflikt[k.id]=true; });
+      ptRender(); toast(d.message||'Nicht gespeichert.','err'); return;
+    }
+    ptErsetzen(r.data.zeilen||[]); PT.fehler={}; S_persAdm.items=[]; ptRender();
+    toast(r.data.message||'Gespeichert.');
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); });
+});
+window.addEventListener('beforeunload',function(e){ if(PT.an&&ptDirtyAnzahl()){ e.preventDefault(); e.returnValue=''; } });
+
+
 /* ══ SCHWIMMEN ══════════════════════════════════════════════════ */
 function loadSchwimmen(){
   // Schlägt das fehl, MUSS das sichtbar werden. Vorher wurde stillschweigend
