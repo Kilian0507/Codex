@@ -557,8 +557,22 @@ class LSV07I_Ajax_Wettkampf {
         if ( (int) ( $f['size'] ?? 0 ) > LSV07I_Dsv7::MAX_BYTES || filesize( $tmp ) > LSV07I_Dsv7::MAX_BYTES ) {
             wp_send_json_error( [ 'message' => 'Die Datei ist zu gross (höchstens 1 MB).' ] );
         }
-        $r = LSV07I_Dsv7::lesen( (string) file_get_contents( $tmp ) );
-        @unlink( $tmp );
+        $roh = (string) file_get_contents( $tmp );
+        $gepackt = LSV07I_Dsv7::ist_zip( $roh );
+        if ( $gepackt ) {
+            // .DSV8z: ZIP mit genau einer DSV8-Datei (DSV-Standard 8)
+            $z = LSV07I_Dsv7::entpacken( $tmp );
+            @unlink( $tmp );
+            if ( ! $z['ok'] ) wp_send_json_error( [ 'message' => $z['fehler'] ] );
+            $roh = $z['text'];
+        } else {
+            @unlink( $tmp );
+        }
+        $r = LSV07I_Dsv7::lesen( $roh );
+        if ( $gepackt && $r['ok'] && (int) ( $r['daten']['format'] ?? 0 ) !== 8 ) {
+            $r['ok'] = false;
+            $r['fehler'][] = 'Gepackt (.DSV8z) gibt es nur für Format 8 — die Datei darin hat Format ' . (int) $r['daten']['format'] . '.';
+        }
         return $r;
     }
 
@@ -603,9 +617,9 @@ class LSV07I_Ajax_Wettkampf {
         if ( $n === false ) wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die Wettkampfliste konnte nicht gespeichert werden.' ) ] );
         LSV07I_Log::write( 'wettkampf.dsv7', [
             'bereich' => 'Schwimmen', 'ziel_typ' => 'wettkampf', 'ziel_id' => $wettkampf_id, 'ziel_name' => $wk['name'],
-            'details' => $n . ' Wettkämpfe aus DSV7-Ausschreibung',
+            'details' => $n . ' Wettkämpfe aus DSV-Ausschreibung (Format ' . (int) ( $r['daten']['format'] ?? 0 ) . ')',
         ] );
-        wp_send_json_success( [ 'anzahl' => $n, 'message' => 'Wettkampfliste aus der DSV7-Datei übernommen — ' . $n . ' Wettkämpfe.' ] );
+        wp_send_json_success( [ 'anzahl' => $n, 'message' => 'Wettkampfliste aus der DSV-Datei (DSV' . (int) ( $r['daten']['format'] ?? 0 ) . ') übernommen — ' . $n . ' Wettkämpfe.' ] );
     }
 
     private static function check_wettkampf_zugriff( $wettkampf_id ) {

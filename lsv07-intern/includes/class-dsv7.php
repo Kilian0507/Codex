@@ -3,7 +3,15 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 /**
  * LSV07I_Dsv7 — liest eine Ausschreibung im DSV-Standard „Format 7“
- * (Wettkampfdefinitionsliste, Stand 31.08.2022).
+ * (Wettkampfdefinitionsliste, Stand 31.08.2022) und „Format 8“ (Stand
+ * 14.03.2026, gültig ab 01.08.2026; Format 7 gilt bis 31.12.2026).
+ *
+ * Format 8 bringt für die Wettkampfdefinitionsliste: Geschlecht D (divers)
+ * auch beim WETTKAMPF, Ausübung KB/KR (Kicks, nur Schmetterling), neue
+ * Elemente/Attribute zu Bankverbindung, Lastschrift und Meldegeld (hier
+ * unbeachtet) und die gepackte Datei .DSV8z (ZIP mit genau einer
+ * DSV8-Datei, siehe entpacken()). Was nur Format 8 kennt, ist in einer
+ * Format-7-Datei ein Fehler der Zeile.
  *
  * Grundsatz: Nichts wird geraten. Eine Zeile, die nicht genau dem Standard
  * entspricht, wird nicht „irgendwie“ übernommen, sondern als Hinweis
@@ -13,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  *
  * Gelesen werden nur die Teile, die der interne Bereich braucht:
  * VERANSTALTUNG, MELDESCHLUSS, ABSCHNITT, WETTKAMPF, WERTUNG, PFLICHTZEIT.
- * Adressen, Bankverbindung und Meldegelder bleiben unbeachtet und werden
+ * Adressen, Bankverbindung, Lastschrift und Meldegelder bleiben unbeachtet und werden
  * nirgends gespeichert. Die Datei selbst wird nicht abgelegt.
  */
 class LSV07I_Dsv7 {
@@ -23,7 +31,10 @@ class LSV07I_Dsv7 {
     const MAX_HINWEISE = 60;
 
     const TECHNIK  = [ 'F' => 'Freistil', 'R' => 'Rücken', 'B' => 'Brust', 'S' => 'Schmetterling', 'L' => 'Lagen', 'X' => 'Sonderform' ];
-    const AUSUEBUNG = [ 'GL' => '', 'BE' => 'Beine', 'AR' => 'Arme', 'ST' => 'Start', 'WE' => 'Wende', 'GB' => 'Gleitübung', 'X' => 'Sonderform' ];
+    const AUSUEBUNG = [ 'GL' => '', 'BE' => 'Beine', 'AR' => 'Arme', 'ST' => 'Start', 'WE' => 'Wende', 'GB' => 'Gleitübung', 'X' => 'Sonderform',
+                        'KB' => 'Kicks Bauchlage', 'KR' => 'Kicks Rückenlage' ];
+    const NUR_F8_AUSUEBUNG = [ 'KB', 'KR' ];   // nur Format 8, nur Technik S
+    const FORMATE  = [ '7', '8' ];
     const ARTEN    = [ 'V', 'Z', 'F', 'E' ];
     const MELDBAR  = [ 'V', 'E' ];   // die Vereinsmeldeliste kennt nur Vorlauf und Entscheidung
 
@@ -74,10 +85,11 @@ class LSV07I_Dsv7 {
         if ( strcasecmp( $fmt[0] ?? '', 'Wettkampfdefinitionsliste' ) !== 0 ) {
             return $raus( 'Das ist keine Ausschreibung (Wettkampfdefinitionsliste), sondern: „' . self::kurz( $fmt[0] ?? '', 40 ) . '“.' );
         }
-        if ( ( $fmt[1] ?? '' ) !== '7' ) return $raus( 'Nur Format 7 wird gelesen, die Datei hat Format „' . self::kurz( $fmt[1] ?? '', 5 ) . '“.' );
+        if ( ! in_array( $fmt[1] ?? '', self::FORMATE, true ) ) return $raus( 'Gelesen werden Format 7 und 8, die Datei hat Format „' . self::kurz( $fmt[1] ?? '', 5 ) . '“.' );
+        $format = (int) $fmt[1];
         if ( end( $el )[0] !== 'DATEIENDE' ) return $raus( 'Die Datei endet nicht mit DATEIENDE — sie ist vermutlich unvollständig.' );
 
-        $daten = [ 'veranstaltung' => null, 'meldeschluss' => null, 'abschnitte' => [], 'wettkaempfe' => [], 'nicht_meldbar' => 0 ];
+        $daten = [ 'format' => $format, 'veranstaltung' => null, 'meldeschluss' => null, 'abschnitte' => [], 'wettkaempfe' => [], 'nicht_meldbar' => 0 ];
         $wk_alle = [];      // "nr|art" => Wettkampf
         $wertung = [];      // "nr|art" => [ [von,bis,g], … ] oder false (unsicher)
         $pflicht = [];      // "nr|art" => [ [von,bis,hs,g], … ]
@@ -107,7 +119,7 @@ class LSV07I_Dsv7 {
                     break;
 
                 case 'WETTKAMPF':
-                    $w = self::wettkampf( $a );
+                    $w = self::wettkampf( $a, $format );
                     if ( is_string( $w ) ) { $hinweis( "Zeile $nr: WETTKAMPF nicht lesbar ($w) — übersprungen." ); break; }
                     $key = $w['nr'] . '|' . $w['art'];
                     if ( isset( $wk_alle[ $key ] ) ) { $hinweis( "Zeile $nr: Wettkampf {$w['nr']} ({$w['art']}) steht doppelt — der erste gilt." ); break; }
@@ -196,10 +208,55 @@ class LSV07I_Dsv7 {
         return [ 'ok' => ! $fehler, 'fehler' => $fehler, 'hinweise' => $hinweise, 'daten' => $daten ];
     }
 
+    /**
+     * Gepackte Ausschreibung (.DSV8z) öffnen: ein ZIP mit genau einer
+     * DSV8-Datei. Entpackt wird nur in den Speicher, nie auf die Platte,
+     * und nie mehr als MAX_BYTES — die Grössenangabe im ZIP wird nicht
+     * geglaubt, gelesen wird mit Obergrenze (Schutz vor ZIP-Bomben).
+     *
+     * @return array{ok:bool, text?:string, fehler?:string}
+     */
+    public static function entpacken( $pfad ) {
+        $nein = fn( $t ) => [ 'ok' => false, 'fehler' => $t ];
+        if ( ! class_exists( 'ZipArchive' ) ) return $nein( 'Gepackte Dateien (.DSV8z) kann dieser Server nicht öffnen. Bitte die .dsv8 entpackt hochladen.' );
+        $zip = new ZipArchive();
+        if ( $zip->open( (string) $pfad, defined( 'ZipArchive::RDONLY' ) ? ZipArchive::RDONLY : 0 ) !== true ) return $nein( 'Die gepackte Datei lässt sich nicht öffnen.' );
+        try {
+            if ( $zip->numFiles !== 1 ) return $nein( 'In der gepackten Datei muss genau eine DSV8-Datei liegen (gefunden: ' . (int) $zip->numFiles . ').' );
+            $st = $zip->statIndex( 0 );
+            $name = is_array( $st ) ? (string) $st['name'] : '';
+            if ( $name === '' || strpbrk( $name, "/\\\0" ) !== false || ! preg_match( '/\.dsv8$/i', $name ) ) {
+                return $nein( 'In der gepackten Datei liegt keine .dsv8-Datei.' );
+            }
+            if ( ! empty( $st['encryption_method'] ) ) return $nein( 'Die gepackte Datei ist verschlüsselt.' );
+            if ( ! in_array( (int) ( $st['comp_method'] ?? -1 ), [ 0, 8 ], true ) ) return $nein( 'Die gepackte Datei ist mit einem unbekannten Verfahren gepackt.' );
+            if ( (int) ( $st['size'] ?? 0 ) > self::MAX_BYTES ) return $nein( 'Die Datei in der gepackten Datei ist zu gross (höchstens 1 MB).' );
+            $h = $zip->getStream( $name );
+            if ( ! $h ) return $nein( 'Die gepackte Datei lässt sich nicht lesen.' );
+            $text = '';
+            while ( ! feof( $h ) && strlen( $text ) <= self::MAX_BYTES ) {
+                $teil = fread( $h, 65536 );
+                if ( $teil === false || $teil === '' ) break;
+                $text .= $teil;
+            }
+            fclose( $h );
+            if ( strlen( $text ) > self::MAX_BYTES ) return $nein( 'Die Datei in der gepackten Datei ist zu gross (höchstens 1 MB).' );
+            if ( $text === '' ) return $nein( 'Die Datei in der gepackten Datei ist leer.' );
+            return [ 'ok' => true, 'text' => $text ];
+        } finally {
+            $zip->close();
+        }
+    }
+
+    /** Beginnt der Inhalt wie ein ZIP-Archiv? */
+    public static function ist_zip( $kopf ) {
+        return strncmp( (string) $kopf, "PK\x03\x04", 4 ) === 0 || strncmp( (string) $kopf, "PK\x05\x06", 4 ) === 0;
+    }
+
     /* ── Bausteine ─────────────────────────────────────────────────────── */
 
     /** WETTKAMPF: Nr;Art;Abschnitt;Anzahl;Strecke;Technik;Ausübung;Geschlecht;Zuordnung;QualNr;QualArt */
-    private static function wettkampf( array $a ) {
+    private static function wettkampf( array $a, $format ) {
         if ( count( $a ) < 9 ) return 'zu wenige Angaben';
         [ $nr, $art, $abs, $anz, $str, $tech, $aus, $g ] = array_map( 'strtoupper', array_slice( $a, 0, 8 ) );
         if ( ! preg_match( '/^\d{1,3}$/', $nr ) || (int) $nr < 1 ) return 'Nummer';
@@ -209,7 +266,8 @@ class LSV07I_Dsv7 {
         if ( ! preg_match( '/^\d{1,5}$/', $str ) || (int) $str > 25000 ) return 'Strecke';
         if ( ! isset( self::TECHNIK[ $tech ] ) ) return 'Technik';
         if ( ! array_key_exists( $aus, self::AUSUEBUNG ) ) return 'Ausübung';
-        if ( ! in_array( $g, [ 'M', 'W', 'X' ], true ) ) return 'Geschlecht';
+        if ( in_array( $aus, self::NUR_F8_AUSUEBUNG, true ) && ( $format < 8 || $tech !== 'S' ) ) return 'Ausübung';
+        if ( ! in_array( $g, $format >= 8 ? [ 'M', 'W', 'D', 'X' ] : [ 'M', 'W', 'X' ], true ) ) return 'Geschlecht';
         $anz = $anz === '' ? 1 : (int) $anz;
         return [ 'nr' => (string) (int) $nr, 'art' => $art, 'abschnitt' => (int) $abs, 'ist_staffel' => $anz > 1 ? 1 : 0,
                  'strecke' => self::strecke( $anz, (int) $str, $tech, $aus ), 'geschlecht' => $g ];

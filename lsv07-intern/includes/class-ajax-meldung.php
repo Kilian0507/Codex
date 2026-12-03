@@ -902,7 +902,10 @@ class LSV07I_Ajax_Meldung {
     private static function wertung_passt( array $wl, $jg, $g ) {
         foreach ( $wl as [ $v, $b, $wg ] ) {
             if ( $jg && ( ( $v && $jg < $v ) || ( $b && $jg > $b ) ) ) continue;
-            if ( in_array( $wg, [ 'M', 'W', 'D' ], true ) && in_array( $g, [ 'M', 'W', 'D' ], true ) && $wg !== $g ) continue;
+            // Wie beim Wettkampf: Nur männlich/weiblich schliessen sich aus.
+            // Divers-Wertungen sind für alle offen, divers Gemeldete passen
+            // in jede Wertung (Entscheid des Vereins).
+            if ( in_array( $wg, [ 'M', 'W' ], true ) && in_array( $g, [ 'M', 'W' ], true ) && $wg !== $g ) continue;
             return true;
         }
         return false;
@@ -1042,7 +1045,7 @@ class LSV07I_Ajax_Meldung {
             $strecke = self::strecke_pruefen( $e['strecke'] ?? '' );
             if ( $strecke === '' ) wp_send_json_error( [ 'message' => "Wettkampf $nr: Bitte die Strecke angeben.", 'zeile' => $z, 'feld' => 'strecke' ] );
             $g = strtoupper( (string) ( $e['geschlecht'] ?? '' ) );
-            if ( ! in_array( $g, [ '', 'M', 'W', 'X' ], true ) ) wp_send_json_error( [ 'message' => "Wettkampf $nr: Geschlecht nicht verstanden.", 'zeile' => $z, 'feld' => 'geschlecht' ] );
+            if ( ! in_array( $g, [ '', 'M', 'W', 'D', 'X' ], true ) ) wp_send_json_error( [ 'message' => "Wettkampf $nr: Geschlecht nicht verstanden.", 'zeile' => $z, 'feld' => 'geschlecht' ] );
             $jg = [];
             foreach ( [ 'jg_von', 'jg_bis' ] as $f ) {
                 $roh = trim( (string) ( $e[ $f ] ?? '' ) );

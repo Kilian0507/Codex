@@ -3366,7 +3366,8 @@ $(document).on('change','#mwke-dsv7',function(){
      // Feld leeren: Dieselbe Datei lässt sich so erneut wählen (sonst meldet
      // der Browser keine Änderung). Der Name steht im Hinweis.
      $('#mwke-dsv7').val('');
-     $('#mwke-dsv7-info').html('<span class="i-muted" style="font-size:12px">Gelesen: '+esc(datei.name)+'</span>');
+     var fmt=parseInt(r.data&&r.data.daten&&r.data.daten.format,10)||0;
+     $('#mwke-dsv7-info').html('<span class="i-muted" style="font-size:12px">Gelesen: '+esc(datei.name)+(fmt?' (DSV-Standard Format '+fmt+')':'')+'</span>');
      wkDsv7Vorschau(r.data);
    })
    .fail(function(xhr){ $('#mwke-dsv7-info').empty(); toast(errMsg(xhr),'err'); $('#mwke-dsv7').val(''); });
@@ -3411,7 +3412,7 @@ function wkDsv7Vorschau(v){
       +'<th>Nr.</th><th>Abschn.</th><th>Strecke</th><th>Geschl.</th><th>Jahrgänge</th><th>Pflichtzeit</th></tr></thead><tbody>';
     $.each(d.wettkaempfe||[],function(i,w){
       h+='<tr><td>'+esc(w.nr)+(w.art==='V'?' <span class="i-muted">V</span>':'')+'</td><td>'+esc(String(w.abschnitt))+'</td>'
-        +'<td>'+esc(w.strecke_text||w.strecke)+'</td><td>'+({W:'w',M:'m',X:'mixed'}[w.geschlecht]||'')+'</td>'
+        +'<td>'+esc(w.strecke_text||w.strecke)+'</td><td>'+({W:'w',M:'m',D:'divers',X:'mixed'}[w.geschlecht]||'')+'</td>'
         +'<td>'+esc(wkDsv7Jg(w))+'</td><td>'+esc($.map(w.pflicht||[],function(p){ return wkDsv7Hs(p[2])+' ('+(meldJgText({jg_von:p[0],jg_bis:p[1]})||'alle')+')'; }).join(', '))+'</td></tr>';
     });
     h+='</tbody></table></div></details>';
@@ -6783,6 +6784,7 @@ function meldDarf(s,sp){
   if(sp.geschlecht==='M'||sp.geschlecht==='W'){
     var g=s.geschlecht||'', soll=sp.geschlecht==='M'?'männlich':'weiblich';
     if(g==='M'||g==='W'){ if(g!==sp.geschlecht) return {ok:false,grund:'Nur '+soll}; }
+    else if(g==='D') w.push('Divers — der Wettkampf ist nur '+soll);
     else w.push('Geschlecht nicht hinterlegt — der Wettkampf ist nur '+soll);
   }
   var jg=parseInt(s.jahrgang,10)||0;
@@ -6791,7 +6793,8 @@ function meldDarf(s,sp){
     var g2=s.geschlecht||'';
     var passt=$.grep(sp.wertungen,function(x){
       if(jg&&((x[0]&&jg<x[0])||(x[1]&&jg>x[1]))) return false;
-      if((x[2]==='M'||x[2]==='W'||x[2]==='D')&&(g2==='M'||g2==='W'||g2==='D')&&x[2]!==g2) return false;
+      // Nur männlich/weiblich schliessen sich aus; divers passt überall.
+      if((x[2]==='M'||x[2]==='W')&&(g2==='M'||g2==='W')&&x[2]!==g2) return false;
       return true;
     }).length>0;
     if(!passt) return {ok:false,grund:'Keine passende Wertung ('+wkDsv7Jg(sp)+')'};
@@ -6903,7 +6906,7 @@ function meldWklHtml(){
       +'<td><input type="text" class="i-ctl meld-wkl-f" data-f="strecke" list="meld-dl-strecke" value="'+esc(meldStreckeAnzeige(e.strecke,strecken))+'" maxlength="60" placeholder="z. B. 50m Freistil" aria-label="Strecke" data-no-save></td>'
       +'<td><input type="checkbox" class="meld-wkl-f" data-f="ist_staffel"'+(+e.ist_staffel?' checked':'')+' aria-label="Staffel"></td>'
       +'<td><select class="i-ctl meld-wkl-f" data-f="geschlecht" aria-label="Geschlecht">'
-      +$.map([['','alle'],['W','weiblich'],['M','männlich'],['X','mixed']],function(o){ return '<option value="'+o[0]+'"'+((e.geschlecht||'')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')
+      +$.map([['','alle'],['W','weiblich'],['M','männlich'],['D','divers'],['X','mixed']],function(o){ return '<option value="'+o[0]+'"'+((e.geschlecht||'')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')
       +'</select></td>'
       +'<td class="meld-wkl-jg"><input type="text" class="i-ctl meld-wkl-f" data-f="jg_von" value="'+(+e.jg_von||'')+'" maxlength="4" inputmode="numeric" placeholder="von" aria-label="Jahrgang von (älterer)" data-no-save>'
       +'<input type="text" class="i-ctl meld-wkl-f" data-f="jg_bis" value="'+(+e.jg_bis||'')+'" maxlength="4" inputmode="numeric" placeholder="bis" aria-label="Jahrgang bis (jüngerer)" data-no-save></td>'
@@ -6983,7 +6986,7 @@ function meldTabelle(schonGelesen){
   var kopfSp=function(i){
     var sp=spalten[i], unter=[];
     if(sp.abschnitt) unter.push('Abschn. '+sp.abschnitt);
-    if(sp.geschlecht==='W') unter.push('w'); else if(sp.geschlecht==='M') unter.push('m'); else if(sp.geschlecht==='X') unter.push('mixed');
+    if(sp.geschlecht==='W') unter.push('w'); else if(sp.geschlecht==='M') unter.push('m'); else if(sp.geschlecht==='D') unter.push('divers'); else if(sp.geschlecht==='X') unter.push('mixed');
     if(sp.jg_von||sp.jg_bis) unter.push(meldJgText(sp));
     return '<th class="meld-sp'+(sp.liste?'':' meld-sp-x')+'" data-c="'+i+'" scope="col">'
       +'<div class="meld-sp-nr">'+(sp.nr?'Nr. '+esc(sp.nr):'ohne Nr.')+'</div>'
@@ -7042,7 +7045,7 @@ function meldTabelle(schonGelesen){
     +'Format Minuten:Sekunden,Hundertstel — z. B. 1:02,45 oder 32,10. „–" heisst: passt nicht (Geschlecht oder Jahrgang). '
     +'„Attest bis" kommt aus den Stammdaten und gilt geändert nur für diese Meldung.'
     +(absListe.length?' Die Knöpfe beim Namen sind die Abschnitte: blau = startet. Wer einen Abschnitt nicht schwimmt, lässt sich dort nicht melden.':'')
-    +($.grep(spalten,function(sp){ return sp.liste&&!sp.dsv7; }).length?' Wettkämpfe aus einer von Hand angelegten Liste werden nicht geprüft (Geschlecht, Jahrgang) — das geht nur mit einer DSV7-Ausschreibung.':'')+'</div>';
+    +($.grep(spalten,function(sp){ return sp.liste&&!sp.dsv7; }).length?' Wettkämpfe aus einer von Hand angelegten Liste werden nicht geprüft (Geschlecht, Jahrgang) — das geht nur mit einer DSV-Ausschreibung (DSV7 oder DSV8).':'')+'</div>';
   var $box=$('#meld-tab-inhalt'), $alt=$box.find('.meld-raster-wrap'), links=$alt.scrollLeft()||0, oben=$alt.scrollTop()||0;
   $box.html(h);
   $box.find('.meld-raster-wrap').scrollTop(oben);

@@ -3212,9 +3212,9 @@ if($cT||$cV):
  <div class="i-mft"><button class="i-btn i-btn-r" data-close="m-sw-bz">Schließen</button></div>
 </div></div>
 
-<!-- DSV7-Ausschreibung: Vorschau vor dem Übernehmen -->
+<!-- DSV-Ausschreibung (Format 7/8): Vorschau vor dem Übernehmen -->
 <div id="m-dsv7" class="i-ov"><div class="i-modal" style="max-width:760px">
- <div class="i-mhd"><span>DSV7-Ausschreibung übernehmen</span><button class="i-mx" data-close="m-dsv7">&#10005;</button></div>
+ <div class="i-mhd"><span>DSV-Ausschreibung übernehmen</span><button class="i-mx" data-close="m-dsv7">&#10005;</button></div>
  <div class="i-mbd" id="dsv7-inhalt"></div>
  <div class="i-mft">
   <button class="i-btn i-btn-g" data-close="m-dsv7">Abbrechen</button>
@@ -3228,8 +3228,9 @@ if($cT||$cV):
  <div class="i-mbd">
   <input type="hidden" id="mwke-id">
   <div class="mwke-dsv7">
-   <label class="i-lbl" for="mwke-dsv7">DSV7-Ausschreibung <span class="i-lbl-hint" style="display:inline">(optional, Datei .dsv7 — füllt die Felder und die Wettkampfliste der Meldung)</span></label>
-   <input type="file" id="mwke-dsv7" class="i-ctl" accept=".dsv7,.DSV7,.txt,text/plain" data-no-save>
+   <label class="i-lbl" for="mwke-dsv7">DSV-Ausschreibung <span class="i-lbl-hint" style="display:inline">(optional, Datei .dsv7, .dsv8 oder gepackt .dsv8z — füllt die Felder und die Wettkampfliste der Meldung)</span></label>
+   <?php /* Ohne accept: iPhone/iPad graut unbekannte Endungen wie .dsv8 sonst aus. Der Server prüft jede Datei. */ ?>
+   <input type="file" id="mwke-dsv7" class="i-ctl" data-no-save>
    <div id="mwke-dsv7-info"></div>
   </div>
   <label class="i-lbl">Name *</label>
