@@ -565,6 +565,34 @@ window.lsv07iIsolate();
  <?php if($T('sw_mb')):?>
   <!-- ── Dashboard ──────────────────────────────────────────────── -->
   <div id="mb-ansicht-buch">
+ <?php if($T('sw_wk') || $T('sw_anw')):?>
+   <div class="mb-switch mb-art-switch" id="mb-art-switch" role="group" aria-label="Art der Anwesenheit">
+    <button type="button" class="i-btn i-btn-p mb-art-btn" data-art="training" aria-pressed="true">Training</button>
+    <button type="button" class="i-btn i-btn-g mb-art-btn" data-art="wettkampf" aria-pressed="false">Wettkampf</button>
+   </div>
+ <?php endif;?>
+ <?php /* Wettkampf-Anwesenheit (9.25.0): über den Umschalter „Training |
+    Wettkampf" statt Trainer- und Anwesenheitskachel. Gezeigt werden die
+    Wettkämpfe der Mannschaft am gewählten Tag; ohne Wettkampf ein
+    Hinweis. Eine Session entsteht erst mit dem ersten Eintrag. */ ?>
+ <?php if($T('sw_mb') && ($T('sw_wk') || $T('sw_anw'))):?>
+ <div id="mb-wk" class="mb-teil" style="display:none;margin-bottom:12px">
+  <div class="i-card" id="anw-form">
+   <div class="i-card-hd" id="anw-form-titel">Wettkampf</div>
+   <div class="i-card-bd">
+    <div id="mb-wk-kein" class="i-notice" style="display:none">An diesem Tag hat die Mannschaft keinen Wettkampf. Wettkämpfe und ihre Mannschaften trägt die Wettkampf-Verwaltung ein (Schwimmen → Wettkämpfe). Das Training des Tages bleibt unter „Training“.</div>
+    <div id="mb-wk-wahl" class="mb-wk-wahl" style="display:none"></div>
+    <div id="anw-eintraege"></div>
+    <div id="mb-wk-status" style="display:flex;align-items:center;gap:10px;margin-top:12px">
+     <span id="anw-save-status" style="flex-shrink:0;font-size:12px;color:#6b6e85" title="Status der automatischen Speicherung">
+      <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#5b6072;vertical-align:middle"></span>
+      <span class="txt">Noch nichts erfasst</span>
+     </span>
+    </div>
+   </div>
+  </div>
+ </div>
+ <?php endif;?>
 
    <!-- Trainer: ein Knopf je Person, der den Trainingstag in ihre
         Abrechnung einträgt — derselbe Weg wie der Haken „anwesend" im
@@ -576,7 +604,7 @@ window.lsv07iIsolate();
     <div class="i-card-bd" id="mb-trainer"><span class="i-muted">Mannschaft und Datum wählen.</span></div>
    </div>
 
-   <div class="i-card" style="margin-top:12px">
+   <div class="i-card" id="mb-anw-karte" style="margin-top:12px">
     <div class="i-card-hd">Anwesenheit
      <span class="i-bdg i-bdg-b" id="mb-anw-summe">—</span>
      <?php /* Jeder Trainer stellt sich ein, welche Knöpfe er braucht.
@@ -626,27 +654,6 @@ window.lsv07iIsolate();
    </div>
   </div>
 
- <?php endif;?>
- <?php /* Wettkampf-Anwesenheit wie die normale: Mannschaft und Tag oben
-    wählen — hat die Mannschaft an dem Tag einen Wettkampf, steht hier
-    seine Anwesenheit. Sonst bleibt die Kachel weg. Eine Session entsteht
-    erst mit dem ersten Eintrag. */ ?>
- <?php if($T('sw_mb') && ($T('sw_wk') || $T('sw_anw'))):?>
- <div id="mb-wk" class="mb-teil" style="display:none">
-  <div class="i-card" id="anw-form">
-   <div class="i-card-hd" id="anw-form-titel">Wettkampf</div>
-   <div class="i-card-bd">
-    <div id="mb-wk-wahl" class="mb-wk-wahl" style="display:none"></div>
-    <div id="anw-eintraege"></div>
-    <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
-     <span id="anw-save-status" style="flex-shrink:0;font-size:12px;color:#6b6e85" title="Status der automatischen Speicherung">
-      <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#5b6072;vertical-align:middle"></span>
-      <span class="txt">Noch nichts erfasst</span>
-     </span>
-    </div>
-   </div>
-  </div>
- </div>
  <?php endif;?>
   </div>
 

@@ -8703,17 +8703,42 @@ function mbTeilOeffnen(panelId){
    bleibt die Kachel weg. Angesehen wird ohne anzulegen (vorschau) — die
    Session entsteht erst mit dem ersten Eintrag, damit die Statistik keine
    Wettkampftage zählt, an denen niemand etwas erfasst hat. */
-var MBWK={tage:[],tag:0,lauf:0,anlegen:null};
+var MBWK={tage:[],tag:0,lauf:0,anlegen:null,geladen:false};
+/* Umschalter „Training | Wettkampf" (9.25.0): Wettkampf zeigt statt
+   Trainer- und Anwesenheitskachel die Wettkampf-Liste des Tages. Das
+   Training bleibt, wie es ist. Bei jedem neuen Tag bzw. jeder neuen
+   Mannschaft gilt: Wettkampf, wenn es an dem Tag einen gibt, sonst
+   Training. */
+MB.art='training';
+function mbArt(art){
+  if(!$('#mb-art-switch').length) art='training';
+  MB.art=art;
+  $('.mb-art-btn').each(function(){
+    var an=$(this).data('art')===art;
+    $(this).toggleClass('i-btn-p',an).toggleClass('i-btn-g',!an).attr('aria-pressed',an?'true':'false');
+  });
+  var wk=art==='wettkampf';
+  $('#mb-trainer-karte,#mb-anw-karte').toggle(!wk);
+  $('#mb-wk').toggle(wk);
+  if(wk){
+    var kein=MBWK.geladen&&!MBWK.tage.length;
+    $('#mb-wk-kein').toggle(kein);
+    $('#mb-wk-status').toggle(!kein&&MBWK.geladen);
+    if(kein){ $('#anw-eintraege').empty(); $('#mb-wk-wahl').hide(); $('#anw-form-titel').text('Wettkampf'); }
+    else if(!MBWK.geladen) skel($('#anw-eintraege'),'rows',3);
+  }
+}
+$(document).on('click','.mb-art-btn',function(){ mbArt($(this).data('art')); });
 function mbWkLaden(){
   var $k=$('#mb-wk'); if(!$k.length) return;
-  curWkAnwId=null; MBWK.tag=0; MBWK.anlegen=null;
+  curWkAnwId=null; MBWK.tag=0; MBWK.anlegen=null; MBWK.tage=[]; MBWK.geladen=false;
   var lauf=++MBWK.lauf;
-  if(!MB.mannschaft||!MB.datum){ $k.hide(); return; }
+  if(!MB.mannschaft||!MB.datum){ mbArt('training'); return; }
   ajax('lsv07i_wk_anw_am',{mannschaft_id:MB.mannschaft,datum:MB.datum},{still:true}).done(function(r){
     if(lauf!==MBWK.lauf) return;
     var tage=(r&&r.success&&r.data&&r.data.tage)||[];
-    MBWK.tage=tage;
-    if(!tage.length){ $k.hide(); return; }
+    MBWK.tage=tage; MBWK.geladen=true;
+    if(!tage.length){ mbArt(MB.art); return; }
     var h='';
     if(tage.length>1){
       $.each(tage,function(_,t){
@@ -8721,9 +8746,10 @@ function mbWkLaden(){
       });
     }
     $('#mb-wk-wahl').html(h).toggle(tage.length>1);
-    $k.show();
+    $('#anw-form-titel').text('Wettkampf');
+    mbArt('wettkampf');   // an einem Wettkampftag vorgewählt
     mbWkTag(parseInt(tage[0].tag_id,10)||0);
-  }).fail(function(){ if(lauf===MBWK.lauf) $k.hide(); });
+  }).fail(function(){ if(lauf===MBWK.lauf){ MBWK.geladen=true; MBWK.tage=[]; mbArt(MB.art); } });
 }
 $(document).on('click','.mb-wk-tag',function(){ mbWkTag(parseInt($(this).data('tag'),10)||0); });
 function mbWkTag(tagId){
@@ -8787,8 +8813,11 @@ function mbTagLaden(){
   var mann=parseInt($('#mb-mann').val(),10)||0;
   var datum=$('#mb-datum').val()||'';
   MB.mannschaft=mann; MB.datum=datum;
-  // Wettkampf des alten Tages weg, bis der neue Tag geladen ist
-  $('#mb-wk').hide(); MBWK.lauf++; MBWK.tag=0; curWkAnwId=null;
+  // Wettkampf des alten Tages weg, bis der neue Tag geladen ist; neuer
+  // Tag beginnt mit Training (Wettkampf wird vorgewählt, wenn es einen gibt)
+  MBWK.lauf++; MBWK.tag=0; MBWK.tage=[]; MBWK.geladen=false; curWkAnwId=null;
+  $('#anw-eintraege').empty(); $('#mb-wk-wahl').hide();
+  mbArt('training');
   if(!mann||!datum){
     $('#mb-anw').html('<span class="i-muted">Mannschaft und Datum wählen.</span>');
     $('#mb-anw-summe').text('—');

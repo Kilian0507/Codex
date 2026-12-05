@@ -4653,3 +4653,6 @@ label.mwke-dok-upload,label.mwke-dok-ersetzen{cursor:pointer;margin:0}
 .pf-hk-zwei{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:640px){.pf-hk-zwei{grid-template-columns:1fr}}
 .pf-hk-liste{font-size:12px}
+
+/* Umschalter Training | Wettkampf im Mannschaftsbuch (9.25.0) */
+.mb-art-switch{margin-bottom:12px}
