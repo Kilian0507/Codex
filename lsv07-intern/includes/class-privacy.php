@@ -450,6 +450,10 @@ class LSV07I_Privacy {
                 [ [ 'ersteller_id', 'user' ] ] ),
             $q( 'lsv07i_tp_datei',      'Trainingsplan: hochgeladene Dateien',
                 [ [ 'hochgeladen_von', 'user' ] ] ),
+            $q( 'lsv07i_tp_zuordnung',  'Trainingsplan: Pläne auf Mannschaftstage gelegt',
+                [ [ 'angelegt_von', 'user' ] ] ),
+            $q( 'lsv07i_tp_ziel',       'Trainingsplan: Wochenziele gesetzt',
+                [ [ 'geaendert_von', 'user' ] ] ),
 
             // ── Reflexion ───────────────────────────────────────────────
             $q( 'lsv07i_refl_fragen',   'Angelegte Reflexionsfragen',     [ [ 'erstellt_von', 'user' ] ] ),
@@ -846,6 +850,8 @@ class LSV07I_Privacy {
             [ 'lsv07i_wettkampf_mail_empfaenger', [ 'hinzugefuegt_von' => 0 ], [ [ 'hinzugefuegt_von', 'user' ] ] ],
             [ 'lsv07i_wettkampf_dokument',    [ 'hochgeladen_von' => 0 ], [ [ 'hochgeladen_von', 'user' ] ] ],
             [ 'lsv07i_tp_datei',              [ 'hochgeladen_von' => 0 ], [ [ 'hochgeladen_von', 'user' ] ] ],
+            [ 'lsv07i_tp_zuordnung',          [ 'angelegt_von' => 0 ],    [ [ 'angelegt_von', 'user' ] ] ],
+            [ 'lsv07i_tp_ziel',               [ 'geaendert_von' => 0 ],   [ [ 'geaendert_von', 'user' ] ] ],
             [ 'lsv07i_schwimmer_dateien',     [ 'hochgeladen_von' => 0 ], [ [ 'hochgeladen_von', 'user' ] ] ],
             [ 'lsv07i_trainingsplan',
               [ 'ersteller_id' => 0, 'ersteller_name' => self::GELOESCHT ], [ [ 'ersteller_id', 'user' ] ] ],

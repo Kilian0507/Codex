@@ -597,6 +597,15 @@ window.lsv07iIsolate();
    <!-- Trainer: ein Knopf je Person, der den Trainingstag in ihre
         Abrechnung einträgt — derselbe Weg wie der Haken „anwesend" im
         Reiter „Anwesenheit". -->
+   <?php /* Trainingsplan des Tages (9.27.0): für alle Trainer der
+      Mannschaft sichtbar; legen/wechseln mit Trainingsplan-Recht. */ ?>
+   <div class="i-card mb-plan-karte" id="mb-plan-karte" style="margin-bottom:12px">
+    <div class="i-card-hd">Trainingsplan des Tages
+     <span class="i-bdg i-bdg-b" id="mb-plan-umfang">—</span>
+    </div>
+    <div class="i-card-bd" id="mb-plan"><span class="i-muted">Mannschaft und Datum wählen.</span></div>
+   </div>
+
    <div class="i-card" id="mb-trainer-karte">
     <div class="i-card-hd">Trainer
      <span class="i-bdg i-bdg-b" id="mb-trainer-summe">—</span>
@@ -1078,13 +1087,27 @@ window.lsv07iIsolate();
  <div id="i-p-tp" class="i-panel" style="display:none">
   <div class="i-card">
    <div class="i-card-hd">Trainingsplan
-    <button id="tp-neu" class="i-btn i-btn-p">+ Neuer Trainingsplan</button>
+    <span class="tp-kopf-knoepfe">
+     <button id="tp-neu" class="i-btn i-btn-p">+ Neuer Trainingsplan</button>
+     <button id="tp-neu-vorlage" class="i-btn i-btn-p" style="display:none">+ Neue Vorlage</button>
+    </span>
    </div>
    <div class="i-card-bd">
     <div class="tp-subnav">
      <button class="tp-subtab on" data-tpsub="eigene">Meine Pläne</button>
+     <button class="tp-subtab" data-tpsub="vorlagen">Vorlagen <span class="tp-korb-zahl" id="tp-vorlagen-zahl"></span></button>
      <button class="tp-subtab" data-tpsub="freigegeben">Freigegeben</button>
+     <button class="tp-subtab" data-tpsub="planung">Planung</button>
      <button class="tp-subtab" data-tpsub="papierkorb" id="tp-tab-korb" hidden>Papierkorb <span class="tp-korb-zahl" id="tp-korb-zahl"></span></button>
+    </div>
+    <?php /* Bibliothek (9.27.0): Suche und Filter über Meine Pläne,
+       Vorlagen und Freigegeben. Gefiltert wird im Browser. */ ?>
+    <div class="tp-filter" id="tp-filter" role="search">
+     <input type="search" id="tp-f-suche" class="i-ctl" placeholder="Suchen: Titel, Schlagwort, Name" aria-label="Pläne durchsuchen" data-no-save>
+     <select id="tp-f-tag" class="i-ctl" aria-label="Schlagwort" data-no-save><option value="">Alle Schlagworte</option></select>
+     <select id="tp-f-umfang" class="i-ctl" aria-label="Umfang" data-no-save></select>
+     <select id="tp-f-int" class="i-ctl" aria-label="Intensität" data-no-save><option value="">Jede Intensität</option></select>
+     <button type="button" id="tp-f-weg" class="i-btn i-btn-g i-btn-sm" hidden>Filter zurücksetzen</button>
     </div>
     <?php /* Nach dem Löschen: „Rückgängig" holt den Plan sofort zurück. */ ?>
     <div class="tp-rueck" id="tp-rueck" role="status" aria-live="polite" hidden></div>
@@ -1094,6 +1117,20 @@ window.lsv07iIsolate();
     <div class="i-tp-sub" id="tp-sub-freigegeben" style="display:none">
      <div class="i-muted" style="font-size:11px;margin:14px 0 0">Trainingspläne, die andere Trainer freigegeben haben — nur lesbar.</div>
      <div id="tp-liste-freigegeben" style="margin-top:10px"><div class="i-laedt i-spin">Wird geladen…</div></div>
+    </div>
+    <div class="i-tp-sub" id="tp-sub-vorlagen" style="display:none">
+     <div class="i-muted" style="font-size:11px;margin:14px 0 0">Ganze Pläne zum Wiederverwenden. „Plan daraus erstellen" legt einen neuen eigenen Plan an.</div>
+     <div id="tp-liste-vorlagen" style="margin-top:10px"></div>
+    </div>
+    <?php /* Wochen- und Saisonplanung (9.27.0): Kalender je Mannschaft,
+       Pläne auf Trainingstage legen, geplanter Umfang gegen Wochenziel. */ ?>
+    <div class="i-tp-sub" id="tp-sub-planung" style="display:none">
+     <div class="tpk-wahl">
+      <label class="tpk-feld"><span class="i-lbl">Mannschaft</span><select id="tpk-mann" class="i-ctl" data-no-save><option value="">Mannschaft wählen…</option></select></label>
+      <label class="tpk-feld"><span class="i-lbl">Saison</span><select id="tpk-saison" class="i-ctl" data-no-save><option value="">Laufende Saison</option></select></label>
+     </div>
+     <div class="tpk-summe" id="tpk-summe" hidden></div>
+     <div id="tpk-wochen" class="tpk-wochen"></div>
     </div>
     <div class="i-tp-sub" id="tp-sub-papierkorb" style="display:none">
      <div class="i-muted" style="font-size:11px;margin:14px 0 0">Gelöschte Pläne bleiben 30 Tage hier und lassen sich wiederherstellen; danach werden sie samt PDFs gelöscht.</div>
@@ -2843,17 +2880,23 @@ if($cT||$cV):
   <input type="hidden" id="tp-id">
   <label class="i-lbl" style="margin-top:0">Titel</label>
   <input type="text" id="tp-titel" class="i-ctl" placeholder="z.B. Ausdauereinheit Woche 12" maxlength="200">
+  <label class="i-lbl" for="tp-schlagworte">Schlagworte <span class="i-lbl-hint" style="display:inline">(durch Komma getrennt, höchstens 10)</span></label>
+  <input type="text" id="tp-schlagworte" class="i-ctl" placeholder="z.B. Ausdauer, Technik, Jugend" maxlength="400" data-no-save>
+  <div class="tp-schlagwort-vorschlaege" id="tp-schlagwort-vorschlaege"></div>
   <?php /* Umfang des Plans: gesamt und je Lage, rechnet beim Tippen mit. */ ?>
   <div class="tp-umfang" id="tp-umfang" hidden></div>
 
   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;gap:8px;flex-wrap:wrap">
    <span class="i-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">Sessions <span class="tp-tipp">· antippen zum Bearbeiten</span></span>
-   <div style="display:flex;gap:6px">
+   <div class="tp-ed-knoepfe">
     <button type="button" id="tp-vorlage-einfuegen" class="i-btn i-btn-g i-btn-sm">Vorlage einfügen</button>
-    <button type="button" id="tp-session-add" class="i-btn i-btn-g i-btn-sm">+ Session hinzufügen</button>
+    <button type="button" id="tp-abschnitt-add" class="i-btn i-btn-g i-btn-sm">+ Abschnitt</button>
+    <button type="button" id="tp-serie-add" class="i-btn i-btn-g i-btn-sm">+ Serie</button>
+    <button type="button" id="tp-session-add" class="i-btn i-btn-g i-btn-sm">+ Session</button>
    </div>
   </div>
   <div id="tp-sessions-liste" style="margin-top:8px"></div>
+  <datalist id="tp-abschnitt-namen"><option value="Einschwimmen"><option value="Hauptteil"><option value="Ausschwimmen"><option value="Technik"><option value="Sprint"><option value="Beine"><option value="Spielerisch"></datalist>
 
   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:22px;gap:8px;flex-wrap:wrap">
    <span class="i-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">PDFs</span>
@@ -2888,7 +2931,17 @@ if($cT||$cV):
   <div id="tp-view-sessions"></div>
   <div id="tp-view-dateien"></div>
  </div>
- <div class="i-mft"><button class="i-btn i-btn-r" data-close="m-tp-view">Schließen</button><button id="tp-view-vollbild" class="i-btn i-btn-g">Vollbild</button><button id="tp-view-pdf" class="i-btn i-btn-p">Als PDF herunterladen</button></div>
+ <div class="i-mft tp-view-fuss"><button class="i-btn i-btn-r" data-close="m-tp-view">Schließen</button><button id="tp-view-kopie" class="i-btn i-btn-g">Kopieren</button><button id="tp-view-vorlage" class="i-btn i-btn-g">Als Vorlage speichern</button><button id="tp-view-vollbild" class="i-btn i-btn-g">Vollbild</button><button id="tp-view-pdf" class="i-btn i-btn-p">Als PDF herunterladen</button></div>
+</div></div>
+
+<!-- Trainingsplan: Plan wählen und auf einen Tag legen (Mannschaftsbuch, Planung) -->
+<div id="m-tp-wahl" class="i-ov"><div class="i-modal" style="max-width:600px">
+ <div class="i-mhd"><span id="m-tp-wahl-ttl">Plan wählen</span><button class="i-mx" data-close="m-tp-wahl">&#10005;</button></div>
+ <div class="i-mbd">
+  <input type="search" id="tp-wahl-suche" class="i-ctl" placeholder="Suchen: Titel, Schlagwort, Name" aria-label="Pläne durchsuchen" data-no-save>
+  <div id="tp-wahl-liste" style="margin-top:10px"></div>
+ </div>
+ <div class="i-mft"><button class="i-btn i-btn-r" data-close="m-tp-wahl">Abbrechen</button></div>
 </div></div>
 
 <!-- Trainingsplan: Vollbild-Ansicht fürs Becken. Bewusst ausserhalb der

@@ -8718,7 +8718,7 @@ function mbArt(art){
     $(this).toggleClass('i-btn-p',an).toggleClass('i-btn-g',!an).attr('aria-pressed',an?'true':'false');
   });
   var wk=art==='wettkampf';
-  $('#mb-trainer-karte,#mb-anw-karte').toggle(!wk);
+  $('#mb-trainer-karte,#mb-anw-karte,#mb-plan-karte').toggle(!wk);
   $('#mb-wk').toggle(wk);
   if(wk){
     var kein=MBWK.geladen&&!MBWK.tage.length;
@@ -8824,6 +8824,7 @@ function mbTagLaden(){
     MB.trainer=[];
     $('#mb-trainer').html('<span class="i-muted">Mannschaft und Datum wählen.</span>');
     $('#mb-trainer-summe').text('—');
+    $('#mb-plan').html('<span class="i-muted">Mannschaft und Datum wählen.</span>'); $('#mb-plan-umfang').text('—');
     return;
   }
   skel($('#mb-anw'),'rows',4);
@@ -8852,12 +8853,74 @@ function mbTagLaden(){
     mbTrainerRendern();
     mbAnwRendern();
     mbEintraegeRendern();
+    mbPlanLaden();
     mbWkLaden();
     if(MB.ansicht==='verw') mbBahnenLaden();
   }).fail(function(xhr){
     $('#mb-anw').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>');
   });
 }
+
+/* ── Trainingsplan des Tages (seit 9.27.0) ─────────────────────────────
+   Liegt für Mannschaft und Tag ein Plan, steht er oben im Training:
+   Vollbild, Ansehen, in die Dokumentation übernehmen. Alle Trainer der
+   Mannschaft sehen ihn, auch wenn er nicht freigegeben ist; legen und
+   wechseln kann, wer Trainingspläne nutzt. */
+var MBP={lauf:0,plan:null,kann:false};
+function mbPlanLaden(){
+  var $k=$('#mb-plan'); if(!$k.length) return;
+  var lauf=++MBP.lauf; MBP.plan=null;
+  skel($k,'rows',1);
+  ajax('lsv07i_tp_tag_plan',{mannschaft_id:MB.mannschaft,datum:MB.datum},{still:true}).done(function(r){
+    if(lauf!==MBP.lauf) return;
+    if(!r||!r.success){ $k.html('<span class="i-muted">'+esc((r&&r.data&&r.data.message)||'Der Plan konnte nicht geladen werden.')+'</span>'); return; }
+    MBP.plan=r.data.plan; MBP.kann=!!r.data.kann_zuordnen;
+    mbPlanZeigen();
+  }).fail(function(xhr){ if(lauf===MBP.lauf)$k.html('<span class="i-muted">'+esc(errMsg(xhr))+'</span>'); });
+}
+function mbPlanZeigen(){
+  var d=MBP.plan, $k=$('#mb-plan');
+  if(!d){
+    $('#mb-plan-umfang').text('—');
+    $k.html('<div class="mb-plan-leer"><span class="i-muted">Für diesen Tag ist kein Trainingsplan gelegt.</span>'
+      +(MBP.kann?' <button type="button" class="i-btn i-btn-p i-btn-sm" id="mb-plan-waehlen">Plan wählen</button>':'')+'</div>');
+    return;
+  }
+  var u=tpUmfang(d.sessions), gi=tpGliederungInfo(d.sessions), teile=[];
+  $.each(gi.abschnittVor,function(i,a){ teile.push(esc(a)+(gi.mAbschnittAb[i]?' '+tpMeterText(gi.mAbschnittAb[i]):'')); });
+  $('#mb-plan-umfang').text(u.gesamt?tpMeterText(u.gesamt):d.sessions.length+' Sessions');
+  $k.html('<div class="mb-plan-titel">'+esc(d.titel)+'</div>'
+    +'<div class="mb-plan-meta">'+esc(d.sessions.length+' Session'+(d.sessions.length===1?'':'s')+(d.ersteller_name?' · von '+d.ersteller_name:''))
+    +(teile.length?'<br>'+teile.join(' · '):'')+'</div>'
+    +'<div class="mb-plan-knoepfe">'
+    +'<button type="button" class="i-btn i-btn-p i-btn-sm" id="mb-plan-vollbild">Vollbild</button>'
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm" id="mb-plan-ansehen">Ansehen</button>'
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm" id="mb-plan-doku">In die Dokumentation</button>'
+    +(MBP.kann?'<button type="button" class="i-btn i-btn-g i-btn-sm" id="mb-plan-waehlen">Anderer Plan</button>'
+      +'<button type="button" class="i-btn i-btn-r i-btn-sm" id="mb-plan-weg">Entfernen</button>':'')
+    +'</div>');
+}
+$(document).on('click','#mb-plan-vollbild',function(){ if(MBP.plan)tpvOeffnen(MBP.plan); });
+$(document).on('click','#mb-plan-ansehen',function(){ if(MBP.plan)tpAnsichtZeigen(MBP.plan,{ausZuordnung:true}); });
+/* In die Dokumentation: eine Zeile mit Titel und Umfang anhängen und
+   speichern — wie von Hand getippt. Doppelt wird sie nicht eingetragen. */
+$(document).on('click','#mb-plan-doku',function(){
+  var d=MBP.plan; if(!d) return;
+  var u=tpUmfang(d.sessions);
+  var zeile='Trainingsplan: '+d.titel+(u.gesamt?' ('+tpMeterText(u.gesamt).replace('\u00a0',' ')+')':'');
+  var alt=$('#mb-doku').val()||'';
+  if(alt.indexOf(zeile)>=0){ toast('Steht schon in der Dokumentation.'); return; }
+  $('#mb-doku').val(alt?alt.replace(/\s+$/,'')+'\n'+zeile:zeile);
+  $('#mb-doku-save').trigger('click');
+});
+$(document).on('click','#mb-plan-waehlen',function(){
+  tpPlanWahl('Plan für '+pdfDe(MB.datum)+' wählen',function(id){
+    return tpZuordnen(MB.mannschaft,MB.datum,id).done(function(r){ if(r&&r.success){ toast('Plan für den Tag gelegt.'); mbPlanLaden(); } });
+  });
+});
+$(document).on('click','#mb-plan-weg',function(){
+  tpZuordnen(MB.mannschaft,MB.datum,0).done(function(r){ if(r&&r.success){ toast('Plan vom Tag genommen.'); mbPlanLaden(); } });
+});
 
 // Was im Reiter „Anwesenheit" für diesen Tag steht — nur zum Lesen,
 // damit nichts übersehen wird, was dort schon notiert wurde.
@@ -14442,6 +14505,9 @@ $(document).on('click','.tp-subtab',function(){
   $('.i-tp-sub').hide();
   $('#tp-sub-'+name).show();
   if(name==='papierkorb')loadTpPapierkorb();
+  if(name==='planung')loadTpKalender(!TPK.daten);
+  $('#tp-filter').toggle(name==='eigene'||name==='vorlagen'||name==='freigegeben');
+  $('#tp-neu').toggle(name!=='vorlagen'); $('#tp-neu-vorlage').toggle(name==='vorlagen');
 });
 
 function loadTpListe(){
@@ -14449,9 +14515,10 @@ function loadTpListe(){
   skel($('#tp-liste-freigegeben'),'rows',3);
   ajax('lsv07i_tp_liste').done(function(r){
     if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler beim Laden.','err');return;}
-    TP.eigene=r.data.eigene||[];TP.freigegeben=r.data.freigegeben||[];
+    TP.eigene=r.data.eigene||[];TP.freigegeben=r.data.freigegeben||[];TP.geladenAm=Date.now();
     TP.korb=parseInt(r.data.papierkorb_anzahl,10)||0;
-    renderTpEigene();renderTpFreigegeben();
+    tpFilterFuellen();
+    tpListenZeichnen();
     /* Der Papierkorb-Reiter erscheint nur, wenn etwas darin liegt. */
     $('#tp-korb-zahl').text(TP.korb);
     $('#tp-tab-korb').prop('hidden',!TP.korb);
@@ -14469,40 +14536,167 @@ function tpMetaText(t,extra){
   if(m)teile.push(tpMeterText(m));
   return teile;
 }
+function tpIstVorlage(t){ return parseInt(t.ist_vorlage,10)===1; }
+function tpSchlagwortListe(s){ return $.grep(String(s||'').split(/\s*,\s*/),function(x){return x!=='';}); }
+function tpSchlagwortChips(t){
+  var l=tpSchlagwortListe(t.schlagworte); if(!l.length)return '';
+  return '<span class="tp-zeile-tags">'+$.map(l,function(w){return '<span class="tp-tag">'+esc(w)+'</span>';}).join('')+'</span>';
+}
+
+// ── Bibliothek: Suche und Filter (seit 9.27.0) ────────────────────────
+/* Gefiltert wird im Browser über alle drei Listen (Meine Pläne,
+   Vorlagen, Freigegeben): Suchtext in Titel, Schlagworten und Name,
+   Schlagwort, Umfang und Intensität. */
+var TP_UMFANG_STUFEN={'':'Jeder Umfang','0-1999':'unter 2.000 m','2000-3999':'2.000–3.999 m','4000-5999':'4.000–5.999 m','6000-':'ab 6.000 m'};
+function tpFilterFuellen(){
+  var tags={}, ints={};
+  $.each(TP.eigene.concat(TP.freigegeben),function(_,t){
+    $.each(tpSchlagwortListe(t.schlagworte),function(_,w){ tags[w.toLowerCase()]=tags[w.toLowerCase()]||w; });
+    $.each(String(t.intensitaeten||'').split(','),function(_,k){ if(k)ints[k]=1; });
+  });
+  var $s=$('#tp-f-tag'), alt=$s.val();
+  var h='<option value="">Alle Schlagworte</option>';
+  $.each(Object.keys(tags).sort(),function(_,k){ h+='<option value="'+esc(k)+'">'+esc(tags[k])+'</option>'; });
+  $s.html(h).val(tags[alt]?alt:'');
+  var $i=$('#tp-f-int'), ai=$i.val();
+  h='<option value="">Jede Intensität</option>';
+  $.each(TP_INT,function(k,l){ if(ints[k])h+='<option value="'+k+'">'+esc(k==='TECH'?'Technik':k+' · '+l)+'</option>'; });
+  $i.html(h).val(ints[ai]?ai:'');
+  if(!$('#tp-f-umfang option').length){
+    h=''; $.each(TP_UMFANG_STUFEN,function(k,l){ h+='<option value="'+k+'">'+esc(l)+'</option>'; });
+    $('#tp-f-umfang').html(h);
+  }
+  TP.tagsBekannt=$.map(Object.keys(tags).sort(),function(k){return tags[k];});
+}
+function tpFilterAktiv(){ return !!($.trim($('#tp-f-suche').val())||$('#tp-f-tag').val()||$('#tp-f-umfang').val()||$('#tp-f-int').val()); }
+function tpPasst(t){
+  var q=$.trim($('#tp-f-suche').val()).toLowerCase();
+  if(q){ var heu=(t.titel+' '+(t.schlagworte||'')+' '+(t.ersteller_name||'')).toLowerCase(); if(heu.indexOf(q)<0)return false; }
+  var tag=$('#tp-f-tag').val();
+  if(tag&&$.inArray(tag,$.map(tpSchlagwortListe(t.schlagworte),function(w){return w.toLowerCase();}))<0)return false;
+  var u=$('#tp-f-umfang').val();
+  if(u){ var g=u.split('-'), m=parseInt(t.umfang_m,10)||0; if(m<parseInt(g[0],10))return false; if(g[1]!==''&&m>parseInt(g[1],10))return false; }
+  var k=$('#tp-f-int').val();
+  if(k&&$.inArray(k,String(t.intensitaeten||'').split(','))<0)return false;
+  return true;
+}
+$(document).on('input change','#tp-f-suche,#tp-f-tag,#tp-f-umfang,#tp-f-int',function(){ tpListenZeichnen(); });
+$(document).on('click','#tp-f-weg',function(){ $('#tp-f-suche').val(''); $('#tp-f-tag,#tp-f-umfang,#tp-f-int').val(''); tpListenZeichnen(); });
+function tpListenZeichnen(){
+  renderTpEigene(); renderTpVorlagen(); renderTpFreigegeben();
+  $('#tp-f-weg').prop('hidden',!tpFilterAktiv());
+}
+function tpLeerHinweis(alle,text){
+  return '<div class="i-hint">'+(alle.length&&tpFilterAktiv()?'Kein Plan passt zum Filter.':text)+'</div>';
+}
+function tpZeileHtml2(t,akt,extra,nach){
+  var meta=tpMetaText(t,extra); if(nach)meta.push(nach);
+  return '<div class="tp-zeile">'
+    +'<button type="button" class="tp-zeile-haupt tp-ansehen" data-id="'+t.id+'">'
+    +'<span class="tp-zeile-titel">'+esc(t.titel)+(parseInt(t.freigegeben,10)?' '+bdg('g','Freigegeben'):'')+'</span>'
+    +'<span class="tp-zeile-meta">'+esc(meta.join(' · '))+tpSchlagwortChips(t)+'</span>'
+    +'</button>'
+    +'<div class="tp-zeile-akt">'+akt+'</div></div>';
+}
 function renderTpEigene(){
-  if(!TP.eigene.length){$('#tp-liste-eigene').html('<div class="i-hint">Noch keine eigenen Trainingspläne. Mit „+ Neuer Trainingsplan" starten.</div>');return;}
+  var alle=$.grep(TP.eigene,function(t){return !tpIstVorlage(t);}), l=$.grep(alle,tpPasst);
+  if(!l.length){$('#tp-liste-eigene').html(tpLeerHinweis(alle,'Noch keine eigenen Trainingspläne. Mit „+ Neuer Trainingsplan" starten.'));return;}
   var h='<div class="tp-liste">';
-  $.each(TP.eigene,function(_,t){
+  $.each(l,function(_,t){
     var frei=parseInt(t.freigegeben,10)?1:0;
-    var meta=tpMetaText(t); meta.push('geändert '+pdfDe((t.geaendert_am||'').slice(0,10)));
-    h+='<div class="tp-zeile">'
-      +'<button type="button" class="tp-zeile-haupt tp-ansehen" data-id="'+t.id+'">'
-      +'<span class="tp-zeile-titel">'+esc(t.titel)+(frei?' '+bdg('g','Freigegeben'):'')+'</span>'
-      +'<span class="tp-zeile-meta">'+esc(meta.join(' · '))+'</span>'
-      +'</button>'
-      +'<div class="tp-zeile-akt">'
-      +'<button class="i-btn i-btn-g i-btn-sm tp-ed" data-id="'+t.id+'">Bearbeiten</button>'
+    h+=tpZeileHtml2(t,
+      '<button class="i-btn i-btn-g i-btn-sm tp-ed" data-id="'+t.id+'">Bearbeiten</button>'
+      +'<button class="i-btn i-btn-g i-btn-sm tp-kopieren" data-id="'+t.id+'">Kopieren</button>'
       +'<button class="i-btn i-btn-g i-btn-sm tp-freigeben" data-id="'+t.id+'" data-freigegeben="'+frei+'">'+(frei?'Zurückziehen':'Freigeben')+'</button>'
-      +'<button class="i-btn i-btn-r i-btn-sm tp-loeschen" data-id="'+t.id+'" title="In den Papierkorb" aria-label="Löschen">Löschen</button>'
-      +'</div></div>';
+      +'<button class="i-btn i-btn-r i-btn-sm tp-loeschen" data-id="'+t.id+'" title="In den Papierkorb" aria-label="Löschen">Löschen</button>',
+      null,'geändert '+pdfDe((t.geaendert_am||'').slice(0,10)));
   });
   $('#tp-liste-eigene').html(h+'</div>');
 }
+/* Vorlagen: ganze Pläne zum Wiederverwenden. Eigene lassen sich
+   bearbeiten und freigeben; „Plan daraus erstellen" legt einen neuen
+   eigenen Plan an und öffnet ihn. */
+function renderTpVorlagen(){
+  var eigene=$.grep(TP.eigene,tpIstVorlage), fremde=$.grep(TP.freigegeben,tpIstVorlage);
+  var le=$.grep(eigene,tpPasst), lf=$.grep(fremde,tpPasst);
+  var h='';
+  if(le.length){
+    h+='<div class="tp-liste">';
+    $.each(le,function(_,t){
+      var frei=parseInt(t.freigegeben,10)?1:0;
+      h+=tpZeileHtml2(t,
+        '<button class="i-btn i-btn-p i-btn-sm tp-aus-vorlage" data-id="'+t.id+'">Plan daraus erstellen</button>'
+        +'<button class="i-btn i-btn-g i-btn-sm tp-ed" data-id="'+t.id+'">Bearbeiten</button>'
+        +'<button class="i-btn i-btn-g i-btn-sm tp-freigeben" data-id="'+t.id+'" data-freigegeben="'+frei+'">'+(frei?'Zurückziehen':'Freigeben')+'</button>'
+        +'<button class="i-btn i-btn-r i-btn-sm tp-loeschen" data-id="'+t.id+'" aria-label="Löschen">Löschen</button>');
+    });
+    h+='</div>';
+  } else h+=tpLeerHinweis(eigene,'Noch keine eigenen Vorlagen. Einen Plan ansehen und „Als Vorlage speichern" wählen — oder „+ Neue Vorlage".');
+  if(lf.length){
+    h+='<div class="tp-unterkopf">Von anderen Trainern</div><div class="tp-liste">';
+    $.each(lf,function(_,t){
+      h+=tpZeileHtml2(t,
+        '<button class="i-btn i-btn-p i-btn-sm tp-aus-vorlage" data-id="'+t.id+'">Plan daraus erstellen</button>'
+        +'<button class="i-btn i-btn-g i-btn-sm tp-ansehen" data-id="'+t.id+'">Ansehen</button>','von '+(t.ersteller_name||'—'));
+    });
+    h+='</div>';
+  }
+  $('#tp-liste-vorlagen').html(h);
+  $('#tp-vorlagen-zahl').text(eigene.length+fremde.length||'');
+}
 
 function renderTpFreigegeben(){
-  if(!TP.freigegeben.length){$('#tp-liste-freigegeben').html('<div class="i-hint">Aktuell hat niemand einen Trainingsplan freigegeben.</div>');return;}
+  var alle=$.grep(TP.freigegeben,function(t){return !tpIstVorlage(t);}), l=$.grep(alle,tpPasst);
+  if(!l.length){$('#tp-liste-freigegeben').html(tpLeerHinweis(alle,'Aktuell hat niemand einen Trainingsplan freigegeben.'));return;}
   var h='<div class="tp-liste">';
-  $.each(TP.freigegeben,function(_,t){
-    h+='<div class="tp-zeile">'
-      +'<button type="button" class="tp-zeile-haupt tp-ansehen" data-id="'+t.id+'">'
-      +'<span class="tp-zeile-titel">'+esc(t.titel)+'</span>'
-      +'<span class="tp-zeile-meta">'+esc(tpMetaText(t,'von '+(t.ersteller_name||'—')).join(' · '))+'</span>'
-      +'</button>'
-      +'<div class="tp-zeile-akt"><button class="i-btn i-btn-g i-btn-sm tp-ansehen" data-id="'+t.id+'">Ansehen</button></div>'
-      +'</div>';
+  $.each(l,function(_,t){
+    h+=tpZeileHtml2(t,
+      '<button class="i-btn i-btn-g i-btn-sm tp-ansehen" data-id="'+t.id+'">Ansehen</button>'
+      +'<button class="i-btn i-btn-g i-btn-sm tp-kopieren" data-id="'+t.id+'">Kopieren</button>','von '+(t.ersteller_name||'—'));
   });
   $('#tp-liste-freigegeben').html(h+'</div>');
 }
+
+// ── Kopieren, Als Vorlage, Plan aus Vorlage ───────────────────────────
+function tpKopieren(id,alsVorlage,$btn,danach){
+  var txt=$btn?$btn.text():'';
+  if($btn)$btn.beschaeftigt('Wird kopiert…');
+  return ajax('lsv07i_tp_kopieren',{id:id,als_vorlage:alsVorlage?1:0}).done(function(r){
+    if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler.','err');return;}
+    loadTpListe();
+    if(danach)danach(r.data);
+  }).always(function(){ if($btn)$btn.frei(txt); });
+}
+/** Neu angelegten Plan gleich im Editor öffnen. */
+function tpEditorOeffnen(id){ $('<button class="tp-ed" hidden>').attr('data-id',id).appendTo('body').trigger('click').remove(); }
+$(document).on('click','.tp-kopieren',function(){
+  tpKopieren($(this).data('id'),false,$(this),function(d){ toast('Kopie angelegt: „'+d.titel+'"'+(d.pdfs?' (mit '+d.pdfs+' PDF'+(d.pdfs===1?'':'s')+')':'')+'.'); closeModal('m-tp-view'); tpEditorOeffnen(d.id); });
+});
+$(document).on('click','.tp-aus-vorlage',function(){
+  tpKopieren($(this).data('id'),false,$(this),function(d){ toast('Plan aus der Vorlage angelegt.'); closeModal('m-tp-view'); tpEditorOeffnen(d.id); });
+});
+$(document).on('click','#tp-view-vorlage',function(){
+  if(!TP.aktuell)return;
+  tpKopieren(TP.aktuell.id,true,$(this),function(){ toast('Als Vorlage gespeichert — zu finden unter „Vorlagen".'); closeModal('m-tp-view'); $('.tp-subtab[data-tpsub="vorlagen"]').trigger('click'); });
+});
+$(document).on('click','#tp-view-kopie',function(){
+  if(!TP.aktuell)return;
+  tpKopieren(TP.aktuell.id,false,$(this),function(d){ toast('Kopie angelegt: „'+d.titel+'".'); closeModal('m-tp-view'); tpEditorOeffnen(d.id); });
+});
+
+// ── Schlagworte im Editor ─────────────────────────────────────────────
+/* Unter dem Feld stehen die schon benutzten Schlagworte, die noch
+   fehlen — ein Tipp hängt eins an. */
+function tpSchlagwortVorschlaege(){
+  var da=$.map(tpSchlagwortListe($('#tp-schlagworte').val()),function(w){return w.toLowerCase();});
+  var l=$.grep(TP.tagsBekannt||[],function(w){return $.inArray(w.toLowerCase(),da)<0;}).slice(0,12);
+  $('#tp-schlagwort-vorschlaege').html($.map(l,function(w){return '<button type="button" class="tp-tag tp-tag-knopf" data-tag="'+esc(w)+'">+ '+esc(w)+'</button>';}).join(''));
+}
+$(document).on('input','#tp-schlagworte',tpSchlagwortVorschlaege);
+$(document).on('click','.tp-tag-knopf',function(){
+  var l=tpSchlagwortListe($('#tp-schlagworte').val()); l.push($(this).data('tag'));
+  $('#tp-schlagworte').val(l.join(', ')); tpSchlagwortVorschlaege(); tpuMerken();
+});
 
 // ── Papierkorb (seit 9.26.0) ─────────────────────────────────────────
 function loadTpPapierkorb(){
@@ -14645,7 +14839,7 @@ function tpSessionZeile(s,offen){
      klappt sie auf — immer nur eine zur Zeit. Selten Gebrauchtes
      (Kommentar, Videos, Vollbild) liegt darin noch einmal eingeklappt.
      Farben und Abstände stehen in style.css (.i-tp-session-row). */
-  return '<div class="i-tp-session-row'+(offen?' offen':'')+'">'
+  return '<div class="i-tp-session-row tp-ed-zeile'+(offen?' offen':'')+'" data-art="session">'
     +'<div class="i-tp-session-kopf">'
     +'<button type="button" class="tp-s-umschalten" aria-expanded="'+(offen?'true':'false')+'">'
     +'<span class="tp-session-nr"></span>'
@@ -14693,8 +14887,145 @@ function tpSessionsNeuNummerieren(){
     $(this).find('.tp-session-nr').text(i+1);
     tpSZusammenfassen($(this));
   });
+  tpGliederungZeigen();
   tpUmfangZeigen();
 }
+
+// ── Gliederung im Editor: Abschnitte und Serien (seit 9.27.0) ────────
+/* Neben den Sessions stehen eigene Zeilen: Abschnitt (Überschrift),
+   Serie (Beginn, mit Wiederholungen) und Ende der Serie. Sessions
+   zwischen Beginn und Ende gehören zur Serie und werden eingerückt.
+   Serien stehen nicht ineinander, ein Abschnitt nie in einer Serie —
+   deshalb springen Abschnitt- und Serienzeilen beim Verschieben nicht
+   übereinander. Dieselbe Regel prüft der Server. */
+var TP_ABSCHNITTE=['Einschwimmen','Hauptteil','Ausschwimmen'];
+function tpAktionen(art){
+  var plus=(art==='abschnitt'||art==='serie')?'<button type="button" class="i-btn i-btn-g i-btn-sm tp-ed-plus" title="Session hier hinzufügen" aria-label="Session hier hinzufügen">+</button>':'';
+  return '<div class="tp-s-aktionen">'+plus
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm tp-session-up" title="Nach oben" aria-label="Nach oben">&#8593;</button>'
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm tp-session-down" title="Nach unten" aria-label="Nach unten">&#8595;</button>'
+    +(art==='serie_ende'?'':'<button type="button" class="i-btn i-btn-r i-btn-sm tp-ed-weg" title="'+(art==='serie'?'Serie auflösen (Sessions bleiben)':'Überschrift entfernen (Sessions bleiben)')+'" aria-label="Entfernen">&#10005;</button>')
+    +'</div>';
+}
+function tpMarkerZeile(art,d){
+  d=d||{};
+  if(art==='abschnitt'){
+    return '<div class="tp-ed-zeile tp-ed-abschnitt" data-art="abschnitt">'
+      +'<input type="text" class="i-ctl tp-s-abschnitt" list="tp-abschnitt-namen" maxlength="80" value="'+esc(d.titel||'')+'" placeholder="Abschnitt, z. B. Hauptteil" aria-label="Abschnitt">'
+      +'<span class="tp-ed-umfang"></span>'+tpAktionen('abschnitt')+'</div>';
+  }
+  if(art==='serie'){
+    var w=parseInt(d.wdh,10); if(!(w>=1&&w<=99))w=2;
+    return '<div class="tp-ed-zeile tp-ed-serie" data-art="serie">'
+      +'<span class="tp-ed-serie-marke">Serie</span>'
+      +'<input type="number" class="i-ctl tp-s-wdh" min="1" max="99" step="1" value="'+w+'" inputmode="numeric" aria-label="Wiederholungen der Serie">'
+      +'<span class="tp-ed-mal">&times;</span>'
+      +'<input type="text" class="i-ctl tp-s-serie-titel" maxlength="80" value="'+esc(d.titel||'')+'" placeholder="Name (optional)" aria-label="Name der Serie">'
+      +'<span class="tp-ed-umfang"></span>'+tpAktionen('serie')+'</div>';
+  }
+  return '<div class="tp-ed-zeile tp-ed-serie-ende" data-art="serie_ende"><span class="tp-ed-serie-ende-txt">Ende der Serie</span>'+tpAktionen('serie_ende')+'</div>';
+}
+/** Zeile für einen Eintrag der Gliederung (vom Server oder aus dem Verlauf). */
+function tpZeileHtml(z,offen){
+  var art=(z&&z.art)||'session';
+  return art==='session'?tpSessionZeile(z,offen):tpMarkerZeile(art,z);
+}
+function tpWdhWert($z){ var w=parseInt($z.find('.tp-s-wdh').val(),10); return (w>=1&&w<=99)?w:2; }
+/** Sessions des Editors mit Serien-Faktor (für Umfang und Anzeige). */
+function tpEditorSessions(){
+  var out=[], wdh=0, abschnitt='';
+  $('#tp-sessions-liste > .tp-ed-zeile').each(function(){
+    var $z=$(this), art=$z.data('art');
+    if(art==='abschnitt'){ abschnitt=$.trim($z.find('.tp-s-abschnitt').val()); return; }
+    if(art==='serie'){ wdh=tpWdhWert($z); return; }
+    if(art==='serie_ende'){ wdh=0; return; }
+    out.push({anzahl:$z.find('.tp-s-anzahl').val(),strecke:$z.find('.tp-s-strecke').val(),serie_wdh:wdh,abschnitt:abschnitt,$z:$z});
+  });
+  return out;
+}
+/** Einrücken, Meter je Abschnitt und Serie. */
+function tpGliederungZeigen(){
+  var $alle=$('#tp-sessions-liste > .tp-ed-zeile');
+  var inSerie=false, $serie=null, $abschnitt=null, mSerie=0, mAbschnitt=0;
+  var setze=function($z,m){ if($z)$z.find('.tp-ed-umfang').text(m?tpMeterText(m):''); };
+  $alle.each(function(){
+    var $z=$(this), art=$z.data('art');
+    if(art==='abschnitt'){ setze($abschnitt,mAbschnitt); $abschnitt=$z; mAbschnitt=0; return; }
+    if(art==='serie'){ inSerie=true; $serie=$z; mSerie=0; return; }
+    if(art==='serie_ende'){ if($serie){ var f=tpWdhWert($serie); setze($serie,mSerie*f); mAbschnitt+=mSerie*f; } inSerie=false; $serie=null; return; }
+    $z.toggleClass('tp-in-serie',inSerie);
+    var m=tpSessionMeter($z.find('.tp-s-anzahl').val(),$z.find('.tp-s-strecke').val())||0;
+    if(inSerie)mSerie+=m; else mAbschnitt+=m;
+  });
+  if($serie){ var f2=tpWdhWert($serie); setze($serie,mSerie*f2); mAbschnitt+=mSerie*f2; }
+  setze($abschnitt,mAbschnitt);
+}
+/** Darf Zeile $a mit ihrem Nachbarn $b tauschen? */
+function tpTauschErlaubt($a,$b){
+  var a=$a.data('art'), b=$b.data('art');
+  var marke=function(x){ return x==='serie'||x==='serie_ende'; };
+  if(marke(a)&&(marke(b)||b==='abschnitt'))return false;
+  if(a==='abschnitt'&&marke(b))return false;
+  return true;
+}
+/** Zeilen für den Server: Sessions mit ihren Feldern, dazu Abschnitte und Serien. */
+function tpGliederungAusEditor(){
+  var out=[];
+  $('#tp-sessions-liste > .tp-ed-zeile').each(function(){
+    var $z=$(this), art=$z.data('art');
+    if(art==='abschnitt') out.push({art:'abschnitt',titel:$.trim($z.find('.tp-s-abschnitt').val())});
+    else if(art==='serie') out.push({art:'serie',wdh:tpWdhWert($z),titel:$.trim($z.find('.tp-s-serie-titel').val())});
+    else if(art==='serie_ende') out.push({art:'serie_ende'});
+    else out.push($.extend({art:'session'},tpSessionAusZeile($z)));
+  });
+  return out;
+}
+/** Neuer Plan: die drei üblichen Abschnitte, die erste Session offen. */
+function tpStandardGliederung(){
+  return tpMarkerZeile('abschnitt',{titel:TP_ABSCHNITTE[0]})+tpSessionZeile(null,true)
+    +tpMarkerZeile('abschnitt',{titel:TP_ABSCHNITTE[1]})+tpMarkerZeile('abschnitt',{titel:TP_ABSCHNITTE[2]});
+}
+$(document).on('input change','#tp-sessions-liste .tp-ed-abschnitt input,#tp-sessions-liste .tp-ed-serie input',function(){
+  tpGliederungZeigen(); tpUmfangZeigen(); tpuSpaeter();
+});
+/* „+" an Abschnitt bzw. Serie: neue Session an deren Ende. */
+$(document).on('click','.tp-ed-plus',function(){
+  tpuMerken();
+  var $z=$(this).closest('.tp-ed-zeile'), art=$z.data('art'), $ziel=$z, $n=$z.next('.tp-ed-zeile');
+  if(art==='serie'){ while($n.length&&$n.data('art')!=='serie_ende'){ $ziel=$n; $n=$n.next('.tp-ed-zeile'); } }
+  else { while($n.length&&$n.data('art')!=='abschnitt'){ $ziel=$n; $n=$n.next('.tp-ed-zeile'); } }
+  var $neu=$(tpSessionZeile()).insertAfter($ziel);
+  tpSOeffnen($neu,true); tpSessionsNeuNummerieren(); tpuMerken();
+  $neu.find('.tp-s-anzahl').trigger('focus');
+});
+/* Abschnitt entfernen: nur die Überschrift. Serie auflösen: Beginn und
+   Ende weg, die Sessions bleiben. */
+$(document).on('click','.tp-ed-weg',function(){
+  tpuMerken();
+  var $z=$(this).closest('.tp-ed-zeile');
+  if($z.data('art')==='serie'){
+    var $n=$z.next('.tp-ed-zeile');
+    while($n.length&&$n.data('art')!=='serie_ende')$n=$n.next('.tp-ed-zeile');
+    $n.remove();
+  }
+  $z.remove();
+  tpSessionsNeuNummerieren(); tpuMerken();
+});
+$('#tp-abschnitt-add').on('click',function(){
+  tpuMerken();
+  var $neu=$(tpMarkerZeile('abschnitt',{})).appendTo('#tp-sessions-liste');
+  tpSessionsNeuNummerieren(); tpuMerken();
+  $neu.find('.tp-s-abschnitt').trigger('focus');
+});
+$('#tp-serie-add').on('click',function(){
+  tpuMerken();
+  var $l=$('#tp-sessions-liste');
+  $l.append(tpMarkerZeile('serie',{wdh:3}));
+  var $neu=$(tpSessionZeile()).appendTo($l);
+  $l.append(tpMarkerZeile('serie_ende'));
+  tpSOeffnen($neu,true); tpSessionsNeuNummerieren(); tpuMerken();
+  $neu.find('.tp-s-anzahl').trigger('focus');
+});
 
 // ── Intensität, Abgang, Umfang (seit 9.26.0) ─────────────────────────
 var TP_INT={REKOM:'Kompensation',GA1:'Grundlagenausdauer 1',GA2:'Grundlagenausdauer 2',EB:'Entwicklungsbereich',SA:'Schnelligkeitsausdauer',S:'Schnelligkeit',TECH:'Technik'};
@@ -14758,6 +15089,7 @@ function tpUmfang(sessions){
     if(!s.anzahl&&!s.strecke)return;
     var m=tpSessionMeter(s.anzahl,s.strecke);
     if(m===null){u.ohne++;return;}
+    m*=Math.max(1,parseInt(s.serie_wdh,10)||1);
     var l=tpStreckeLage(s.strecke);
     u.gesamt+=m; u.lagen[l]=(u.lagen[l]||0)+m;
   });
@@ -14772,9 +15104,7 @@ function tpUmfangHtml(u){
     +(u.ohne?'<span class="tp-u-ohne">'+u.ohne+' Session'+(u.ohne===1?'':'s')+' ohne Meterangabe</span>':'');
 }
 function tpUmfangZeigen(){
-  var s=[];
-  $('#tp-sessions-liste .i-tp-session-row').each(function(){ var $r=$(this); s.push({anzahl:$r.find('.tp-s-anzahl').val(),strecke:$r.find('.tp-s-strecke').val()}); });
-  var h=tpUmfangHtml(tpUmfang(s));
+  var h=tpUmfangHtml(tpUmfang(tpEditorSessions()));
   $('#tp-umfang').html(h?'<span class="tp-u-label">Umfang</span>'+h:'').prop('hidden',!h);
 }
 function tpIntChip(k){ return k?'<span class="tp-chip tp-int tp-int-'+esc(k)+'" title="'+esc(TP_INT[k]||'')+'">'+esc(k==='TECH'?'Technik':k)+'</span>':''; }
@@ -14821,7 +15151,7 @@ $(document).on('input change','#tp-sessions-liste input,#tp-sessions-liste texta
   if($(this).is('.tp-s-anzahl,.tp-s-strecke'))tpUmfangZeigen();
   tpuSpaeter();
 });
-$(document).on('input','#tp-titel',function(){ tpuSpaeter(); });
+$(document).on('input','#tp-titel,#tp-schlagworte',function(){ tpuSpaeter(); });
 
 // ── Rückgängig / Wiederholen im Editor (seit 9.26.0) ────────────────
 /* Jeder Stand des Editors (Titel + alle Felder aller Sessions) wird als
@@ -14833,15 +15163,15 @@ var TPU={stapel:[],pos:-1,timer:null};
 function tpuSchluessel(el){ var m=String(el.className||'').match(/(?:^|\s)(tp-s-[a-z0-9-]+)/); return m?m[1]:null; }
 function tpuZustand(){
   var rows=[];
-  $('#tp-sessions-liste .i-tp-session-row').each(function(){
-    var f={};
+  $('#tp-sessions-liste > .tp-ed-zeile').each(function(){
+    var f={_art:$(this).data('art')};
     $(this).find('input,textarea,select').each(function(){
       var k=tpuSchluessel(this); if(!k)return;
       f[k]=this.type==='checkbox'?this.checked:this.value;
     });
     rows.push(f);
   });
-  return JSON.stringify({titel:$('#tp-titel').val(),rows:rows});
+  return JSON.stringify({titel:$('#tp-titel').val(),schlagworte:$('#tp-schlagworte').val(),rows:rows});
 }
 function tpuKnoepfe(){
   $('#tp-undo').prop('disabled',TPU.pos<=0);
@@ -14860,11 +15190,12 @@ function tpuMerken(){
 function tpuSpaeter(){ clearTimeout(TPU.timer); TPU.timer=setTimeout(tpuMerken,400); }
 function tpuStart(){ clearTimeout(TPU.timer); TPU.stapel=[]; TPU.pos=-1; tpuMerken(); }
 function tpuSetzen(z){
-  var d=JSON.parse(z), offen=$('#tp-sessions-liste .i-tp-session-row').index($('#tp-sessions-liste .i-tp-session-row.offen'));
+  var d=JSON.parse(z), offen=$('#tp-sessions-liste > .tp-ed-zeile').index($('#tp-sessions-liste .i-tp-session-row.offen'));
   $('#tp-titel').val(d.titel);
-  var h=''; $.each(d.rows,function(){ h+=tpSessionZeile(); });
+  $('#tp-schlagworte').val(d.schlagworte||''); tpSchlagwortVorschlaege();
+  var h=''; $.each(d.rows,function(_,r){ h+=tpZeileHtml({art:r._art}); });
   var $l=$('#tp-sessions-liste').html(h);
-  $l.find('.i-tp-session-row').each(function(i){
+  $l.children('.tp-ed-zeile').each(function(i){
     var f=d.rows[i];
     $(this).find('input,textarea,select').each(function(){
       var k=tpuSchluessel(this); if(!k||!(k in f))return;
@@ -14872,7 +15203,7 @@ function tpuSetzen(z){
     });
     $(this).find('.i-tp-st-cfg').toggle($(this).find('.tp-s-start').is(':checked'));
   });
-  if(offen>=0){ var $o=$l.find('.i-tp-session-row').eq(Math.min(offen,d.rows.length-1)); tpSOeffnen($o,true); }
+  if(offen>=0){ var $o=$l.children('.tp-ed-zeile').eq(Math.min(offen,d.rows.length-1)); if($o.is('.i-tp-session-row'))tpSOeffnen($o,true); }
   tpSessionsNeuNummerieren();
 }
 function tpuZurueck(){ tpuMerken(); if(TPU.pos<=0)return; TPU.pos--; tpuSetzen(TPU.stapel[TPU.pos]); tpuKnoepfe(); }
@@ -14889,17 +15220,21 @@ $(document).on('keydown',function(e){
   else if((k==='z'&&e.shiftKey)||k==='y'){e.preventDefault();tpuVor();}
 });
 
-$('#tp-neu').on('click',function(){
+function tpEditorNeu(alsVorlage){
+  TP.neuVorlage=!!alsVorlage;
   $('#tp-id').val('');
   $('#tp-titel').val('');
-  $('#m-tp-ttl').text('Neuer Trainingsplan');
-  $('#tp-sessions-liste').html(tpSessionZeile(null,true));
+  $('#tp-schlagworte').val(''); tpSchlagwortVorschlaege();
+  $('#m-tp-ttl').text(alsVorlage?'Neue Vorlage':'Neuer Trainingsplan');
+  $('#tp-sessions-liste').html(tpStandardGliederung());
   tpSessionsNeuNummerieren();
   TP.dateien=[];TP.pendingPdf=null;
   tpDateienRendern();
   openModal('m-tp');
   tpuStart();
-});
+}
+$('#tp-neu').on('click',function(){ tpEditorNeu(false); });
+$(document).on('click','#tp-neu-vorlage',function(){ tpEditorNeu(true); });
 
 $(document).on('click','.tp-ed',function(){
   var id=$(this).data('id');
@@ -14908,10 +15243,14 @@ $(document).on('click','.tp-ed',function(){
     var d=r.data;
     if(!d.kann_bearbeiten){toast('Dieser Trainingsplan gehört jemand anderem.','err');return;}
     $('#tp-id').val(d.id);
+    TP.neuVorlage=false;
     $('#tp-titel').val(d.titel);
-    $('#m-tp-ttl').text('Trainingsplan bearbeiten');
-    var h='';$.each(d.sessions,function(_,s){h+=tpSessionZeile(s);});
+    $('#tp-schlagworte').val(d.schlagworte||''); tpSchlagwortVorschlaege();
+    $('#m-tp-ttl').text(parseInt(d.ist_vorlage,10)?'Vorlage bearbeiten':'Trainingsplan bearbeiten');
+    var gl=$.isArray(d.gliederung)&&d.gliederung.length?d.gliederung:d.sessions;
+    var h='';$.each(gl,function(_,z){h+=tpZeileHtml(z);});
     $('#tp-sessions-liste').html(h||tpSessionZeile(null,true));
+    $('#tp-sessions-liste .i-tp-st-cfg').each(function(){ $(this).toggle($(this).closest('.i-tp-session-row').find('.tp-s-start').is(':checked')); });
     tpSessionsNeuNummerieren();
     TP.dateien=d.dateien||[];TP.pendingPdf=null;
     tpDateienRendern();
@@ -15024,17 +15363,17 @@ $(document).on('click','.tp-session-kopie',function(){
 });
 $(document).on('click','.tp-session-up',function(){
   tpuMerken();
-  var $row=$(this).closest('.i-tp-session-row');
-  var $prev=$row.prev('.i-tp-session-row');
-  if($prev.length)$row.insertBefore($prev);
+  var $row=$(this).closest('.tp-ed-zeile');
+  var $prev=$row.prev('.tp-ed-zeile');
+  if($prev.length&&tpTauschErlaubt($row,$prev))$row.insertBefore($prev);
   tpSessionsNeuNummerieren();
   tpuMerken();
 });
 $(document).on('click','.tp-session-down',function(){
   tpuMerken();
-  var $row=$(this).closest('.i-tp-session-row');
-  var $next=$row.next('.i-tp-session-row');
-  if($next.length)$row.insertAfter($next);
+  var $row=$(this).closest('.tp-ed-zeile');
+  var $next=$row.next('.tp-ed-zeile');
+  if($next.length&&tpTauschErlaubt($row,$next))$row.insertAfter($next);
   tpSessionsNeuNummerieren();
   tpuMerken();
 });
@@ -15071,7 +15410,8 @@ $('#tp-save').on('click',function(){
   var abschluss=function(){closeModal('m-tp');toast('Trainingsplan gespeichert.');loadTpListe();fertig();};
 
   ajax('lsv07i_tp_save',{
-    id:$('#tp-id').val(),titel:titel,sessions_json:JSON.stringify(sessions),
+    id:$('#tp-id').val(),titel:titel,sessions_json:JSON.stringify(tpGliederungAusEditor()),
+    schlagworte:$('#tp-schlagworte').val(),ist_vorlage:TP.neuVorlage?1:0,
     pdf_folgt:TP.pendingPdf?1:0
   }).done(function(r){
     if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler.','err');fertig();return;}
@@ -15118,6 +15458,171 @@ $(document).on('click','.tp-loeschen',function(){
     }
     else toast((r&&r.data&&r.data.message)||'Fehler.','err');
   });
+});
+
+// ── Plan wählen und auf einen Tag legen (seit 9.27.0) ─────────────────
+/* Ein Fenster für Mannschaftsbuch und Planung: eigene und freigegebene
+   Pläne (keine Vorlagen) mit Suche. */
+var TPW_WAHL={fertig:null};
+function tpZuordnen(mann,datum,planId){
+  return ajax('lsv07i_tp_zuordnen',{mannschaft_id:mann,datum:datum,plan_id:planId||0}).done(function(r){
+    if(!r||!r.success)toast((r&&r.data&&r.data.message)||'Fehler.','err');
+  });
+}
+function tpPlanWahl(titel,fertig){
+  TPW_WAHL.fertig=fertig;
+  $('#m-tp-wahl-ttl').text(titel);
+  $('#tp-wahl-suche').val('');
+  openModal('m-tp-wahl');
+  var zeigen=function(){ tpPlanWahlListe(); setTimeout(function(){ $('#tp-wahl-suche').trigger('focus'); },50); };
+  if(TP.geladenAm&&Date.now()-TP.geladenAm<60000){ zeigen(); return; }
+  skel($('#tp-wahl-liste'),'rows',3);
+  ajax('lsv07i_tp_liste').done(function(r){
+    if(!r||!r.success){ $('#tp-wahl-liste').html('<span class="i-muted">Die Pläne konnten nicht geladen werden.</span>'); return; }
+    TP.eigene=r.data.eigene||[]; TP.freigegeben=r.data.freigegeben||[]; TP.geladenAm=Date.now();
+    zeigen();
+  });
+}
+function tpPlanWahlListe(){
+  var q=$.trim($('#tp-wahl-suche').val()).toLowerCase();
+  var passt=function(t){ return !tpIstVorlage(t)&&(!q||(t.titel+' '+(t.schlagworte||'')+' '+(t.ersteller_name||'')).toLowerCase().indexOf(q)>=0); };
+  var gruppe=function(name,l,mitName){
+    l=$.grep(l,passt); if(!l.length) return '';
+    return '<div class="tp-unterkopf">'+esc(name)+'</div><div class="tp-liste">'+$.map(l,function(t){
+      return '<button type="button" class="tp-zeile tp-wahl-plan" data-id="'+t.id+'"><span class="tp-zeile-haupt">'
+        +'<span class="tp-zeile-titel">'+esc(t.titel)+'</span>'
+        +'<span class="tp-zeile-meta">'+esc(tpMetaText(t,mitName?'von '+(t.ersteller_name||'—'):null).join(' · '))+tpSchlagwortChips(t)+'</span></span></button>';
+    }).join('')+'</div>';
+  };
+  var h=gruppe('Meine Pläne',TP.eigene,false)+gruppe('Freigegeben',TP.freigegeben,true);
+  $('#tp-wahl-liste').html(h||'<div class="i-hint">'+(q?'Kein Plan passt zur Suche.':'Noch keine Pläne. Erst unter Schwimmen → Trainingsplan einen anlegen.')+'</div>');
+}
+$(document).on('input','#tp-wahl-suche',tpPlanWahlListe);
+$(document).on('click','.tp-wahl-plan',function(){
+  var f=TPW_WAHL.fertig, $b=$(this); if(!f) return;
+  $b.css('opacity',.6);
+  $.when(f(parseInt($b.data('id'),10))).always(function(){ $b.css('opacity',''); closeModal('m-tp-wahl'); TPW_WAHL.fertig=null; });
+});
+
+// ── Wochen- und Saisonplanung (seit 9.27.0) ───────────────────────────
+/* Kalender je Mannschaft über die Saison: je Woche die Trainingstage
+   aus den Trainingszeiten, darauf die gelegten Pläne, rechts geplant
+   gegen Ziel. Ein Tipp auf „+ Plan" legt einen Plan, das Zielfeld
+   speichert beim Verlassen. */
+var TPK={daten:null,lauf:0};
+var TP_WT=['','Mo','Di','Mi','Do','Fr','Sa','So'];
+var TPK_KEY='lsv07i_tpk_wahl';
+function tpkWahlLesen(){ try{ return JSON.parse(localStorage.getItem(TPK_KEY)||'{}')||{}; }catch(e){ return {}; } }
+function tpkWahlMerken(){ try{ localStorage.setItem(TPK_KEY,JSON.stringify({m:$('#tpk-mann').val(),s:$('#tpk-saison').val()})); }catch(e){} }
+function loadTpKalender(erst){
+  var w=tpkWahlLesen(), lauf=++TPK.lauf;
+  var mann=erst?(w.m||''):($('#tpk-mann').val()||''), saison=erst?(w.s||''):($('#tpk-saison').val()||'');
+  skel($('#tpk-wochen'),'rows',4);
+  ajax('lsv07i_tp_kalender',{mannschaft_id:mann,saison_id:saison}).done(function(r){
+    if(lauf!==TPK.lauf) return;
+    if(!r||!r.success){
+      if(erst&&mann){ try{ localStorage.removeItem(TPK_KEY); }catch(e){} loadTpKalender(true); return; }
+      $('#tpk-wochen').html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>'); return;
+    }
+    var d=r.data; TPK.daten=d;
+    var hm='<option value="">Mannschaft wählen…</option>';
+    $.each(d.mannschaften||[],function(_,m){ hm+='<option value="'+m.id+'">'+esc(m.name)+'</option>'; });
+    $('#tpk-mann').html(hm).val(String(mann||''));
+    if(!$('#tpk-mann').val()&&d.mannschaften&&d.mannschaften.length===1){ $('#tpk-mann').val(String(d.mannschaften[0].id)); loadTpKalender(false); return; }
+    var hs='<option value="">Laufende Saison</option>';
+    $.each(d.saisons||[],function(_,s){ hs+='<option value="'+s.id+'">'+esc(s.name)+(s.aktiv?' (aktiv)':'')+'</option>'; });
+    $('#tpk-saison').html(hs).val(String(saison||''));
+    tpkZeichnen();
+  }).fail(function(xhr){ if(lauf===TPK.lauf)$('#tpk-wochen').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>'); });
+}
+$(document).on('change','#tpk-mann,#tpk-saison',function(){ tpkWahlMerken(); loadTpKalender(false); });
+function tpkProzent(g,z){ return z?Math.min(100,Math.round(g*100/z)):0; }
+function tpkBalken(g,z){
+  var p=tpkProzent(g,z), cls=!z?'':(p>=100?' voll':(p>=75?' gut':''));
+  return '<span class="tpk-balken'+cls+'" role="img" aria-label="'+(z?p+' % vom Ziel':'kein Ziel')+'"><span style="width:'+(z?p:0)+'%"></span></span>';
+}
+function tpkZeichnen(){
+  var d=TPK.daten;
+  if(!d||!$('#tpk-mann').val()){ $('#tpk-summe').empty().prop('hidden',true); $('#tpk-wochen').html('<div class="i-hint">'+((d&&d.mannschaften&&!d.mannschaften.length)?'Dir ist keine Mannschaft zugeordnet.':'Bitte eine Mannschaft wählen.')+'</div>'); return; }
+  var s=d.summe||{ziel:0,geplant:0};
+  $('#tpk-summe').prop('hidden',false).html(
+    '<span class="tpk-s-titel">'+esc(d.saison?d.saison.name:'Ohne Saison')+'</span>'
+    +'<span>Geplant <strong id="tpk-s-geplant">'+tpMeterText(s.geplant)+'</strong></span>'
+    +'<span>Ziel <strong id="tpk-s-ziel">'+(s.ziel?tpMeterText(s.ziel):'—')+'</strong></span>'
+    +tpkBalken(s.geplant,s.ziel)
+    +(d.wochentage&&d.wochentage.length?'<span class="i-muted">Trainingstage: '+$.map(d.wochentage,function(w){return TP_WT[w];}).join(', ')+'</span>':'<span class="i-muted">Keine Trainingszeiten in dieser Saison — Tage entstehen über das Mannschaftsbuch.</span>'));
+  var h='', jetzt=tpkMontag(d.heute);
+  $.each(d.wochen||[],function(wi,w){
+    var cls=w.montag===jetzt?' jetzt':(w.montag<jetzt?' vorbei':'');
+    var bis=tpkPlusTage(w.montag,6);
+    h+='<div class="tpk-woche'+cls+'" data-montag="'+w.montag+'">'
+      +'<div class="tpk-kopf"><span class="tpk-kw">KW '+w.kw+'</span><span class="tpk-datum">'+pdfDe(w.montag).slice(0,6)+'–'+pdfDe(bis).slice(0,6)+'</span>'
+      +'<span class="tpk-soll"><span class="tpk-geplant">'+tpMeterText(w.geplant)+'</span> / '
+      +'<input type="text" class="i-ctl tpk-ziel" inputmode="numeric" maxlength="6" value="'+(w.ziel||'')+'" placeholder="Ziel" aria-label="Ziel in Metern, KW '+w.kw+'" data-alt="'+(w.ziel||'')+'"> m'
+      +tpkBalken(w.geplant,w.ziel)
+      +'<button type="button" class="tpk-ziel-weiter" title="Dieses Ziel für alle folgenden Wochen übernehmen" aria-label="Ziel für folgende Wochen übernehmen">&#8615;</button></span></div>'
+      +'<div class="tpk-tage">';
+    if(!w.tage.length)h+='<span class="i-muted tpk-keine">kein Training</span>';
+    $.each(w.tage,function(_,t){
+      var p=t.plan;
+      h+='<div class="tpk-tag'+(t.training?'':' extra')+(p?' belegt':'')+'" data-datum="'+t.datum+'">'
+        +'<span class="tpk-tag-name">'+TP_WT[t.wochentag]+' '+pdfDe(t.datum).slice(0,6)+'</span>'
+        +(p?'<button type="button" class="tpk-plan" data-datum="'+t.datum+'"><span class="tpk-plan-titel">'+esc(p.titel)+'</span>'+(p.umfang_m?'<span class="tpk-plan-m">'+tpMeterText(p.umfang_m)+'</span>':'')+'</button>'
+          +'<span class="tpk-tag-akt"><button type="button" class="tpk-wechseln" data-datum="'+t.datum+'" title="Anderer Plan" aria-label="Anderer Plan">&#8644;</button><button type="button" class="tpk-weg" data-datum="'+t.datum+'" title="Plan vom Tag nehmen" aria-label="Plan vom Tag nehmen">&#10005;</button></span>'
+          :'<button type="button" class="tpk-legen" data-datum="'+t.datum+'">+ Plan</button>')
+        +'</div>';
+    });
+    h+='</div></div>';
+  });
+  $('#tpk-wochen').html(h||'<div class="i-hint">Keine Wochen in diesem Zeitraum.</div>');
+  var $j=$('#tpk-wochen .tpk-woche.jetzt');
+  /* Die laufende Woche oben in der Liste — die Liste scrollt für sich,
+     Mannschaft, Saison und Summe bleiben stehen. */
+  var box=document.getElementById('tpk-wochen');
+  if($j.length&&box){ box.scrollTop=Math.max(0,$j[0].offsetTop-box.offsetTop-6); }
+}
+function tpkMontag(datum){ var t=String(datum||'').split('-'); if(t.length<3)return ''; var d=new Date(+t[0],+t[1]-1,+t[2]); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function tpkPlusTage(datum,n){ var t=datum.split('-'); var d=new Date(+t[0],+t[1]-1,+t[2]); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+$(document).on('click','.tpk-legen,.tpk-wechseln',function(){
+  var datum=$(this).data('datum'), mann=$('#tpk-mann').val();
+  tpPlanWahl('Plan für '+TP_WT[(new Date(datum+'T12:00:00').getDay()+6)%7+1]+' '+pdfDe(datum)+' wählen',function(id){
+    return tpZuordnen(mann,datum,id).done(function(r){ if(r&&r.success){ toast('Plan gelegt.'); loadTpKalender(false); } });
+  });
+});
+$(document).on('click','.tpk-weg',function(){
+  tpZuordnen($('#tpk-mann').val(),$(this).data('datum'),0).done(function(r){ if(r&&r.success){ toast('Plan vom Tag genommen.'); loadTpKalender(false); } });
+});
+$(document).on('click','.tpk-plan',function(){
+  ajax('lsv07i_tp_tag_plan',{mannschaft_id:$('#tpk-mann').val(),datum:$(this).data('datum')}).done(function(r){
+    if(r&&r.success&&r.data.plan)tpAnsichtZeigen(r.data.plan,{ausZuordnung:true});
+    else toast((r&&r.data&&r.data.message)||'Der Plan ist nicht mehr da.','err');
+  });
+});
+/* Ziel speichern, sobald das Feld verlassen wird (oder Enter). */
+function tpkZielSpeichern($f,bis){
+  var v=$.trim($f.val()).replace(/\./g,'');
+  if(v!==''&&!/^\d{1,6}$/.test(v)){ feldFehler('Das Ziel bitte als ganze Meter angeben, z. B. 5000.',$f); return; }
+  if(!bis&&v===String($f.data('alt')||''))return;
+  var montag=$f.closest('.tpk-woche').data('montag');
+  ajax('lsv07i_tp_ziel_save',{mannschaft_id:$('#tpk-mann').val(),woche:montag,meter:v||0,bis:bis||''}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+    if(bis){ toast('Ziel für '+r.data.wochen+' Wochen übernommen.'); loadTpKalender(false); return; }
+    $f.data('alt',v);
+    var w=$.grep(TPK.daten.wochen,function(x){return x.montag===montag;})[0];
+    if(w){ w.ziel=parseInt(v,10)||0; TPK.daten.summe.ziel=0; $.each(TPK.daten.wochen,function(_,x){TPK.daten.summe.ziel+=x.ziel;}); }
+    $f.siblings('.tpk-balken').replaceWith(tpkBalken(w?w.geplant:0,w?w.ziel:0));
+    $('#tpk-s-ziel').text(TPK.daten.summe.ziel?tpMeterText(TPK.daten.summe.ziel):'—');
+    $('#tpk-summe .tpk-balken').replaceWith(tpkBalken(TPK.daten.summe.geplant,TPK.daten.summe.ziel));
+  });
+}
+$(document).on('change','.tpk-ziel',function(){ tpkZielSpeichern($(this)); });
+$(document).on('keydown','.tpk-ziel',function(e){ if(e.key==='Enter'){ e.preventDefault(); $(this).trigger('change'); } });
+$(document).on('click','.tpk-ziel-weiter',function(){
+  var $f=$(this).siblings('.tpk-ziel'), d=TPK.daten;
+  if(!$.trim($f.val())){ feldFehler('Erst ein Ziel für diese Woche eintragen.',$f); return; }
+  var letzte=d.wochen[d.wochen.length-1].montag;
+  if(!confirm('Dieses Ziel für diese und alle folgenden Wochen bis zum Ende der Saison übernehmen?'))return;
+  tpkZielSpeichern($f,letzte);
 });
 
 // ── Vorlagen: Session speichern, in beliebigen Plan wieder einfügen,
@@ -15226,20 +15731,48 @@ $(document).on('click','.tp-session-vorlage',function(){
 });
 
 // ── Ansicht (im System) + PDF-Export ─────────────────────────────────
-$(document).on('click','.tp-ansehen',function(){
-  var id=$(this).data('id');
-  ajax('lsv07i_tp_get',{id:id}).done(function(r){
-    if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler.','err');return;}
-    TP.aktuell=r.data;
+/* Gliederung für Ansicht, PDF und Vollbild: Wann beginnt vor Session i
+   ein neuer Abschnitt bzw. eine neue Serie? Meter je Abschnitt und Serie
+   gleich mit (Serien mal Wiederholungen). */
+function tpGliederungInfo(sessions){
+  var info={abschnittVor:{},serieVor:{},mSerie:{},mAbschnittAb:{}}, la=null, ls=0, start=null;
+  $.each(sessions||[],function(i,s){
+    var a=s.abschnitt||'', n=parseInt(s.serie_nr,10)||0, f=n?(parseInt(s.serie_wdh,10)||1):1;
+    if(a&&a!==la){ info.abschnittVor[i]=a; start=i; }
+    la=a;
+    if(n&&n!==ls)info.serieVor[i]={wdh:f,titel:s.serie_titel||'',nr:n};
+    ls=n;
+    var m=(tpSessionMeter(s.anzahl,s.strecke)||0)*f;
+    if(n)info.mSerie[n]=(info.mSerie[n]||0)+m;
+    if(a&&start!==null)info.mAbschnittAb[start]=(info.mAbschnittAb[start]||0)+m;
+  });
+  return info;
+}
+function tpSerieText(sv){ return sv.wdh+'× Serie'+(sv.titel?' „'+sv.titel+'“':''); }
+
+/** Ansicht eines Plans im Fenster. opt.ausZuordnung: über den Plan des
+    Tages geöffnet — Kopieren und „Als Vorlage" nur, wenn der Plan der
+    Person ohnehin offensteht. */
+function tpAnsichtZeigen(d,opt){
+  opt=opt||{};
+  var r={data:d};
+  TP.aktuell=d;
+  var offen=!opt.ausZuordnung||d.kann_bearbeiten||parseInt(d.freigegeben,10)===1;
+  $('#tp-view-kopie,#tp-view-vorlage').toggle(offen);
+  $('#tp-view-vorlage').toggle(offen&&!parseInt(d.ist_vorlage,10));
+  (function(){
     $('#m-tp-view-ttl').text(r.data.titel);
     var meta=(r.data.sessions.length)+' Session'+(r.data.sessions.length==1?'':'s');
     if(r.data.ersteller_name)meta+=' · von '+r.data.ersteller_name;
     var uh=tpUmfangHtml(tpUmfang(r.data.sessions));
     $('#tp-view-meta').html(esc(meta)+(uh?'<div class="tp-umfang tp-umfang-ansicht"><span class="tp-u-label">Umfang</span>'+uh+'</div>':''));
-    var h='';
+    var h='', gi=tpGliederungInfo(r.data.sessions);
+    if(r.data.schlagworte)h+='<div class="tp-v-tags">'+tpSchlagwortChips(r.data)+'</div>';
     $.each(r.data.sessions,function(i,s){
       var sm=tpSessionMeter(s.anzahl,s.strecke), ab=parseInt(s.abgang,10)||0;
-      h+='<div style="border-bottom:1px solid #e2e8f0;padding:12px 0'+(i===0?';border-top:1px solid #e2e8f0':'')+'">'
+      if(gi.abschnittVor[i]!==undefined)h+='<div class="tp-v-abschnitt">'+esc(gi.abschnittVor[i])+(gi.mAbschnittAb[i]?'<span>'+tpMeterText(gi.mAbschnittAb[i])+'</span>':'')+'</div>';
+      if(gi.serieVor[i])h+='<div class="tp-v-serie">'+esc(tpSerieText(gi.serieVor[i]))+(gi.mSerie[gi.serieVor[i].nr]?'<span>'+tpMeterText(gi.mSerie[gi.serieVor[i].nr])+'</span>':'')+'</div>';
+      h+='<div class="tp-v-session'+(parseInt(s.serie_nr,10)?' tp-v-in-serie':'')+'" style="border-bottom:1px solid #e2e8f0;padding:12px 0'+(i===0&&gi.abschnittVor[i]===undefined&&!gi.serieVor[i]?';border-top:1px solid #e2e8f0':'')+'">'
         +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">'
         +'<strong>'+(i+1)+'. '+esc([s.anzahl,s.strecke].filter(Boolean).join(' · '))+'</strong>'
         +(ab?'<span class="tp-chip">&#9201; Abgang '+tpSekInZeit(ab)+'</span>':'')
@@ -15278,6 +15811,13 @@ $(document).on('click','.tp-ansehen',function(){
     }
     $('#tp-view-dateien').html(dh);
     openModal('m-tp-view');
+  })();
+}
+$(document).on('click','.tp-ansehen',function(){
+  var id=$(this).data('id');
+  ajax('lsv07i_tp_get',{id:id}).done(function(r){
+    if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler.','err');return;}
+    tpAnsichtZeigen(r.data);
   });
 });
 
@@ -15361,15 +15901,16 @@ function tpvZwei(n){ return n<10 ? '0'+n : String(n); }
 function tpvZiffer(i){ return tpvZwei(i+1); }
 
 function tpvUebungHtml(s,i,gross,spurIdx,gesamt){
-  var h='<div class="tpv-uebung'+(gross?' tpv-gross':'')+'" data-i="'+i+'" data-p="'+(spurIdx||0)+'"'
+  var h='<div class="tpv-uebung'+(gross?' tpv-gross':'')+(!gross&&parseInt(s.serie_nr,10)?' tpv-in-serie':'')+'" data-i="'+i+'" data-p="'+(spurIdx||0)+'"'
     +(gross?'':' role="button" tabindex="0"')+'>';
   // In der Übersicht steht die Plakette als eigene Spalte links, in der
   // Einzelansicht oben in der Kopfzeile neben dem Zähler.
   if(!gross) h+='<span class="tpv-nr">'+tpvZiffer(i)+'</span>';
   h+='<div class="tpv-koerper">';
   if(gross){
+    var kontext=[]; if(s.abschnitt)kontext.push(s.abschnitt); if(parseInt(s.serie_nr,10))kontext.push(tpSerieText({wdh:s.serie_wdh,titel:s.serie_titel}));
     h+='<div class="tpv-label"><span class="tpv-nr">'+tpvZiffer(i)+'</span>'
-      +'<span>von '+tpvZwei(gesamt)+' Übungen</span></div>';
+      +'<span>von '+tpvZwei(gesamt)+' Übungen'+(kontext.length?' · '+esc(kontext.join(' · ')):'')+'</span></div>';
   }
   h+='<div class="tpv-haupt">'+esc(tpvHauptzeile(s))+'</div>';
   /* Abgang und Intensität gross neben der Übung — am Beckenrand die
@@ -15953,7 +16494,12 @@ function tpvSpurHtml(spurIdx){
   var sp=tpvSpur(spurIdx),h='';
   var einzeln=sp.fokus>=0&&sp.sessions[sp.fokus];
   if(einzeln)return tpvUebungHtml(sp.sessions[sp.fokus],sp.fokus,true,spurIdx,sp.sessions.length);
-  $.each(sp.sessions,function(i,s){h+=tpvUebungHtml(s,i,false,spurIdx,sp.sessions.length);});
+  var gi=tpGliederungInfo(sp.sessions);
+  $.each(sp.sessions,function(i,s){
+    if(gi.abschnittVor[i]!==undefined)h+='<div class="tpv-abschnitt">'+esc(gi.abschnittVor[i])+(gi.mAbschnittAb[i]?'<span>'+tpMeterText(gi.mAbschnittAb[i])+'</span>':'')+'</div>';
+    if(gi.serieVor[i])h+='<div class="tpv-serie">'+esc(tpSerieText(gi.serieVor[i]))+'</div>';
+    h+=tpvUebungHtml(s,i,false,spurIdx,sp.sessions.length);
+  });
   $.each(sp.dateien,function(i,f){h+=tpvDateiHtml(f,i,spurIdx);});
   return h||'<div class="tpv-text">Dieser Plan enthält noch keine Übungen.</div>';
 }
@@ -16461,7 +17007,22 @@ function tpPdfErzeugen(d,logo){
     doc.setFont(undefined,'normal');y+=7;
   }
 
+  var pgi=tpGliederungInfo(d.sessions);
   $.each(d.sessions,function(i,s){
+    if(pgi.abschnittVor[i]!==undefined){
+      pageBreak(20);
+      doc.setFontSize(13);doc.setFont(undefined,'bold');doc.setTextColor(30,64,175);
+      doc.text(pgi.abschnittVor[i]+(pgi.mAbschnittAb[i]?'  ·  '+tpMeterText(pgi.mAbschnittAb[i]).replace('\u00a0',' '):''),M,y);
+      doc.setTextColor(25,25,25);y+=7;
+    }
+    if(pgi.serieVor[i]){
+      pageBreak(18);
+      doc.setFontSize(11);doc.setFont(undefined,'bold');
+      var sm=pgi.mSerie[pgi.serieVor[i].nr];
+      doc.text(tpSerieText(pgi.serieVor[i])+(sm?'  ·  '+tpMeterText(sm).replace('\u00a0',' '):''),M,y);
+      y+=6;
+    }
+    var M0=M; if(parseInt(s.serie_nr,10))M=M0+6;
     pageBreak(14);
     doc.setFontSize(12);doc.setFont(undefined,'bold');
     doc.text((i+1)+'. '+[s.anzahl,s.strecke].filter(Boolean).join(' · '),M,y);
@@ -16514,7 +17075,8 @@ function tpPdfErzeugen(d,logo){
       });
       doc.setTextColor(25,25,25);
     }
-    y+=3;pageBreak(4);doc.setDrawColor(225);doc.line(M,y,W-M,y);y+=6;
+    y+=3;pageBreak(4);doc.setDrawColor(225);doc.line(M,y,W-M0,y);y+=6;
+    M=M0;
   });
 
   doc.setFontSize(8);doc.setTextColor(120);

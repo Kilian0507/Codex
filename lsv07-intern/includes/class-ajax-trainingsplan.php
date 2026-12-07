@@ -38,6 +38,7 @@ class LSV07I_Ajax_Trainingsplan {
         add_action( 'wp_ajax_lsv07i_tp_papierkorb',      [ __CLASS__, 'papierkorb'      ] );
         add_action( 'wp_ajax_lsv07i_tp_wiederherstellen', [ __CLASS__, 'wiederherstellen' ] );
         add_action( 'wp_ajax_lsv07i_tp_endgueltig',      [ __CLASS__, 'endgueltig'      ] );
+        add_action( 'wp_ajax_lsv07i_tp_kopieren',        [ __CLASS__, 'kopieren'        ] );
         /* Papierkorb: Gelöschte Pläne bleiben 30 Tage wiederherstellbar,
            danach räumt der tägliche Lauf sie samt Sessions und PDFs ab. */
         add_action( 'lsv07i_tp_papierkorb_leeren', [ __CLASS__, 'papierkorb_leeren' ] );
@@ -61,6 +62,15 @@ class LSV07I_Ajax_Trainingsplan {
     ];
     /** Abgangszeit: höchstens 99:59 (Sekunden). */
     const MAX_ABGANG = 5999;
+
+    /** Gliederung (seit 9.27.0): höchstens so viele Sessions bzw. Zeilen je Plan. */
+    const MAX_SESSIONS = 100;
+    const MAX_ZEILEN   = 200;
+    /** Wiederholungen einer Serie. */
+    const MAX_WDH      = 99;
+    /** Schlagworte je Plan und Länge eines Schlagworts. */
+    const MAX_SCHLAGWORTE = 10;
+    const MAX_SCHLAGWORT_LAENGE = 30;
 
     private static function tabellen_sicherstellen() {
         global $wpdb;
@@ -123,6 +133,27 @@ class LSV07I_Ajax_Trainingsplan {
         }
         if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'geloescht_am'" ) ) {
             $wpdb->query( "ALTER TABLE $t ADD COLUMN geloescht_am DATETIME NULL DEFAULT NULL, ADD KEY idx_geloescht (geloescht_am)" );
+        }
+        /* Seit 9.27.0: Schlagworte und „ganzer Plan als Vorlage". */
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'schlagworte'" ) ) {
+            $wpdb->query( "ALTER TABLE $t ADD COLUMN schlagworte VARCHAR(400) NOT NULL DEFAULT ''" );
+        }
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'ist_vorlage'" ) ) {
+            $wpdb->query( "ALTER TABLE $t ADD COLUMN ist_vorlage TINYINT(1) NOT NULL DEFAULT 0" );
+        }
+        /* Gliederung: Abschnitte und Serien stehen als eigene Zeilen
+           zwischen den Sessions (art = abschnitt | serie | serie_ende). */
+        $s = $wpdb->prefix . 'lsv07i_trainingsplan_session';
+        if ( $wpdb->get_var( "SHOW TABLES LIKE '$s'" ) ) {
+            if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $s LIKE 'art'" ) ) {
+                $wpdb->query( "ALTER TABLE $s ADD COLUMN art VARCHAR(12) NOT NULL DEFAULT 'session'" );
+            }
+            if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $s LIKE 'titel'" ) ) {
+                $wpdb->query( "ALTER TABLE $s ADD COLUMN titel VARCHAR(80) NOT NULL DEFAULT ''" );
+            }
+            if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $s LIKE 'wdh'" ) ) {
+                $wpdb->query( "ALTER TABLE $s ADD COLUMN wdh SMALLINT UNSIGNED NOT NULL DEFAULT 0" );
+            }
         }
     }
 
@@ -232,6 +263,115 @@ class LSV07I_Ajax_Trainingsplan {
         if ( preg_match( '/brust/iu', $s ) || $tok( 'B', 'br' ) ) return 'B';
         if ( preg_match( '/freistil|kraul/iu', $s ) || $tok( 'F|K', 'fr|kr' ) ) return 'F';
         return '';
+    }
+
+    // ── Gliederung: Abschnitte und Serien (seit 9.27.0) ─────────────────
+    /*  Ein Plan ist eine Liste von Zeilen. Neben den Sessions gibt es:
+          abschnitt   Überschrift (Einschwimmen, Hauptteil, … oder frei)
+          serie       Beginn einer Serie mit Wiederholungen (3× …)
+          serie_ende  Ende der Serie
+        Serien stehen nicht ineinander, ein Abschnitt beginnt nie mitten in
+        einer Serie. Was der Browser schickt, wird hier in diese Form
+        gebracht: Eine offene Serie schliesst vor dem nächsten Abschnitt,
+        der nächsten Serie und am Ende; ein Ende ohne Beginn fällt weg;
+        leere Serien und Abschnitte ohne Session ebenso. */
+
+    private static function kurztitel( $roh ) {
+        return mb_substr( sanitize_text_field( (string) $roh ), 0, 80 );
+    }
+
+    /** Eine Session prüfen; null, wenn sie leer ist. */
+    public static function session_bereinigen( array $s ) {
+        $anzahl       = sanitize_text_field( $s['anzahl'] ?? '' );
+        $strecke      = sanitize_text_field( $s['strecke'] ?? '' );
+        $beschreibung = sanitize_textarea_field( $s['beschreibung'] ?? '' );
+        $ausruestung  = sanitize_text_field( $s['ausruestung'] ?? '' );
+        $kommentar    = sanitize_textarea_field( $s['kommentar'] ?? '' );
+        $videos       = self::videos_bereinigen( $s['videos'] ?? [] );
+        $werkzeuge    = self::werkzeuge_bereinigen( $s['werkzeuge'] ?? [] );
+        $abgang       = self::abgang_bereinigen( $s['abgang'] ?? '' );
+        $intensitaet  = self::intensitaet_bereinigen( $s['intensitaet'] ?? '' );
+        if ( $anzahl === '' && $strecke === '' && $beschreibung === '' && $ausruestung === '' && $kommentar === ''
+             && ! $videos && ! self::werkzeuge_inhalt( $werkzeuge ) && ! $abgang && $intensitaet === '' ) return null;
+        return compact( 'anzahl', 'strecke', 'beschreibung', 'ausruestung', 'kommentar', 'videos', 'werkzeuge', 'abgang', 'intensitaet' );
+    }
+
+    /** Zeilen eines Plans in die gültige Form bringen (siehe oben). */
+    public static function gliederung_bereinigen( array $roh ) {
+        $z = []; $offen = false;
+        foreach ( $roh as $s ) {
+            if ( ! is_array( $s ) ) continue;
+            $art = (string) ( $s['art'] ?? 'session' );
+            if ( $art === 'abschnitt' ) {
+                if ( $offen ) { $z[] = [ 'art' => 'serie_ende' ]; $offen = false; }
+                $titel = self::kurztitel( $s['titel'] ?? '' );
+                if ( $titel !== '' ) $z[] = [ 'art' => 'abschnitt', 'titel' => $titel ];
+            } elseif ( $art === 'serie' ) {
+                if ( $offen ) $z[] = [ 'art' => 'serie_ende' ];
+                $w = trim( (string) ( $s['wdh'] ?? '' ) );
+                $w = preg_match( '/^\d{1,2}$/', $w ) ? (int) $w : 0;
+                $z[] = [ 'art' => 'serie', 'titel' => self::kurztitel( $s['titel'] ?? '' ),
+                         'wdh' => ( $w >= 1 && $w <= self::MAX_WDH ) ? $w : 2 ];
+                $offen = true;
+            } elseif ( $art === 'serie_ende' ) {
+                if ( $offen ) { $z[] = [ 'art' => 'serie_ende' ]; $offen = false; }
+            } else {
+                $sess = self::session_bereinigen( $s );
+                if ( $sess !== null ) $z[] = [ 'art' => 'session' ] + $sess;
+            }
+        }
+        if ( $offen ) $z[] = [ 'art' => 'serie_ende' ];
+
+        // Leere Serien weg
+        $a = []; $n = count( $z );
+        for ( $i = 0; $i < $n; $i++ ) {
+            if ( $z[ $i ]['art'] === 'serie' ) {
+                $j = $i + 1; $inhalt = 0;
+                while ( $j < $n && $z[ $j ]['art'] !== 'serie_ende' ) { if ( $z[ $j ]['art'] === 'session' ) $inhalt++; $j++; }
+                if ( ! $inhalt ) { $i = $j; continue; }
+            }
+            $a[] = $z[ $i ];
+        }
+        // Abschnitte ohne Session bis zum nächsten Abschnitt weg
+        $b = []; $n = count( $a );
+        for ( $i = 0; $i < $n; $i++ ) {
+            if ( $a[ $i ]['art'] === 'abschnitt' ) {
+                $inhalt = 0;
+                for ( $j = $i + 1; $j < $n && $a[ $j ]['art'] !== 'abschnitt'; $j++ ) if ( $a[ $j ]['art'] === 'session' ) $inhalt++;
+                if ( ! $inhalt ) continue;
+            }
+            $b[] = $a[ $i ];
+        }
+        return $b;
+    }
+
+    /** Umfang einer Zeilenliste: Sessions in einer Serie zählen mal Wiederholungen. */
+    public static function umfang_zeilen( array $zeilen ) {
+        $u = 0; $faktor = 1;
+        foreach ( $zeilen as $z ) {
+            $art = $z['art'] ?? 'session';
+            if ( $art === 'serie' ) { $faktor = max( 1, (int) ( $z['wdh'] ?? 1 ) ); continue; }
+            if ( $art === 'serie_ende' ) { $faktor = 1; continue; }
+            if ( $art !== 'session' ) continue;
+            $u += $faktor * (int) self::session_meter( $z['anzahl'] ?? '', $z['strecke'] ?? '' );
+        }
+        return min( $u, 4294967295 );
+    }
+
+    /** Schlagworte: durch Komma getrennt, höchstens 10 zu je 30 Zeichen, keine Doppelten. */
+    public static function schlagworte_bereinigen( $roh ) {
+        $out = []; $gesehen = [];
+        foreach ( preg_split( '/[,;\n]+/', (string) $roh ) as $w ) {
+            $w = trim( preg_replace( '/\s+/u', ' ', sanitize_text_field( $w ) ) );
+            if ( $w === '' ) continue;
+            $w = mb_substr( $w, 0, self::MAX_SCHLAGWORT_LAENGE );
+            $k = mb_strtolower( $w );
+            if ( isset( $gesehen[ $k ] ) ) continue;
+            $gesehen[ $k ] = true;
+            $out[] = $w;
+            if ( count( $out ) >= self::MAX_SCHLAGWORTE ) break;
+        }
+        return implode( ', ', $out );
     }
 
     /** Meter einer Session (Anzahl × Strecke); null, wenn nicht erkennbar. */
@@ -357,16 +497,76 @@ class LSV07I_Ajax_Trainingsplan {
         return null;
     }
 
-    private static function sessions_laden( $plan_id ) {
+    /**
+     * Inhalt eines Plans: `sessions` nur die Sessions, jede mit ihrem
+     * Abschnitt und ihrer Serie (abschnitt, serie_nr, serie_wdh,
+     * serie_titel) — so zeigen Ansicht, PDF und Vollbild die Gliederung,
+     * ohne Zeilen anderer Art kennen zu müssen. `gliederung` alle Zeilen
+     * in ihrer Reihenfolge, für den Editor.
+     */
+    private static function inhalt_laden( $plan_id ) {
         global $wpdb;
         $p = $wpdb->prefix;
         $rows = $wpdb->get_results( $wpdb->prepare(
-            "SELECT anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, abgang, intensitaet
+            "SELECT anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, abgang, intensitaet, art, titel, wdh
                FROM {$p}lsv07i_trainingsplan_session
               WHERE trainingsplan_id = %d
-           ORDER BY sortierung ASC", $plan_id
+           ORDER BY sortierung ASC, id ASC", $plan_id
         ), ARRAY_A );
-        return array_map( [ __CLASS__, 'session_ausgeben' ], (array) $rows );
+        $sessions = []; $gl = [];
+        $abschnitt = ''; $in = false; $nr = 0; $wdh = 0; $stitel = '';
+        foreach ( (array) $rows as $r ) {
+            $art = $r['art'] ?: 'session';
+            if ( $art === 'abschnitt' ) { $abschnitt = (string) $r['titel']; $gl[] = [ 'art' => 'abschnitt', 'titel' => $abschnitt ]; continue; }
+            if ( $art === 'serie' ) {
+                $in = true; $nr++; $wdh = max( 1, (int) $r['wdh'] ); $stitel = (string) $r['titel'];
+                $gl[] = [ 'art' => 'serie', 'titel' => $stitel, 'wdh' => $wdh ]; continue;
+            }
+            if ( $art === 'serie_ende' ) { $in = false; $gl[] = [ 'art' => 'serie_ende' ]; continue; }
+            unset( $r['art'], $r['titel'], $r['wdh'] );
+            $s = self::session_ausgeben( $r );
+            $gl[] = [ 'art' => 'session' ] + $s;
+            $s['abschnitt']   = $abschnitt;
+            $s['serie_nr']    = $in ? $nr : 0;
+            $s['serie_wdh']   = $in ? $wdh : 0;
+            $s['serie_titel'] = $in ? $stitel : '';
+            $sessions[] = $s;
+        }
+        return [ 'sessions' => $sessions, 'gliederung' => $gl ];
+    }
+
+    /** Daten eines Plans für die Oberfläche (Ansicht, Editor, Vollbild). */
+    public static function plan_daten( array $plan, $kann_bearbeiten ) {
+        $inhalt = self::inhalt_laden( (int) $plan['id'] );
+        return [
+            'id'             => (int) $plan['id'],
+            'titel'          => $plan['titel'],
+            'ersteller_name' => $plan['ersteller_name'],
+            'freigegeben'    => (int) $plan['freigegeben'],
+            'geaendert_am'   => $plan['geaendert_am'],
+            'umfang_m'       => (int) $plan['umfang_m'],
+            'schlagworte'    => (string) ( $plan['schlagworte'] ?? '' ),
+            'ist_vorlage'    => (int) ( $plan['ist_vorlage'] ?? 0 ),
+            'kann_bearbeiten'=> (bool) $kann_bearbeiten,
+            'sessions'       => $inhalt['sessions'],
+            'gliederung'     => $inhalt['gliederung'],
+            'dateien'        => LSV07I_TP_Dateien::list_for( (int) $plan['id'] ),
+        ];
+    }
+
+    /** Für die Planung: Plan lesen, wenn er nicht im Papierkorb liegt und sichtbar ist. */
+    public static function lesbar( $id ) {
+        self::tabellen_sicherstellen();
+        return self::lesbarer_plan( (int) $id );
+    }
+
+    /** Für die Planung: Plan ohne Rechteprüfung (nur nicht im Papierkorb). */
+    public static function plan_roh( $id ) {
+        self::tabellen_sicherstellen();
+        global $wpdb;
+        return $wpdb->get_row( $wpdb->prepare(
+            "SELECT * FROM {$wpdb->prefix}lsv07i_trainingsplan WHERE id = %d AND geloescht_am IS NULL", (int) $id
+        ), ARRAY_A ) ?: null;
     }
 
     public static function liste() {
@@ -377,16 +577,18 @@ class LSV07I_Ajax_Trainingsplan {
         $uid = get_current_user_id();
 
         $eigene = $wpdb->get_results( $wpdb->prepare(
-            "SELECT t.id, t.titel, t.freigegeben, t.geaendert_am, t.umfang_m,
-                    ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id ) AS sessions_anzahl
+            "SELECT t.id, t.titel, t.freigegeben, t.geaendert_am, t.umfang_m, t.schlagworte, t.ist_vorlage,
+                    ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id AND s.art = 'session' ) AS sessions_anzahl,
+                    ( SELECT GROUP_CONCAT( DISTINCT s.intensitaet ) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id AND s.intensitaet != '' ) AS intensitaeten
                FROM {$p}lsv07i_trainingsplan t
               WHERE t.ersteller_id = %d AND t.geloescht_am IS NULL
            ORDER BY t.geaendert_am DESC", $uid
         ), ARRAY_A );
 
         $freigegeben = $wpdb->get_results( $wpdb->prepare(
-            "SELECT t.id, t.titel, t.ersteller_name, t.geaendert_am, t.umfang_m,
-                    ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id ) AS sessions_anzahl
+            "SELECT t.id, t.titel, t.ersteller_name, t.geaendert_am, t.umfang_m, t.schlagworte, t.ist_vorlage,
+                    ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id AND s.art = 'session' ) AS sessions_anzahl,
+                    ( SELECT GROUP_CONCAT( DISTINCT s.intensitaet ) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id AND s.intensitaet != '' ) AS intensitaeten
                FROM {$p}lsv07i_trainingsplan t
               WHERE t.freigegeben = 1 AND t.ersteller_id != %d AND t.geloescht_am IS NULL
            ORDER BY t.geaendert_am DESC", $uid
@@ -417,17 +619,7 @@ class LSV07I_Ajax_Trainingsplan {
             wp_send_json_error( [ 'message' => 'Dieser Trainingsplan ist nicht freigegeben.' ], 403 );
         }
 
-        wp_send_json_success( [
-            'id'             => (int) $plan['id'],
-            'titel'          => $plan['titel'],
-            'ersteller_name' => $plan['ersteller_name'],
-            'freigegeben'    => (int) $plan['freigegeben'],
-            'geaendert_am'   => $plan['geaendert_am'],
-            'umfang_m'       => (int) $plan['umfang_m'],
-            'kann_bearbeiten'=> $ist_eigener,
-            'sessions'       => self::sessions_laden( $id ),
-            'dateien'        => LSV07I_TP_Dateien::list_for( $id ),
-        ] );
+        wp_send_json_success( self::plan_daten( $plan, $ist_eigener ) );
     }
 
     public static function save() {
@@ -442,27 +634,14 @@ class LSV07I_Ajax_Trainingsplan {
 
         $roh = json_decode( (string) wp_unslash( $_POST['sessions_json'] ?? '[]' ), true );
         if ( ! is_array( $roh ) ) wp_send_json_error( [ 'message' => 'Sessions nicht lesbar.' ] );
-        if ( count( $roh ) > 100 ) wp_send_json_error( [ 'message' => 'Mehr als 100 Sessions sind nicht vorgesehen.' ] );
+        if ( count( $roh ) > self::MAX_ZEILEN ) wp_send_json_error( [ 'message' => 'Mehr als ' . self::MAX_ZEILEN . ' Zeilen sind nicht vorgesehen.' ] );
 
-        $sessions = [];
-        foreach ( $roh as $s ) {
-            if ( ! is_array( $s ) ) continue;
-            $anzahl       = sanitize_text_field( $s['anzahl'] ?? '' );
-            $strecke      = sanitize_text_field( $s['strecke'] ?? '' );
-            $beschreibung = sanitize_textarea_field( $s['beschreibung'] ?? '' );
-            $ausruestung  = sanitize_text_field( $s['ausruestung'] ?? '' );
-            $kommentar    = sanitize_textarea_field( $s['kommentar'] ?? '' );
-            $videos       = self::videos_bereinigen( $s['videos'] ?? [] );
-            $werkzeuge    = self::werkzeuge_bereinigen( $s['werkzeuge'] ?? [] );
-            $abgang       = self::abgang_bereinigen( $s['abgang'] ?? '' );
-            $intensitaet  = self::intensitaet_bereinigen( $s['intensitaet'] ?? '' );
-            if ( $anzahl === '' && $strecke === '' && $beschreibung === '' && $ausruestung === '' && $kommentar === ''
-                 && ! $videos && ! self::werkzeuge_inhalt( $werkzeuge ) && ! $abgang && $intensitaet === '' ) continue;
-            $sessions[] = compact( 'anzahl', 'strecke', 'beschreibung', 'ausruestung', 'kommentar', 'videos', 'werkzeuge', 'abgang', 'intensitaet' );
-        }
-        $umfang = 0;
-        foreach ( $sessions as $s ) $umfang += (int) self::session_meter( $s['anzahl'], $s['strecke'] );
-        $umfang = min( $umfang, 4294967295 );
+        $zeilen   = self::gliederung_bereinigen( $roh );
+        $sessions = array_values( array_filter( $zeilen, fn( $z ) => $z['art'] === 'session' ) );
+        if ( count( $sessions ) > self::MAX_SESSIONS ) wp_send_json_error( [ 'message' => 'Mehr als ' . self::MAX_SESSIONS . ' Sessions sind nicht vorgesehen.' ] );
+        $umfang      = self::umfang_zeilen( $zeilen );
+        $schlagworte = self::schlagworte_bereinigen( wp_unslash( $_POST['schlagworte'] ?? '' ) );
+        $neu         = ! $id;
         // Ein Plan braucht Inhalt — entweder Sessions oder mindestens eine PDF.
         // Ein rein eingescannter Plan ist ein gültiger Trainingsplan, deshalb
         // zählen bereits hochgeladene Dateien (und beim Anlegen die im Editor
@@ -479,8 +658,8 @@ class LSV07I_Ajax_Trainingsplan {
             $plan = self::eigener_plan( $id );
             if ( ! $plan ) wp_send_json_error( [ 'message' => 'Kein eigener Trainingsplan.' ], 403 );
             $wpdb->update( $p . 'lsv07i_trainingsplan',
-                [ 'titel' => $titel, 'geaendert_am' => current_time( 'mysql' ), 'umfang_m' => $umfang ],
-                [ 'id' => $id ], [ '%s', '%s', '%d' ], [ '%d' ]
+                [ 'titel' => $titel, 'geaendert_am' => current_time( 'mysql' ), 'umfang_m' => $umfang, 'schlagworte' => $schlagworte ],
+                [ 'id' => $id ], [ '%s', '%s', '%d', '%s' ], [ '%d' ]
             );
         } else {
             $user = wp_get_current_user();
@@ -490,15 +669,25 @@ class LSV07I_Ajax_Trainingsplan {
                 'ersteller_name' => $user ? $user->display_name : '',
                 'freigegeben'    => 0,
                 'umfang_m'       => $umfang,
+                'schlagworte'    => $schlagworte,
+                'ist_vorlage'    => ! empty( $_POST['ist_vorlage'] ) ? 1 : 0,
             ] );
             $id = (int) $wpdb->insert_id;
         }
 
         $wpdb->delete( $p . 'lsv07i_trainingsplan_session', [ 'trainingsplan_id' => $id ], [ '%d' ] );
-        foreach ( $sessions as $i => $s ) {
+        foreach ( $zeilen as $i => $s ) {
+            if ( $s['art'] !== 'session' ) {
+                $wpdb->insert( $p . 'lsv07i_trainingsplan_session', [
+                    'trainingsplan_id' => $id, 'sortierung' => $i, 'art' => $s['art'],
+                    'titel' => $s['titel'] ?? '', 'wdh' => (int) ( $s['wdh'] ?? 0 ),
+                ] );
+                continue;
+            }
             $wpdb->insert( $p . 'lsv07i_trainingsplan_session', [
                 'trainingsplan_id' => $id,
                 'sortierung'       => $i,
+                'art'              => 'session',
                 'anzahl'           => $s['anzahl'],
                 'strecke'          => $s['strecke'],
                 'beschreibung'     => $s['beschreibung'],
@@ -512,7 +701,7 @@ class LSV07I_Ajax_Trainingsplan {
         }
 
         if ( class_exists( 'LSV07I_Log' ) ) {
-            LSV07I_Log::write( $id ? 'trainingsplan.update' : 'trainingsplan.create', [
+            LSV07I_Log::write( $neu ? 'trainingsplan.create' : 'trainingsplan.update', [
                 'bereich' => 'Schwimmen', 'ziel_typ' => 'trainingsplan', 'ziel_id' => $id, 'ziel_name' => $titel,
             ] );
         }
@@ -577,8 +766,8 @@ class LSV07I_Ajax_Trainingsplan {
         global $wpdb;
         $p = $wpdb->prefix;
         $rows = $wpdb->get_results( $wpdb->prepare(
-            "SELECT t.id, t.titel, t.geloescht_am, t.umfang_m,
-                    ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id ) AS sessions_anzahl
+            "SELECT t.id, t.titel, t.geloescht_am, t.umfang_m, t.ist_vorlage,
+                    ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id AND s.art = 'session' ) AS sessions_anzahl
                FROM {$p}lsv07i_trainingsplan t
               WHERE t.ersteller_id = %d AND t.geloescht_am IS NOT NULL
            ORDER BY t.geloescht_am DESC", get_current_user_id()
@@ -646,6 +835,59 @@ class LSV07I_Ajax_Trainingsplan {
         LSV07I_TP_Dateien::delete_all_for( $id );
         $wpdb->delete( $p . 'lsv07i_trainingsplan_session', [ 'trainingsplan_id' => $id ], [ '%d' ] );
         $wpdb->delete( $p . 'lsv07i_trainingsplan', [ 'id' => $id ], [ '%d' ] );
+        /* Zuordnungen zu Mannschaftstagen gehen mit. Im Papierkorb bleiben
+           sie stehen (unsichtbar) und kommen beim Wiederherstellen zurück. */
+        if ( $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_tp_zuordnung'" ) ) {
+            $wpdb->delete( $p . 'lsv07i_tp_zuordnung', [ 'plan_id' => $id ], [ '%d' ] );
+        }
+    }
+
+    /**
+     * Plan kopieren — als neuen eigenen Plan oder als Vorlage. Aus einer
+     * Vorlage wird so ein Plan („Plan daraus erstellen"). Kopiert werden
+     * Gliederung, Sessions, Schlagworte und PDFs; die Kopie ist privat.
+     */
+    public static function kopieren() {
+        LSV07I_Access::check( 'sw_tp_read' );
+        self::tabellen_sicherstellen();
+        global $wpdb;
+        $p  = $wpdb->prefix;
+        $id = absint( $_POST['id'] ?? 0 );
+        $als_vorlage = ! empty( $_POST['als_vorlage'] ) ? 1 : 0;
+        $quelle = $id ? self::lesbarer_plan( $id ) : null;
+        if ( ! $quelle ) wp_send_json_error( [ 'message' => 'Diesen Plan kannst du nicht kopieren.' ], 403 );
+
+        $titel = mb_substr( sanitize_text_field( wp_unslash( $_POST['titel'] ?? '' ) ), 0, 200 );
+        if ( $titel === '' ) {
+            $titel = ( $als_vorlage || (int) $quelle['ist_vorlage'] ) ? $quelle['titel'] : 'Kopie von ' . $quelle['titel'];
+            $titel = mb_substr( $titel, 0, 200 );
+        }
+        $user = wp_get_current_user();
+        $wpdb->insert( $p . 'lsv07i_trainingsplan', [
+            'titel'          => $titel,
+            'ersteller_id'   => get_current_user_id(),
+            'ersteller_name' => $user ? $user->display_name : '',
+            'freigegeben'    => 0,
+            'umfang_m'       => (int) $quelle['umfang_m'],
+            'schlagworte'    => (string) $quelle['schlagworte'],
+            'ist_vorlage'    => $als_vorlage,
+        ] );
+        $neu = (int) $wpdb->insert_id;
+        if ( ! $neu ) wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die Kopie konnte nicht angelegt werden.' ) ] );
+        $wpdb->query( $wpdb->prepare(
+            "INSERT INTO {$p}lsv07i_trainingsplan_session
+                    ( trainingsplan_id, sortierung, anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, abgang, intensitaet, art, titel, wdh )
+             SELECT %d, sortierung, anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, abgang, intensitaet, art, titel, wdh
+               FROM {$p}lsv07i_trainingsplan_session WHERE trainingsplan_id = %d ORDER BY sortierung, id", $neu, $id ) );
+        $pdfs = LSV07I_TP_Dateien::kopieren( $id, $neu );
+
+        if ( class_exists( 'LSV07I_Log' ) ) {
+            LSV07I_Log::write( $als_vorlage ? 'trainingsplan.als_vorlage' : 'trainingsplan.copy', [
+                'bereich' => 'Schwimmen', 'ziel_typ' => 'trainingsplan', 'ziel_id' => $neu,
+                'ziel_name' => $titel . ' (aus #' . $id . ')',
+            ] );
+        }
+        wp_send_json_success( [ 'id' => $neu, 'titel' => $titel, 'pdfs' => $pdfs, 'ist_vorlage' => $als_vorlage ] );
     }
 
     // ── PDFs am Plan ────────────────────────────────────────────────────────
@@ -740,7 +982,10 @@ class LSV07I_Ajax_Trainingsplan {
             status_header( 404 ); echo 'Datei nicht gefunden.'; exit;
         }
 
-        if ( ! self::lesbarer_plan( (int) $datei['plan_id'] ) ) {
+        /* Sichtbar wie der Plan: eigener, freigegebener — oder als Plan des
+           Tages einer Mannschaft, die die Person führt (9.27.0). */
+        if ( ! self::lesbarer_plan( (int) $datei['plan_id'] )
+             && ! LSV07I_Ajax_TP_Planung::ueber_zuordnung_sichtbar( (int) $datei['plan_id'] ) ) {
             status_header( 403 ); echo 'Dieser Trainingsplan ist nicht freigegeben.'; exit;
         }
 

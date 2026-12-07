@@ -206,6 +206,41 @@ class LSV07I_TP_Dateien {
         return true;
     }
 
+    /**
+     * Die PDFs eines Plans an einen anderen Plan kopieren (Plan kopieren,
+     * Plan aus Vorlage). Der Klartext bleibt im Speicher: lesen über den
+     * Tresor, verschlüsselt neu ablegen — an den neuen Namen gebunden.
+     *
+     * @return int Anzahl kopierter Dateien
+     */
+    public static function kopieren( $von_plan, $nach_plan ) {
+        self::tabelle_sicherstellen();
+        global $wpdb;
+        $n = 0;
+        foreach ( self::list_for( $von_plan ) as $f ) {
+            $d = self::get( (int) $f['id'] );
+            if ( ! $d ) continue;
+            $klar = LSV07I_Tresor::datei_inhalt( $d['path'] );
+            if ( $klar === null ) continue;
+            $name = bin2hex( random_bytes( 8 ) ) . '.pdf';
+            $ziel = trailingslashit( self::dir_for( $nach_plan ) ) . $name;
+            $ok   = LSV07I_Tresor::datei_ablegen( $ziel, $klar );
+            unset( $klar );
+            if ( ! $ok ) continue;
+            $wpdb->insert( $wpdb->prefix . 'lsv07i_tp_datei', [
+                'plan_id'         => (int) $nach_plan,
+                'dateiname'       => $d['dateiname'],
+                'gespeichert_als' => $name,
+                'groesse'         => (int) $d['groesse'],
+                'sortierung'      => (int) $d['sortierung'],
+                'hochgeladen_von' => get_current_user_id(),
+                'hochgeladen_am'  => current_time( 'mysql' ),
+            ], [ '%d', '%s', '%s', '%d', '%d', '%d', '%s' ] );
+            if ( $wpdb->insert_id ) $n++; else @unlink( $ziel );
+        }
+        return $n;
+    }
+
     /** Alle Dateien eines Plans entfernen (beim Löschen des Plans). */
     public static function delete_all_for( $plan_id ) {
         self::tabelle_sicherstellen();
