@@ -35,13 +35,39 @@ class LSV07I_Ajax_Trainingsplan {
         add_action( 'wp_ajax_lsv07i_tp_datei_upload',   [ __CLASS__, 'datei_upload'   ] );
         add_action( 'wp_ajax_lsv07i_tp_datei_delete',   [ __CLASS__, 'datei_delete'   ] );
         add_action( 'wp_ajax_lsv07i_tp_datei_download', [ __CLASS__, 'datei_download' ] );
+        add_action( 'wp_ajax_lsv07i_tp_papierkorb',      [ __CLASS__, 'papierkorb'      ] );
+        add_action( 'wp_ajax_lsv07i_tp_wiederherstellen', [ __CLASS__, 'wiederherstellen' ] );
+        add_action( 'wp_ajax_lsv07i_tp_endgueltig',      [ __CLASS__, 'endgueltig'      ] );
+        /* Papierkorb: Gelöschte Pläne bleiben 30 Tage wiederherstellbar,
+           danach räumt der tägliche Lauf sie samt Sessions und PDFs ab. */
+        add_action( 'lsv07i_tp_papierkorb_leeren', [ __CLASS__, 'papierkorb_leeren' ] );
+        if ( ! wp_next_scheduled( 'lsv07i_tp_papierkorb_leeren' ) ) {
+            wp_schedule_event( strtotime( 'tomorrow 3:41' ), 'daily', 'lsv07i_tp_papierkorb_leeren' );
+        }
     }
+
+    /** Tage, die ein gelöschter Plan im Papierkorb bleibt. */
+    const PAPIERKORB_TAGE = 30;
+
+    /** Intensitätsbereiche (Kürzel => Bezeichnung). Leer = keine Angabe. */
+    const INTENSITAETEN = [
+        'REKOM' => 'Kompensation',
+        'GA1'   => 'Grundlagenausdauer 1',
+        'GA2'   => 'Grundlagenausdauer 2',
+        'EB'    => 'Entwicklungsbereich',
+        'SA'    => 'Schnelligkeitsausdauer',
+        'S'     => 'Schnelligkeit',
+        'TECH'  => 'Technik',
+    ];
+    /** Abgangszeit: höchstens 99:59 (Sekunden). */
+    const MAX_ABGANG = 5999;
 
     private static function tabellen_sicherstellen() {
         global $wpdb;
         $p = $wpdb->prefix;
         if ( $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_trainingsplan'" ) ) {
             self::spalten_sicherstellen( 'lsv07i_trainingsplan_session' );
+            self::plan_spalten_sicherstellen();
             return;
         }
 
@@ -71,6 +97,33 @@ class LSV07I_Ajax_Trainingsplan {
             KEY idx_plan (trainingsplan_id, sortierung)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci" );
         self::spalten_sicherstellen( 'lsv07i_trainingsplan_session' );
+        self::plan_spalten_sicherstellen();
+    }
+
+    /** Seit 9.26.0: Umfang in Metern (beim Speichern berechnet) und Papierkorb. */
+    private static function plan_spalten_sicherstellen() {
+        static $erledigt = false;
+        if ( $erledigt ) return;
+        $erledigt = true;
+        global $wpdb;
+        $t = $wpdb->prefix . 'lsv07i_trainingsplan';
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'umfang_m'" ) ) {
+            $wpdb->query( "ALTER TABLE $t ADD COLUMN umfang_m INT UNSIGNED NOT NULL DEFAULT 0" );
+            /* Einmalig für die schon vorhandenen Pläne nachrechnen — sonst
+               stünde bei ihnen bis zum nächsten Speichern kein Umfang. */
+            $s = $wpdb->prefix . 'lsv07i_trainingsplan_session';
+            $summe = [];
+            foreach ( (array) $wpdb->get_results( "SELECT trainingsplan_id, anzahl, strecke FROM $s", ARRAY_A ) as $r ) {
+                $pid = (int) $r['trainingsplan_id'];
+                $summe[ $pid ] = ( $summe[ $pid ] ?? 0 ) + (int) self::session_meter( $r['anzahl'], $r['strecke'] );
+            }
+            foreach ( $summe as $pid => $m ) {
+                if ( $m > 0 ) $wpdb->update( $t, [ 'umfang_m' => min( $m, 4294967295 ) ], [ 'id' => $pid ], [ '%d' ], [ '%d' ] );
+            }
+        }
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'geloescht_am'" ) ) {
+            $wpdb->query( "ALTER TABLE $t ADD COLUMN geloescht_am DATETIME NULL DEFAULT NULL, ADD KEY idx_geloescht (geloescht_am)" );
+        }
     }
 
     // ── Videos und Werkzeuge einer Session (seit 9.11.0) ─────────────────
@@ -105,6 +158,89 @@ class LSV07I_Ajax_Trainingsplan {
         if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'werkzeuge'" ) ) {
             $wpdb->query( "ALTER TABLE $t ADD COLUMN werkzeuge VARCHAR(255) NOT NULL DEFAULT ''" );
         }
+        /* Seit 9.26.0: Abgangszeit (Sekunden, 0 = keine) und Intensität. */
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'abgang'" ) ) {
+            $wpdb->query( "ALTER TABLE $t ADD COLUMN abgang SMALLINT UNSIGNED NOT NULL DEFAULT 0" );
+        }
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'intensitaet'" ) ) {
+            $wpdb->query( "ALTER TABLE $t ADD COLUMN intensitaet VARCHAR(10) NOT NULL DEFAULT ''" );
+        }
+    }
+
+    /** Abgangszeit prüfen: ganze Sekunden 1 bis 5999, sonst 0 (keine). */
+    public static function abgang_bereinigen( $roh ) {
+        $roh = trim( (string) $roh );
+        if ( $roh === '' || ! preg_match( '/^\d{1,4}$/', $roh ) ) return 0;
+        $v = (int) $roh;
+        return ( $v >= 1 && $v <= self::MAX_ABGANG ) ? $v : 0;
+    }
+
+    /** Intensität prüfen: nur bekannte Kürzel, sonst leer. */
+    public static function intensitaet_bereinigen( $roh ) {
+        $roh = strtoupper( trim( (string) $roh ) );
+        return isset( self::INTENSITAETEN[ $roh ] ) ? $roh : '';
+    }
+
+    // ── Umfang: Meter und Lage aus Anzahl und Strecke ─────────────────
+    /*  Dieselben Regeln stehen in app.js (tpUmfang) — die Oberfläche
+        rechnet beim Tippen, der Server beim Speichern. Beide werden gegen
+        dieselben Beispiele geprüft.
+          Anzahl:  „8x", „8 ×", „8", „3x4" (Produkt), leer = 1
+          Strecke: „100m Freistil", „4x50 m Beine", „100 Freistil"
+                   (Zahl am Anfang ohne m), nicht „3 min".            */
+
+    /** Faktor aus dem Anzahl-Feld; null, wenn es keine Zahl ist. */
+    public static function anzahl_faktor( $anzahl ) {
+        $a = mb_strtolower( trim( (string) $anzahl ) );
+        if ( $a === '' ) return 1;
+        if ( ! preg_match( '/^(\d{1,3}(?:\s*[x×*]\s*\d{1,3})*)\s*[x×*]?$/u', $a, $m ) ) return null;
+        $f = 1;
+        foreach ( preg_split( '/\s*[x×*]\s*/u', $m[1] ) as $z ) $f *= (int) $z;
+        return $f >= 1 ? $f : null;
+    }
+
+    /** Meter aus dem Strecke-Feld; null, wenn keine Meterangabe erkennbar ist. */
+    public static function strecke_meter( $strecke ) {
+        $s = mb_strtolower( trim( (string) $strecke ) );
+        if ( $s === '' ) return null;
+        $mult = '(?:(\d{1,3})\s*[x×*]\s*)?(?:(\d{1,3})\s*[x×*]\s*)?';
+        if ( ! preg_match( '/' . $mult . '(\d{2,5})\s*(?:m|meter)(?![a-zäöüß])/u', $s, $m )
+             && ! preg_match( '/^' . $mult . '(\d{2,5})(?=\s|$)(?!\s*(?:min|sek|sec|std|stunde)|\s*s(?![a-zäöüß]))/u', $s, $m ) ) {
+            return null;
+        }
+        $v = (int) $m[3];
+        if ( $m[1] !== '' ) $v *= (int) $m[1];
+        if ( $m[2] !== '' ) $v *= (int) $m[2];
+        return ( $v >= 1 && $v <= 20000 ) ? $v : null;
+    }
+
+    /** Lage aus dem Strecke-Feld: F, R, B, S, L, BEINE, ARME oder ''. */
+    public static function strecke_lage( $strecke ) {
+        $s = (string) $strecke;
+        /* Kürzel als eigenes Wort: einzelne Buchstaben und „IM" nur groß
+           geschrieben (sonst wäre „im Wechsel" Lagen), längere auch klein. */
+        $tok = function ( $gross, $beliebig = '' ) use ( $s ) {
+            $r = '/(?<![\p{L}])(?:' . $gross . ')(?![\p{L}])/u';
+            if ( preg_match( $r, $s ) ) return true;
+            return $beliebig !== '' && preg_match( '/(?<![\p{L}])(?:' . $beliebig . ')(?![\p{L}])/iu', $s );
+        };
+        if ( preg_match( '/bein/iu', $s ) ) return 'BEINE';
+        if ( preg_match( '/(?<![\p{L}])(arme|armzug|pull)/iu', $s ) ) return 'ARME';
+        if ( preg_match( '/lagen/iu', $s ) || $tok( 'L|IM', 'la' ) ) return 'L';
+        if ( preg_match( '/schmetterling|delfin|delphin|butterfly/iu', $s ) || $tok( 'S', 'sm|de|del|fly' ) ) return 'S';
+        if ( preg_match( '/rücken|ruecken/iu', $s ) || $tok( 'R', 'rü|ru' ) ) return 'R';
+        if ( preg_match( '/brust/iu', $s ) || $tok( 'B', 'br' ) ) return 'B';
+        if ( preg_match( '/freistil|kraul/iu', $s ) || $tok( 'F|K', 'fr|kr' ) ) return 'F';
+        return '';
+    }
+
+    /** Meter einer Session (Anzahl × Strecke); null, wenn nicht erkennbar. */
+    public static function session_meter( $anzahl, $strecke ) {
+        $f = self::anzahl_faktor( $anzahl );
+        $m = self::strecke_meter( $strecke );
+        if ( $f === null || $m === null ) return null;
+        $v = $f * $m;
+        return $v <= 100000 ? $v : null;
     }
 
     /**
@@ -184,15 +320,18 @@ class LSV07I_Ajax_Trainingsplan {
         $v = json_decode( (string) ( $s['videos'] ?? '' ), true );
         $s['videos']    = is_array( $v ) ? self::videos_bereinigen( $v ) : [];
         $s['werkzeuge'] = (object) self::werkzeuge_bereinigen( (string) ( $s['werkzeuge'] ?? '' ) );
+        $s['abgang']      = self::abgang_bereinigen( $s['abgang'] ?? 0 );
+        $s['intensitaet'] = self::intensitaet_bereinigen( $s['intensitaet'] ?? '' );
         return $s;
     }
 
-    /** Lädt einen Plan und prüft, ob der aktuelle Nutzer sein Ersteller ist (oder Admin). Sonst null. */
-    private static function eigener_plan( $id ) {
+    /** Lädt einen Plan und prüft, ob der aktuelle Nutzer sein Ersteller ist (oder Admin). Sonst null.
+     *  Pläne im Papierkorb gibt es nur mit $im_papierkorb = true — und dann NUR diese. */
+    private static function eigener_plan( $id, $im_papierkorb = false ) {
         global $wpdb;
         $p = $wpdb->prefix;
         $plan = $wpdb->get_row( $wpdb->prepare(
-            "SELECT * FROM {$p}lsv07i_trainingsplan WHERE id = %d", $id
+            "SELECT * FROM {$p}lsv07i_trainingsplan WHERE id = %d AND geloescht_am IS " . ( $im_papierkorb ? 'NOT NULL' : 'NULL' ), $id
         ), ARRAY_A );
         if ( ! $plan ) return null;
         if ( ! LSV07I_Access::is_admin() && (int) $plan['ersteller_id'] !== get_current_user_id() ) return null;
@@ -209,7 +348,7 @@ class LSV07I_Ajax_Trainingsplan {
         global $wpdb;
         $p    = $wpdb->prefix;
         $plan = $wpdb->get_row( $wpdb->prepare(
-            "SELECT * FROM {$p}lsv07i_trainingsplan WHERE id = %d", $id
+            "SELECT * FROM {$p}lsv07i_trainingsplan WHERE id = %d AND geloescht_am IS NULL", $id
         ), ARRAY_A );
         if ( ! $plan ) return null;
         if ( LSV07I_Access::is_admin() ) return $plan;
@@ -222,7 +361,7 @@ class LSV07I_Ajax_Trainingsplan {
         global $wpdb;
         $p = $wpdb->prefix;
         $rows = $wpdb->get_results( $wpdb->prepare(
-            "SELECT anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge
+            "SELECT anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, abgang, intensitaet
                FROM {$p}lsv07i_trainingsplan_session
               WHERE trainingsplan_id = %d
            ORDER BY sortierung ASC", $plan_id
@@ -238,22 +377,26 @@ class LSV07I_Ajax_Trainingsplan {
         $uid = get_current_user_id();
 
         $eigene = $wpdb->get_results( $wpdb->prepare(
-            "SELECT t.id, t.titel, t.freigegeben, t.geaendert_am,
+            "SELECT t.id, t.titel, t.freigegeben, t.geaendert_am, t.umfang_m,
                     ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id ) AS sessions_anzahl
                FROM {$p}lsv07i_trainingsplan t
-              WHERE t.ersteller_id = %d
+              WHERE t.ersteller_id = %d AND t.geloescht_am IS NULL
            ORDER BY t.geaendert_am DESC", $uid
         ), ARRAY_A );
 
         $freigegeben = $wpdb->get_results( $wpdb->prepare(
-            "SELECT t.id, t.titel, t.ersteller_name, t.geaendert_am,
+            "SELECT t.id, t.titel, t.ersteller_name, t.geaendert_am, t.umfang_m,
                     ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id ) AS sessions_anzahl
                FROM {$p}lsv07i_trainingsplan t
-              WHERE t.freigegeben = 1 AND t.ersteller_id != %d
+              WHERE t.freigegeben = 1 AND t.ersteller_id != %d AND t.geloescht_am IS NULL
            ORDER BY t.geaendert_am DESC", $uid
         ), ARRAY_A );
 
-        wp_send_json_success( [ 'eigene' => $eigene ?: [], 'freigegeben' => $freigegeben ?: [] ] );
+        $im_korb = (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan WHERE ersteller_id = %d AND geloescht_am IS NOT NULL", $uid
+        ) );
+
+        wp_send_json_success( [ 'eigene' => $eigene ?: [], 'freigegeben' => $freigegeben ?: [], 'papierkorb_anzahl' => $im_korb ] );
     }
 
     public static function get() {
@@ -265,7 +408,7 @@ class LSV07I_Ajax_Trainingsplan {
         if ( ! $id ) wp_send_json_error( [ 'message' => 'Trainingsplan nicht gefunden.' ] );
 
         $plan = $wpdb->get_row( $wpdb->prepare(
-            "SELECT * FROM {$p}lsv07i_trainingsplan WHERE id = %d", $id
+            "SELECT * FROM {$p}lsv07i_trainingsplan WHERE id = %d AND geloescht_am IS NULL", $id
         ), ARRAY_A );
         if ( ! $plan ) wp_send_json_error( [ 'message' => 'Trainingsplan nicht gefunden.' ] );
 
@@ -280,6 +423,7 @@ class LSV07I_Ajax_Trainingsplan {
             'ersteller_name' => $plan['ersteller_name'],
             'freigegeben'    => (int) $plan['freigegeben'],
             'geaendert_am'   => $plan['geaendert_am'],
+            'umfang_m'       => (int) $plan['umfang_m'],
             'kann_bearbeiten'=> $ist_eigener,
             'sessions'       => self::sessions_laden( $id ),
             'dateien'        => LSV07I_TP_Dateien::list_for( $id ),
@@ -310,10 +454,15 @@ class LSV07I_Ajax_Trainingsplan {
             $kommentar    = sanitize_textarea_field( $s['kommentar'] ?? '' );
             $videos       = self::videos_bereinigen( $s['videos'] ?? [] );
             $werkzeuge    = self::werkzeuge_bereinigen( $s['werkzeuge'] ?? [] );
+            $abgang       = self::abgang_bereinigen( $s['abgang'] ?? '' );
+            $intensitaet  = self::intensitaet_bereinigen( $s['intensitaet'] ?? '' );
             if ( $anzahl === '' && $strecke === '' && $beschreibung === '' && $ausruestung === '' && $kommentar === ''
-                 && ! $videos && ! self::werkzeuge_inhalt( $werkzeuge ) ) continue;
-            $sessions[] = compact( 'anzahl', 'strecke', 'beschreibung', 'ausruestung', 'kommentar', 'videos', 'werkzeuge' );
+                 && ! $videos && ! self::werkzeuge_inhalt( $werkzeuge ) && ! $abgang && $intensitaet === '' ) continue;
+            $sessions[] = compact( 'anzahl', 'strecke', 'beschreibung', 'ausruestung', 'kommentar', 'videos', 'werkzeuge', 'abgang', 'intensitaet' );
         }
+        $umfang = 0;
+        foreach ( $sessions as $s ) $umfang += (int) self::session_meter( $s['anzahl'], $s['strecke'] );
+        $umfang = min( $umfang, 4294967295 );
         // Ein Plan braucht Inhalt — entweder Sessions oder mindestens eine PDF.
         // Ein rein eingescannter Plan ist ein gültiger Trainingsplan, deshalb
         // zählen bereits hochgeladene Dateien (und beim Anlegen die im Editor
@@ -330,8 +479,8 @@ class LSV07I_Ajax_Trainingsplan {
             $plan = self::eigener_plan( $id );
             if ( ! $plan ) wp_send_json_error( [ 'message' => 'Kein eigener Trainingsplan.' ], 403 );
             $wpdb->update( $p . 'lsv07i_trainingsplan',
-                [ 'titel' => $titel, 'geaendert_am' => current_time( 'mysql' ) ],
-                [ 'id' => $id ], [ '%s', '%s' ], [ '%d' ]
+                [ 'titel' => $titel, 'geaendert_am' => current_time( 'mysql' ), 'umfang_m' => $umfang ],
+                [ 'id' => $id ], [ '%s', '%s', '%d' ], [ '%d' ]
             );
         } else {
             $user = wp_get_current_user();
@@ -340,6 +489,7 @@ class LSV07I_Ajax_Trainingsplan {
                 'ersteller_id'   => get_current_user_id(),
                 'ersteller_name' => $user ? $user->display_name : '',
                 'freigegeben'    => 0,
+                'umfang_m'       => $umfang,
             ] );
             $id = (int) $wpdb->insert_id;
         }
@@ -356,6 +506,8 @@ class LSV07I_Ajax_Trainingsplan {
                 'kommentar'        => $s['kommentar'],
                 'videos'           => $s['videos'] ? wp_json_encode( $s['videos'] ) : null,
                 'werkzeuge'        => $s['werkzeuge'] ? wp_json_encode( $s['werkzeuge'] ) : '',
+                'abgang'           => $s['abgang'],
+                'intensitaet'      => $s['intensitaet'],
             ] );
         }
 
@@ -365,7 +517,7 @@ class LSV07I_Ajax_Trainingsplan {
             ] );
         }
 
-        wp_send_json_success( [ 'id' => $id ] );
+        wp_send_json_success( [ 'id' => $id, 'umfang_m' => $umfang ] );
     }
 
     public static function freigeben() {
@@ -403,9 +555,11 @@ class LSV07I_Ajax_Trainingsplan {
         $plan = self::eigener_plan( $id );
         if ( ! $plan ) wp_send_json_error( [ 'message' => 'Kein eigener Trainingsplan.' ], 403 );
 
-        LSV07I_TP_Dateien::delete_all_for( $id );
-        $wpdb->delete( $p . 'lsv07i_trainingsplan_session', [ 'trainingsplan_id' => $id ], [ '%d' ] );
-        $wpdb->delete( $p . 'lsv07i_trainingsplan', [ 'id' => $id ], [ '%d' ] );
+        /* Seit 9.26.0 in den Papierkorb: Der Plan verschwindet sofort aus
+           allen Listen (auch bei anderen, wenn er freigegeben war), lässt
+           sich aber 30 Tage lang mit „Rückgängig" zurückholen. */
+        $wpdb->update( $p . 'lsv07i_trainingsplan',
+            [ 'geloescht_am' => current_time( 'mysql' ) ], [ 'id' => $id ], [ '%s' ], [ '%d' ] );
 
         if ( class_exists( 'LSV07I_Log' ) ) {
             LSV07I_Log::write( 'trainingsplan.delete', [
@@ -413,7 +567,85 @@ class LSV07I_Ajax_Trainingsplan {
             ] );
         }
 
+        wp_send_json_success( [ 'id' => $id, 'titel' => $plan['titel'], 'tage' => self::PAPIERKORB_TAGE ] );
+    }
+
+    /** Eigene Pläne im Papierkorb (neueste zuerst). */
+    public static function papierkorb() {
+        LSV07I_Access::check( 'sw_tp_read' );
+        self::tabellen_sicherstellen();
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $rows = $wpdb->get_results( $wpdb->prepare(
+            "SELECT t.id, t.titel, t.geloescht_am, t.umfang_m,
+                    ( SELECT COUNT(*) FROM {$p}lsv07i_trainingsplan_session s WHERE s.trainingsplan_id = t.id ) AS sessions_anzahl
+               FROM {$p}lsv07i_trainingsplan t
+              WHERE t.ersteller_id = %d AND t.geloescht_am IS NOT NULL
+           ORDER BY t.geloescht_am DESC", get_current_user_id()
+        ), ARRAY_A );
+        $rows = (array) $rows;
+        foreach ( $rows as &$r ) {
+            $bis = strtotime( $r['geloescht_am'] ) + self::PAPIERKORB_TAGE * DAY_IN_SECONDS;
+            $r['endet_am'] = gmdate( 'Y-m-d', $bis );
+        }
+        unset( $r );
+        wp_send_json_success( [ 'plaene' => $rows ?: [], 'tage' => self::PAPIERKORB_TAGE ] );
+    }
+
+    /** Plan aus dem Papierkorb zurückholen — mit seinem alten Freigabe-Stand. */
+    public static function wiederherstellen() {
+        LSV07I_Access::check( 'sw_tp_read' );
+        self::tabellen_sicherstellen();
+        global $wpdb;
+        $id   = absint( $_POST['id'] ?? 0 );
+        $plan = self::eigener_plan( $id, true );
+        if ( ! $plan ) wp_send_json_error( [ 'message' => 'Dieser Plan liegt nicht in deinem Papierkorb.' ], 403 );
+        $wpdb->query( $wpdb->prepare(
+            "UPDATE {$wpdb->prefix}lsv07i_trainingsplan SET geloescht_am = NULL WHERE id = %d", $id
+        ) );
+        if ( class_exists( 'LSV07I_Log' ) ) {
+            LSV07I_Log::write( 'trainingsplan.restore', [
+                'bereich' => 'Schwimmen', 'ziel_typ' => 'trainingsplan', 'ziel_id' => $id, 'ziel_name' => $plan['titel'],
+            ] );
+        }
+        wp_send_json_success( [ 'id' => $id ] );
+    }
+
+    /** Plan aus dem Papierkorb endgültig löschen (samt Sessions und PDFs). */
+    public static function endgueltig() {
+        LSV07I_Access::check( 'sw_tp_read' );
+        self::tabellen_sicherstellen();
+        $id   = absint( $_POST['id'] ?? 0 );
+        $plan = self::eigener_plan( $id, true );
+        if ( ! $plan ) wp_send_json_error( [ 'message' => 'Dieser Plan liegt nicht in deinem Papierkorb.' ], 403 );
+        self::plan_entfernen( $id );
+        if ( class_exists( 'LSV07I_Log' ) ) {
+            LSV07I_Log::write( 'trainingsplan.purge', [
+                'bereich' => 'Schwimmen', 'ziel_typ' => 'trainingsplan', 'ziel_id' => $id, 'ziel_name' => $plan['titel'],
+            ] );
+        }
         wp_send_json_success();
+    }
+
+    /** Täglich: Pläne, die länger als 30 Tage im Papierkorb liegen, löschen. */
+    public static function papierkorb_leeren() {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        if ( ! $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_trainingsplan'" ) ) return;
+        self::plan_spalten_sicherstellen();
+        $grenze = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) - self::PAPIERKORB_TAGE * DAY_IN_SECONDS );
+        $ids = $wpdb->get_col( $wpdb->prepare(
+            "SELECT id FROM {$p}lsv07i_trainingsplan WHERE geloescht_am IS NOT NULL AND geloescht_am < %s", $grenze
+        ) );
+        foreach ( (array) $ids as $id ) self::plan_entfernen( (int) $id );
+    }
+
+    private static function plan_entfernen( $id ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        LSV07I_TP_Dateien::delete_all_for( $id );
+        $wpdb->delete( $p . 'lsv07i_trainingsplan_session', [ 'trainingsplan_id' => $id ], [ '%d' ] );
+        $wpdb->delete( $p . 'lsv07i_trainingsplan', [ 'id' => $id ], [ '%d' ] );
     }
 
     // ── PDFs am Plan ────────────────────────────────────────────────────────

@@ -67,7 +67,7 @@ class LSV07I_Ajax_TP_Vorlage {
         $uid = get_current_user_id();
 
         $eigene = $wpdb->get_results( $wpdb->prepare(
-            "SELECT id, anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, freigegeben
+            "SELECT id, anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, abgang, intensitaet, freigegeben
                FROM {$p}lsv07i_trainingsplan_vorlage
               WHERE ersteller_id = %d
            ORDER BY erstellt_am DESC",
@@ -75,7 +75,7 @@ class LSV07I_Ajax_TP_Vorlage {
         ), ARRAY_A );
 
         $freigegeben = $wpdb->get_results( $wpdb->prepare(
-            "SELECT id, anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, ersteller_name
+            "SELECT id, anzahl, strecke, beschreibung, ausruestung, kommentar, videos, werkzeuge, abgang, intensitaet, ersteller_name
                FROM {$p}lsv07i_trainingsplan_vorlage
               WHERE freigegeben = 1 AND ersteller_id != %d
            ORDER BY erstellt_am DESC",
@@ -99,9 +99,11 @@ class LSV07I_Ajax_TP_Vorlage {
         $kommentar    = sanitize_textarea_field( $_POST['kommentar'] ?? '' );
         $videos       = LSV07I_Ajax_Trainingsplan::videos_bereinigen( wp_unslash( $_POST['videos'] ?? '' ) );
         $werkzeuge    = LSV07I_Ajax_Trainingsplan::werkzeuge_bereinigen( wp_unslash( $_POST['werkzeuge'] ?? '' ) );
+        $abgang       = LSV07I_Ajax_Trainingsplan::abgang_bereinigen( $_POST['abgang'] ?? '' );
+        $intensitaet  = LSV07I_Ajax_Trainingsplan::intensitaet_bereinigen( $_POST['intensitaet'] ?? '' );
 
         if ( $anzahl === '' && $strecke === '' && $beschreibung === '' && $ausruestung === '' && $kommentar === ''
-             && ! $videos && ! LSV07I_Ajax_Trainingsplan::werkzeuge_inhalt( $werkzeuge ) ) {
+             && ! $videos && ! LSV07I_Ajax_Trainingsplan::werkzeuge_inhalt( $werkzeuge ) && ! $abgang && $intensitaet === '' ) {
             wp_send_json_error( [ 'message' => 'Diese Session ist leer — es gibt nichts zu speichern.' ] );
         }
 
@@ -114,6 +116,8 @@ class LSV07I_Ajax_TP_Vorlage {
             'kommentar'      => $kommentar,
             'videos'         => $videos ? wp_json_encode( $videos ) : null,
             'werkzeuge'      => $werkzeuge ? wp_json_encode( $werkzeuge ) : '',
+            'abgang'         => $abgang,
+            'intensitaet'    => $intensitaet,
             'ersteller_id'   => get_current_user_id(),
             'ersteller_name' => $user ? $user->display_name : '',
             'freigegeben'    => 0,

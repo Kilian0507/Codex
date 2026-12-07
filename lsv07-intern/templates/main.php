@@ -1084,13 +1084,20 @@ window.lsv07iIsolate();
     <div class="tp-subnav">
      <button class="tp-subtab on" data-tpsub="eigene">Meine Pläne</button>
      <button class="tp-subtab" data-tpsub="freigegeben">Freigegeben</button>
+     <button class="tp-subtab" data-tpsub="papierkorb" id="tp-tab-korb" hidden>Papierkorb <span class="tp-korb-zahl" id="tp-korb-zahl"></span></button>
     </div>
+    <?php /* Nach dem Löschen: „Rückgängig" holt den Plan sofort zurück. */ ?>
+    <div class="tp-rueck" id="tp-rueck" role="status" aria-live="polite" hidden></div>
     <div class="i-tp-sub" id="tp-sub-eigene">
      <div id="tp-liste-eigene" style="margin-top:14px"><div class="i-laedt i-spin">Wird geladen…</div></div>
     </div>
     <div class="i-tp-sub" id="tp-sub-freigegeben" style="display:none">
      <div class="i-muted" style="font-size:11px;margin:14px 0 0">Trainingspläne, die andere Trainer freigegeben haben — nur lesbar.</div>
      <div id="tp-liste-freigegeben" style="margin-top:10px"><div class="i-laedt i-spin">Wird geladen…</div></div>
+    </div>
+    <div class="i-tp-sub" id="tp-sub-papierkorb" style="display:none">
+     <div class="i-muted" style="font-size:11px;margin:14px 0 0">Gelöschte Pläne bleiben 30 Tage hier und lassen sich wiederherstellen; danach werden sie samt PDFs gelöscht.</div>
+     <div id="tp-liste-papierkorb" style="margin-top:10px"></div>
     </div>
    </div>
   </div>
@@ -2824,15 +2831,23 @@ if($cT||$cV):
 </div></div>
 
 <!-- Trainingsplan: Anlegen/Bearbeiten -->
-<div id="m-tp" class="i-ov"><div class="i-modal" style="max-width:720px">
- <div class="i-mhd"><span id="m-tp-ttl">Trainingsplan</span><button class="i-mx" data-close="m-tp">&#10005;</button></div>
+<div id="m-tp" class="i-ov"><div class="i-modal tp-ed-modal" style="max-width:760px">
+ <div class="i-mhd"><span id="m-tp-ttl">Trainingsplan</span>
+  <?php /* Rückgängig/Wiederholen für alles im Editor (seit 9.26.0). */ ?>
+  <span class="tp-undo">
+   <button type="button" id="tp-undo" class="i-btn i-btn-g i-btn-sm" disabled title="Rückgängig (Strg+Z)" aria-label="Rückgängig">&#8630; <span class="tp-undo-txt">Rückgängig</span></button>
+   <button type="button" id="tp-redo" class="i-btn i-btn-g i-btn-sm" disabled title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen">&#8631; <span class="tp-undo-txt">Wiederholen</span></button>
+  </span>
+  <button class="i-mx" data-close="m-tp">&#10005;</button></div>
  <div class="i-mbd">
   <input type="hidden" id="tp-id">
   <label class="i-lbl" style="margin-top:0">Titel</label>
   <input type="text" id="tp-titel" class="i-ctl" placeholder="z.B. Ausdauereinheit Woche 12" maxlength="200">
+  <?php /* Umfang des Plans: gesamt und je Lage, rechnet beim Tippen mit. */ ?>
+  <div class="tp-umfang" id="tp-umfang" hidden></div>
 
   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;gap:8px;flex-wrap:wrap">
-   <span class="i-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">Sessions</span>
+   <span class="i-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">Sessions <span class="tp-tipp">· antippen zum Bearbeiten</span></span>
    <div style="display:flex;gap:6px">
     <button type="button" id="tp-vorlage-einfuegen" class="i-btn i-btn-g i-btn-sm">Vorlage einfügen</button>
     <button type="button" id="tp-session-add" class="i-btn i-btn-g i-btn-sm">+ Session hinzufügen</button>

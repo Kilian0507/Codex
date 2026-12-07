@@ -14433,14 +14433,15 @@ function aktePdf(logo){
 
 /* ══ TRAININGSPLAN: Titel + Sessions (Anzahl, Strecke, Beschreibung,
    Ausrüstung, Kommentar), Anzeige im System, PDF-Export, Freigeben ══ */
-var TP={eigene:[],freigegeben:[],aktuell:null,dateien:[],pendingPdf:null};
+var TP={eigene:[],freigegeben:[],aktuell:null,dateien:[],pendingPdf:null,korb:0};
 
 $(document).on('click','.tp-subtab',function(){
   var name=$(this).data('tpsub');
   $('.tp-subtab').removeClass('on');
   $(this).addClass('on');
-  $('#tp-sub-eigene,#tp-sub-freigegeben').hide();
+  $('.i-tp-sub').hide();
   $('#tp-sub-'+name).show();
+  if(name==='papierkorb')loadTpPapierkorb();
 });
 
 function loadTpListe(){
@@ -14449,43 +14450,98 @@ function loadTpListe(){
   ajax('lsv07i_tp_liste').done(function(r){
     if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler beim Laden.','err');return;}
     TP.eigene=r.data.eigene||[];TP.freigegeben=r.data.freigegeben||[];
+    TP.korb=parseInt(r.data.papierkorb_anzahl,10)||0;
     renderTpEigene();renderTpFreigegeben();
+    /* Der Papierkorb-Reiter erscheint nur, wenn etwas darin liegt. */
+    $('#tp-korb-zahl').text(TP.korb);
+    $('#tp-tab-korb').prop('hidden',!TP.korb);
+    if(!TP.korb&&$('#tp-tab-korb').hasClass('on'))$('.tp-subtab[data-tpsub="eigene"]').trigger('click');
   }).fail(function(xhr){$('#tp-liste-eigene').html('<span class="i-muted">'+esc(errMsg(xhr))+'</span>');});
 }
 
+/* Seit 9.26.0 eine Zeile je Plan statt einer Karte: Titel antippen
+   öffnet die Ansicht; rechts die Knöpfe. So passen viele Pläne auf
+   einen Blick. */
+function tpMetaText(t,extra){
+  var n=parseInt(t.sessions_anzahl,10)||0, m=parseInt(t.umfang_m,10)||0;
+  var teile=[]; if(extra)teile.push(extra);
+  teile.push(n+' Session'+(n===1?'':'s'));
+  if(m)teile.push(tpMeterText(m));
+  return teile;
+}
 function renderTpEigene(){
   if(!TP.eigene.length){$('#tp-liste-eigene').html('<div class="i-hint">Noch keine eigenen Trainingspläne. Mit „+ Neuer Trainingsplan" starten.</div>');return;}
-  var h='';
+  var h='<div class="tp-liste">';
   $.each(TP.eigene,function(_,t){
-    h+='<div class="i-card" style="margin-bottom:10px">'
-      +'<div class="i-card-hd">'+esc(t.titel)
-      +'<span class="i-muted" style="font-size:12px;font-weight:400"> · '+(t.sessions_anzahl||0)+' Session'+(t.sessions_anzahl==1?'':'s')+' · geändert '+pdfDe((t.geaendert_am||'').slice(0,10))+'</span>'
-      +(parseInt(t.freigegeben,10)?bdg('g','Freigegeben'):'')
-      +'</div>'
-      +'<div class="i-card-bd" style="display:flex;gap:6px;flex-wrap:wrap">'
-      +'<button class="i-btn i-btn-g i-btn-sm tp-ansehen" data-id="'+t.id+'">Ansehen</button>'
+    var frei=parseInt(t.freigegeben,10)?1:0;
+    var meta=tpMetaText(t); meta.push('geändert '+pdfDe((t.geaendert_am||'').slice(0,10)));
+    h+='<div class="tp-zeile">'
+      +'<button type="button" class="tp-zeile-haupt tp-ansehen" data-id="'+t.id+'">'
+      +'<span class="tp-zeile-titel">'+esc(t.titel)+(frei?' '+bdg('g','Freigegeben'):'')+'</span>'
+      +'<span class="tp-zeile-meta">'+esc(meta.join(' · '))+'</span>'
+      +'</button>'
+      +'<div class="tp-zeile-akt">'
       +'<button class="i-btn i-btn-g i-btn-sm tp-ed" data-id="'+t.id+'">Bearbeiten</button>'
-      +'<button class="i-btn i-btn-g i-btn-sm tp-freigeben" data-id="'+t.id+'" data-freigegeben="'+(parseInt(t.freigegeben,10)?1:0)+'">'+(parseInt(t.freigegeben,10)?'Zurückziehen':'Freigeben')+'</button>'
-      +'<button class="i-btn i-btn-r i-btn-sm tp-loeschen" data-id="'+t.id+'">Löschen</button>'
+      +'<button class="i-btn i-btn-g i-btn-sm tp-freigeben" data-id="'+t.id+'" data-freigegeben="'+frei+'">'+(frei?'Zurückziehen':'Freigeben')+'</button>'
+      +'<button class="i-btn i-btn-r i-btn-sm tp-loeschen" data-id="'+t.id+'" title="In den Papierkorb" aria-label="Löschen">Löschen</button>'
       +'</div></div>';
   });
-  $('#tp-liste-eigene').html(h);
+  $('#tp-liste-eigene').html(h+'</div>');
 }
 
 function renderTpFreigegeben(){
   if(!TP.freigegeben.length){$('#tp-liste-freigegeben').html('<div class="i-hint">Aktuell hat niemand einen Trainingsplan freigegeben.</div>');return;}
-  var h='';
+  var h='<div class="tp-liste">';
   $.each(TP.freigegeben,function(_,t){
-    h+='<div class="i-card" style="margin-bottom:10px">'
-      +'<div class="i-card-hd">'+esc(t.titel)
-      +'<span class="i-muted" style="font-size:12px;font-weight:400"> · von '+esc(t.ersteller_name||'—')+' · '+(t.sessions_anzahl||0)+' Session'+(t.sessions_anzahl==1?'':'s')+'</span>'
-      +'</div>'
-      +'<div class="i-card-bd" style="display:flex;gap:6px;flex-wrap:wrap">'
-      +'<button class="i-btn i-btn-g i-btn-sm tp-ansehen" data-id="'+t.id+'">Ansehen</button>'
-      +'</div></div>';
+    h+='<div class="tp-zeile">'
+      +'<button type="button" class="tp-zeile-haupt tp-ansehen" data-id="'+t.id+'">'
+      +'<span class="tp-zeile-titel">'+esc(t.titel)+'</span>'
+      +'<span class="tp-zeile-meta">'+esc(tpMetaText(t,'von '+(t.ersteller_name||'—')).join(' · '))+'</span>'
+      +'</button>'
+      +'<div class="tp-zeile-akt"><button class="i-btn i-btn-g i-btn-sm tp-ansehen" data-id="'+t.id+'">Ansehen</button></div>'
+      +'</div>';
   });
-  $('#tp-liste-freigegeben').html(h);
+  $('#tp-liste-freigegeben').html(h+'</div>');
 }
+
+// ── Papierkorb (seit 9.26.0) ─────────────────────────────────────────
+function loadTpPapierkorb(){
+  skel($('#tp-liste-papierkorb'),'rows',2);
+  ajax('lsv07i_tp_papierkorb').done(function(r){
+    if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler beim Laden.','err');return;}
+    var l=r.data.plaene||[];
+    if(!l.length){$('#tp-liste-papierkorb').html('<div class="i-hint">Der Papierkorb ist leer.</div>');return;}
+    var h='<div class="tp-liste">';
+    $.each(l,function(_,t){
+      var meta=tpMetaText(t); meta.push('gelöscht '+pdfDe((t.geloescht_am||'').slice(0,10)),'bleibt bis '+pdfDe(t.endet_am||''));
+      h+='<div class="tp-zeile tp-zeile-korb">'
+        +'<div class="tp-zeile-haupt"><span class="tp-zeile-titel">'+esc(t.titel)+'</span><span class="tp-zeile-meta">'+esc(meta.join(' · '))+'</span></div>'
+        +'<div class="tp-zeile-akt">'
+        +'<button class="i-btn i-btn-p i-btn-sm tp-wiederherstellen" data-id="'+t.id+'">Wiederherstellen</button>'
+        +'<button class="i-btn i-btn-r i-btn-sm tp-endgueltig" data-id="'+t.id+'">Endgültig löschen</button>'
+        +'</div></div>';
+    });
+    $('#tp-liste-papierkorb').html(h+'</div>');
+  }).fail(function(xhr){$('#tp-liste-papierkorb').html('<span class="i-muted">'+esc(errMsg(xhr))+'</span>');});
+}
+function tpWiederherstellen(id,$btn){
+  if($btn)$btn.beschaeftigt('Wird geholt…');
+  return ajax('lsv07i_tp_wiederherstellen',{id:id}).done(function(r){
+    if(r&&r.success){toast('Trainingsplan wiederhergestellt.');$('#tp-rueck').prop('hidden',true).empty();loadTpListe();if($('#tp-tab-korb').hasClass('on'))loadTpPapierkorb();}
+    else toast((r&&r.data&&r.data.message)||'Fehler.','err');
+  }).always(function(){ if($btn)$btn.frei('Wiederherstellen'); });
+}
+$(document).on('click','.tp-wiederherstellen',function(){ tpWiederherstellen($(this).data('id'),$(this)); });
+$(document).on('click','#tp-rueck-knopf',function(){ tpWiederherstellen($(this).data('id'),$(this)); });
+$(document).on('click','#tp-rueck-zu',function(){ $('#tp-rueck').prop('hidden',true).empty(); });
+$(document).on('click','.tp-endgueltig',function(){
+  if(!confirm('Diesen Trainingsplan endgültig löschen? Das lässt sich nicht rückgängig machen.'))return;
+  var id=$(this).data('id');
+  ajax('lsv07i_tp_endgueltig',{id:id}).done(function(r){
+    if(r&&r.success){toast('Trainingsplan endgültig gelöscht.');loadTpListe();loadTpPapierkorb();}
+    else toast((r&&r.data&&r.data.message)||'Fehler.','err');
+  });
+});
 
 // ── Session-Zeile im Editor ─────────────────────────────────────────
 /* Mm:ss ↔ Sekunden für den Countdown einer Session. „3", „3:00", „90s"
@@ -14515,9 +14571,12 @@ function tpSessionAusZeile($r){
     var sc=tpStartCfgAusZeile($r).cfg;
     $.each(TPW_ST_FELD,function(f,key){ if(isFinite(sc[f])) w[key]=sc[f]; });
   }
+  var ab=tpSekFeld($r.find('.tp-s-abgang').val());
   return {
     anzahl:$r.find('.tp-s-anzahl').val().trim(),
     strecke:$r.find('.tp-s-strecke').val().trim(),
+    abgang:(ab>0&&ab<=TP_MAX_ABGANG)?ab:0,
+    intensitaet:String($r.find('.tp-s-intensitaet').val()||''),
     beschreibung:$r.find('.tp-s-beschreibung').val(),
     ausruestung:$r.find('.tp-s-ausruestung').val().trim(),
     kommentar:$r.find('.tp-s-kommentar').val(),
@@ -14575,27 +14634,41 @@ function tpStartCfgAusZeile($r){
   return {cfg:c,fehler:fehler};
 }
 
-function tpSessionZeile(s){
+function tpSessionZeile(s,offen){
   s=s||{anzahl:'',strecke:'',beschreibung:'',ausruestung:'',kommentar:''};
   var w=s.werkzeuge||{}, vids=$.isArray(s.videos)?s.videos:[];
-  // Farben und Abstaende stehen in style.css (.i-tp-session-row) — fest
-  // verdrahtete Werte hier waeren im dunklen Erscheinungsbild falsch.
-  return '<div class="i-tp-session-row">'
+  var ab=parseInt(s.abgang,10)||0, ints=s.intensitaet||'';
+  var opt='<option value="">—</option>';
+  $.each(TP_INT_KURZ,function(k,l){ opt+='<option value="'+k+'"'+(k===ints?' selected':'')+' title="'+esc(TP_INT[k])+'">'+esc(l)+'</option>'; });
+  /* Seit 9.26.0 eingeklappt: Oben steht je Session nur eine Zeile
+     (Nummer, „8× 100m Freistil", Abgang, Intensität, Meter). Ein Tipp
+     klappt sie auf — immer nur eine zur Zeit. Selten Gebrauchtes
+     (Kommentar, Videos, Vollbild) liegt darin noch einmal eingeklappt.
+     Farben und Abstände stehen in style.css (.i-tp-session-row). */
+  return '<div class="i-tp-session-row'+(offen?' offen':'')+'">'
     +'<div class="i-tp-session-kopf">'
-    +'<strong class="i-tp-session-marke">Session <span class="tp-session-nr"></span></strong>'
-    +'<div style="display:flex;gap:4px">'
-    +'<button type="button" class="i-btn i-btn-g i-btn-sm tp-session-vorlage" title="Als Vorlage speichern">Als Vorlage speichern</button>'
-    +'<button type="button" class="i-btn i-btn-g i-btn-sm tp-session-up" title="Nach oben">&#8593;</button>'
-    +'<button type="button" class="i-btn i-btn-g i-btn-sm tp-session-down" title="Nach unten">&#8595;</button>'
-    +'<button type="button" class="i-btn i-btn-r i-btn-sm tp-session-del" title="Entfernen">&#10005;</button>'
+    +'<button type="button" class="tp-s-umschalten" aria-expanded="'+(offen?'true':'false')+'">'
+    +'<span class="tp-session-nr"></span>'
+    +'<span class="tp-s-titel"></span>'
+    +'<span class="tp-s-chips"></span>'
+    +'<span class="tp-s-pfeil" aria-hidden="true">&#9662;</span>'
+    +'</button>'
+    +'<div class="tp-s-aktionen">'
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm tp-session-up" title="Nach oben" aria-label="Nach oben">&#8593;</button>'
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm tp-session-down" title="Nach unten" aria-label="Nach unten">&#8595;</button>'
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm tp-session-kopie" title="Duplizieren" aria-label="Duplizieren">&#10697;</button>'
+    +'<button type="button" class="i-btn i-btn-r i-btn-sm tp-session-del" title="Entfernen" aria-label="Entfernen">&#10005;</button>'
     +'</div></div>'
-    +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
-    +'<div style="flex:1;min-width:80px"><label class="i-lbl" style="margin-top:0">Anzahl</label><input type="text" class="i-ctl tp-s-anzahl" value="'+esc(s.anzahl)+'" placeholder="z.B. 4x"></div>'
-    +'<div style="flex:2;min-width:140px"><label class="i-lbl" style="margin-top:0">Strecke</label><input type="text" class="i-ctl tp-s-strecke" value="'+esc(s.strecke)+'" placeholder="z.B. 100m Freistil"></div>'
-    +'<div style="flex:2;min-width:160px"><label class="i-lbl" style="margin-top:0">Ausrüstung</label><input type="text" class="i-ctl tp-s-ausruestung" value="'+esc(s.ausruestung)+'" placeholder="z.B. Paddles, Pull-Buoy"></div>'
+    +'<div class="i-tp-session-inhalt">'
+    +'<div class="tp-s-raster">'
+    +'<label class="tp-s-feld tp-s-feld-k"><span class="i-lbl">Anzahl</span><input type="text" class="i-ctl tp-s-anzahl" value="'+esc(s.anzahl)+'" placeholder="z.B. 8x"></label>'
+    +'<label class="tp-s-feld tp-s-feld-l"><span class="i-lbl">Strecke</span><input type="text" class="i-ctl tp-s-strecke" value="'+esc(s.strecke)+'" placeholder="z.B. 100m Freistil"></label>'
+    +'<label class="tp-s-feld tp-s-feld-k"><span class="i-lbl">Abgang</span><input type="text" class="i-ctl tp-s-abgang" value="'+(ab?tpSekInZeit(ab):'')+'" placeholder="z.B. 1:45" inputmode="numeric"></label>'
+    +'<label class="tp-s-feld tp-s-feld-m"><span class="i-lbl">Intensität</span><select class="i-ctl tp-s-intensitaet">'+opt+'</select></label>'
     +'</div>'
-    +'<label class="i-lbl">Beschreibung</label>'
-    +'<textarea class="i-ctl tp-s-beschreibung" rows="3" placeholder="z.B. locker einschwimmen, Fokus auf Technik">'+esc(s.beschreibung)+'</textarea>'
+    +'<label class="tp-s-feld"><span class="i-lbl">Ausrüstung</span><input type="text" class="i-ctl tp-s-ausruestung" value="'+esc(s.ausruestung)+'" placeholder="z.B. Paddles, Pull-Buoy"></label>'
+    +'<label class="tp-s-feld"><span class="i-lbl">Beschreibung</span><textarea class="i-ctl tp-s-beschreibung" rows="2" placeholder="z.B. locker einschwimmen, Fokus auf Technik">'+esc(s.beschreibung)+'</textarea></label>'
+    +'<details class="tp-s-extras"><summary>Kommentar, Videos, Vollbild <span class="tp-s-extras-info"></span></summary>'
     +'<label class="i-lbl">Kommentar</label>'
     +'<textarea class="i-ctl tp-s-kommentar" rows="2" placeholder="Zusätzliche Hinweise">'+esc(s.kommentar)+'</textarea>'
     +'<label class="i-lbl">Videos <span class="i-lbl-hint" style="display:inline">(Links, einer pro Zeile — YouTube, Vimeo oder eine Videodatei; höchstens 5)</span></label>'
@@ -14609,24 +14682,223 @@ function tpSessionZeile(s){
     +'<label><input type="checkbox" class="tp-s-badeuhr"'+(w.badeuhr_aus?'':' checked')+'> Badeuhr</label>'
     +'</div>'
     +tpStartCfgHtml(w)
+    +'</details>'
+    +'<div class="tp-s-fuss"><button type="button" class="i-btn i-btn-g i-btn-sm tp-session-vorlage" title="Als Vorlage speichern">Als Vorlage speichern</button></div>'
+    +'</div>'
     +'</div>';
 }
 
 function tpSessionsNeuNummerieren(){
   $('#tp-sessions-liste .i-tp-session-row').each(function(i){
     $(this).find('.tp-session-nr').text(i+1);
+    tpSZusammenfassen($(this));
   });
+  tpUmfangZeigen();
 }
+
+// ── Intensität, Abgang, Umfang (seit 9.26.0) ─────────────────────────
+var TP_INT={REKOM:'Kompensation',GA1:'Grundlagenausdauer 1',GA2:'Grundlagenausdauer 2',EB:'Entwicklungsbereich',SA:'Schnelligkeitsausdauer',S:'Schnelligkeit',TECH:'Technik'};
+var TP_INT_KURZ={REKOM:'REKOM · locker',GA1:'GA1 · Grundlage',GA2:'GA2 · Grundlage',EB:'EB · Entwicklung',SA:'SA · Schn.-Ausd.',S:'S · Sprint',TECH:'Technik'};
+var TP_LAGE={F:'Freistil',R:'Rücken',B:'Brust',S:'Schmetterling',L:'Lagen',BEINE:'Beine',ARME:'Arme','':'ohne Lage'};
+var TP_LAGE_REIHE=['F','R','B','S','L','BEINE','ARME',''];
+var TP_MAX_ABGANG=5999;
+
+/* Meter und Lage aus Anzahl und Strecke. DIESELBEN Regeln wie im Server
+   (LSV07I_Ajax_Trainingsplan::anzahl_faktor/strecke_meter/strecke_lage);
+   beide werden gegen dieselben Beispiele geprüft. Keine Lookbehinds —
+   ältere iPhones kennen sie nicht, und ein unbekanntes Muster im Code
+   legte die ganze Seite lahm. */
+function tpAnzahlFaktor(a){
+  a=String(a==null?'':a).trim().toLowerCase();
+  if(!a)return 1;
+  var m=a.match(/^(\d{1,3}(?:\s*[x×*]\s*\d{1,3})*)\s*[x×*]?$/);
+  if(!m)return null;
+  var f=1; $.each(m[1].split(/\s*[x×*]\s*/),function(_,z){f*=parseInt(z,10);});
+  return f>=1?f:null;
+}
+var TP_MULT='(?:(\\d{1,3})\\s*[x×*]\\s*)?(?:(\\d{1,3})\\s*[x×*]\\s*)?';
+var TP_RE_M1=new RegExp(TP_MULT+'(\\d{2,5})\\s*(?:m|meter)(?![a-zäöüß])');
+var TP_RE_M2=new RegExp('^'+TP_MULT+'(\\d{2,5})(?=\\s|$)(?!\\s*(?:min|sek|sec|std|stunde)|\\s*s(?![a-zäöüß]))');
+function tpStreckeMeter(s){
+  s=String(s==null?'':s).trim().toLowerCase();
+  if(!s)return null;
+  var m=s.match(TP_RE_M1)||s.match(TP_RE_M2);
+  if(!m)return null;
+  var v=parseInt(m[3],10);
+  if(m[1])v*=parseInt(m[1],10);
+  if(m[2])v*=parseInt(m[2],10);
+  return (v>=1&&v<=20000)?v:null;
+}
+function tpStreckeLage(s){
+  s=String(s==null?'':s);
+  var vor='(?:^|[^\\p{L}])', nach='(?![\\p{L}])';
+  var tok=function(gross,bel){
+    if(new RegExp(vor+'(?:'+gross+')'+nach,'u').test(s))return true;
+    return !!bel&&new RegExp(vor+'(?:'+bel+')'+nach,'iu').test(s);
+  };
+  if(/bein/i.test(s))return 'BEINE';
+  if(new RegExp(vor+'(arme|armzug|pull)','iu').test(s))return 'ARME';
+  if(/lagen/i.test(s)||tok('L|IM','la'))return 'L';
+  if(/schmetterling|delfin|delphin|butterfly/i.test(s)||tok('S','sm|de|del|fly'))return 'S';
+  if(new RegExp('rücken|ruecken','iu').test(s)||tok('R','rü|ru'))return 'R';
+  if(/brust/i.test(s)||tok('B','br'))return 'B';
+  if(/freistil|kraul/i.test(s)||tok('F|K','fr|kr'))return 'F';
+  return '';
+}
+function tpSessionMeter(anzahl,strecke){
+  var f=tpAnzahlFaktor(anzahl), m=tpStreckeMeter(strecke);
+  if(f===null||m===null)return null;
+  var v=f*m; return v<=100000?v:null;
+}
+function tpMeterText(m){ return String(m).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'\u00a0m'; }
+/** Umfang einer Session-Liste: gesamt, je Lage, Sessions ohne Meterangabe. */
+function tpUmfang(sessions){
+  var u={gesamt:0,lagen:{},ohne:0};
+  $.each(sessions||[],function(_,s){
+    if(!s.anzahl&&!s.strecke)return;
+    var m=tpSessionMeter(s.anzahl,s.strecke);
+    if(m===null){u.ohne++;return;}
+    var l=tpStreckeLage(s.strecke);
+    u.gesamt+=m; u.lagen[l]=(u.lagen[l]||0)+m;
+  });
+  return u;
+}
+function tpUmfangHtml(u){
+  if(!u.gesamt&&!u.ohne)return '';
+  var teile=[];
+  $.each(TP_LAGE_REIHE,function(_,l){ if(u.lagen[l])teile.push('<span class="tp-u-lage">'+esc(TP_LAGE[l])+' '+tpMeterText(u.lagen[l])+'</span>'); });
+  return '<strong class="tp-u-gesamt">'+tpMeterText(u.gesamt)+'</strong>'
+    +(teile.length>1||(teile.length===1&&!u.lagen[''])?' '+teile.join(''):'')
+    +(u.ohne?'<span class="tp-u-ohne">'+u.ohne+' Session'+(u.ohne===1?'':'s')+' ohne Meterangabe</span>':'');
+}
+function tpUmfangZeigen(){
+  var s=[];
+  $('#tp-sessions-liste .i-tp-session-row').each(function(){ var $r=$(this); s.push({anzahl:$r.find('.tp-s-anzahl').val(),strecke:$r.find('.tp-s-strecke').val()}); });
+  var h=tpUmfangHtml(tpUmfang(s));
+  $('#tp-umfang').html(h?'<span class="tp-u-label">Umfang</span>'+h:'').prop('hidden',!h);
+}
+function tpIntChip(k){ return k?'<span class="tp-chip tp-int tp-int-'+esc(k)+'" title="'+esc(TP_INT[k]||'')+'">'+esc(k==='TECH'?'Technik':k)+'</span>':''; }
+/** Kopfzeile einer eingeklappten Session neu schreiben. */
+function tpSZusammenfassen($r){
+  var an=$.trim($r.find('.tp-s-anzahl').val()), st=$.trim($r.find('.tp-s-strecke').val());
+  var titel=[an,st].filter(Boolean).join(' ');
+  if(!titel){ var b=$.trim($r.find('.tp-s-beschreibung').val()); titel=b?b.split(/\n/)[0].slice(0,60):''; }
+  $r.find('.tp-s-titel').text(titel||'Neue Session').toggleClass('tp-s-leer',!titel);
+  var ch='', ab=tpSekFeld($r.find('.tp-s-abgang').val());
+  if(ab>0&&ab<=TP_MAX_ABGANG)ch+='<span class="tp-chip" title="Abgangszeit">&#9201; '+tpSekInZeit(ab)+'</span>';
+  ch+=tpIntChip($r.find('.tp-s-intensitaet').val());
+  var m=tpSessionMeter(an,st); if(m)ch+='<span class="tp-chip tp-chip-m">'+tpMeterText(m)+'</span>';
+  var ex=[];
+  if($.trim($r.find('.tp-s-kommentar').val()))ex.push('Kommentar');
+  var nv=$.grep(String($r.find('.tp-s-videos').val()||'').split(/[\r\n]+/),function(u){return $.trim(u)!=='';}).length;
+  if(nv)ex.push(nv===1?'1 Video':nv+' Videos');
+  if($r.find('.tp-s-countdown-an').is(':checked'))ex.push('Countdown');
+  if($r.find('.tp-s-stoppuhr').is(':checked'))ex.push('Stoppuhr');
+  if($r.find('.tp-s-start').is(':checked'))ex.push('Startsignal');
+  if(ex.length)ch+='<span class="tp-chip tp-chip-ex" title="'+esc(ex.join(', '))+'">+'+ex.length+'</span>';
+  $r.find('.tp-s-chips').html(ch);
+  $r.find('.tp-s-extras-info').text(ex.length?'· '+ex.join(', '):'');
+}
+/** Eine Session aufklappen (die anderen zu) oder zuklappen. */
+function tpSOeffnen($r,auf){
+  $('#tp-sessions-liste .i-tp-session-row.offen').not($r).removeClass('offen').find('.tp-s-umschalten').attr('aria-expanded','false');
+  $r.toggleClass('offen',auf).find('.tp-s-umschalten').attr('aria-expanded',auf?'true':'false');
+}
+$(document).on('click','.tp-s-umschalten',function(){
+  var $r=$(this).closest('.i-tp-session-row'); tpSOeffnen($r,!$r.hasClass('offen'));
+  if($r.hasClass('offen'))$r.find('.tp-s-anzahl').trigger('focus');
+});
+/* Abgang und Anzahl stellen das Startsignal vor: Runden = Anzahl,
+   Abstand der Runden = Abgang. Im Feld lässt sich beides anpassen. */
+$(document).on('input','#tp-sessions-liste .tp-s-abgang',function(){
+  var v=tpSekFeld(this.value); if(v>0&&v<=TPW_ST.rabst.max)$(this).closest('.i-tp-session-row').find('.tp-s-st-rabst').val(tpSekInZeit(v));
+});
+$(document).on('input','#tp-sessions-liste .tp-s-anzahl',function(){
+  var f=tpAnzahlFaktor(this.value); if(f&&f>=TPW_ST.runden.min&&f<=TPW_ST.runden.max)$(this).closest('.i-tp-session-row').find('.tp-s-st-runden').val(f);
+});
+$(document).on('input change','#tp-sessions-liste input,#tp-sessions-liste textarea,#tp-sessions-liste select',function(){
+  tpSZusammenfassen($(this).closest('.i-tp-session-row'));
+  if($(this).is('.tp-s-anzahl,.tp-s-strecke'))tpUmfangZeigen();
+  tpuSpaeter();
+});
+$(document).on('input','#tp-titel',function(){ tpuSpaeter(); });
+
+// ── Rückgängig / Wiederholen im Editor (seit 9.26.0) ────────────────
+/* Jeder Stand des Editors (Titel + alle Felder aller Sessions) wird als
+   Text gemerkt: nach jedem Hinzufügen, Entfernen, Verschieben, Einfügen
+   sofort, beim Tippen kurz nach der letzten Taste. „Rückgängig" holt
+   den vorigen Stand zurück, „Wiederholen" den nächsten. Höchstens 100
+   Stände; beim Öffnen des Editors beginnt die Liste neu. */
+var TPU={stapel:[],pos:-1,timer:null};
+function tpuSchluessel(el){ var m=String(el.className||'').match(/(?:^|\s)(tp-s-[a-z0-9-]+)/); return m?m[1]:null; }
+function tpuZustand(){
+  var rows=[];
+  $('#tp-sessions-liste .i-tp-session-row').each(function(){
+    var f={};
+    $(this).find('input,textarea,select').each(function(){
+      var k=tpuSchluessel(this); if(!k)return;
+      f[k]=this.type==='checkbox'?this.checked:this.value;
+    });
+    rows.push(f);
+  });
+  return JSON.stringify({titel:$('#tp-titel').val(),rows:rows});
+}
+function tpuKnoepfe(){
+  $('#tp-undo').prop('disabled',TPU.pos<=0);
+  $('#tp-redo').prop('disabled',TPU.pos>=TPU.stapel.length-1);
+}
+function tpuMerken(){
+  clearTimeout(TPU.timer); TPU.timer=null;
+  var z=tpuZustand();
+  if(TPU.stapel[TPU.pos]===z){tpuKnoepfe();return;}
+  TPU.stapel=TPU.stapel.slice(0,TPU.pos+1);
+  TPU.stapel.push(z);
+  if(TPU.stapel.length>100)TPU.stapel.shift();
+  TPU.pos=TPU.stapel.length-1;
+  tpuKnoepfe();
+}
+function tpuSpaeter(){ clearTimeout(TPU.timer); TPU.timer=setTimeout(tpuMerken,400); }
+function tpuStart(){ clearTimeout(TPU.timer); TPU.stapel=[]; TPU.pos=-1; tpuMerken(); }
+function tpuSetzen(z){
+  var d=JSON.parse(z), offen=$('#tp-sessions-liste .i-tp-session-row').index($('#tp-sessions-liste .i-tp-session-row.offen'));
+  $('#tp-titel').val(d.titel);
+  var h=''; $.each(d.rows,function(){ h+=tpSessionZeile(); });
+  var $l=$('#tp-sessions-liste').html(h);
+  $l.find('.i-tp-session-row').each(function(i){
+    var f=d.rows[i];
+    $(this).find('input,textarea,select').each(function(){
+      var k=tpuSchluessel(this); if(!k||!(k in f))return;
+      if(this.type==='checkbox')this.checked=!!f[k]; else this.value=f[k];
+    });
+    $(this).find('.i-tp-st-cfg').toggle($(this).find('.tp-s-start').is(':checked'));
+  });
+  if(offen>=0){ var $o=$l.find('.i-tp-session-row').eq(Math.min(offen,d.rows.length-1)); tpSOeffnen($o,true); }
+  tpSessionsNeuNummerieren();
+}
+function tpuZurueck(){ tpuMerken(); if(TPU.pos<=0)return; TPU.pos--; tpuSetzen(TPU.stapel[TPU.pos]); tpuKnoepfe(); }
+function tpuVor(){ tpuMerken(); if(TPU.pos>=TPU.stapel.length-1)return; TPU.pos++; tpuSetzen(TPU.stapel[TPU.pos]); tpuKnoepfe(); }
+$(document).on('click','#tp-undo',tpuZurueck);
+$(document).on('click','#tp-redo',tpuVor);
+/* Strg/⌘+Z und Strg+Umschalt+Z bzw. Strg+Y — nur außerhalb von
+   Textfeldern: Dort bleibt das gewohnte Rückgängig des Browsers. */
+$(document).on('keydown',function(e){
+  if(!$('#m-tp').hasClass('open')||!(e.ctrlKey||e.metaKey)||e.altKey)return;
+  if($(e.target).is('input[type=text],input:not([type]),input[type=number],textarea'))return;
+  var k=String(e.key||'').toLowerCase();
+  if(k==='z'&&!e.shiftKey){e.preventDefault();tpuZurueck();}
+  else if((k==='z'&&e.shiftKey)||k==='y'){e.preventDefault();tpuVor();}
+});
 
 $('#tp-neu').on('click',function(){
   $('#tp-id').val('');
   $('#tp-titel').val('');
   $('#m-tp-ttl').text('Neuer Trainingsplan');
-  $('#tp-sessions-liste').html(tpSessionZeile());
+  $('#tp-sessions-liste').html(tpSessionZeile(null,true));
   tpSessionsNeuNummerieren();
   TP.dateien=[];TP.pendingPdf=null;
   tpDateienRendern();
   openModal('m-tp');
+  tpuStart();
 });
 
 $(document).on('click','.tp-ed',function(){
@@ -14639,11 +14911,12 @@ $(document).on('click','.tp-ed',function(){
     $('#tp-titel').val(d.titel);
     $('#m-tp-ttl').text('Trainingsplan bearbeiten');
     var h='';$.each(d.sessions,function(_,s){h+=tpSessionZeile(s);});
-    $('#tp-sessions-liste').html(h||tpSessionZeile());
+    $('#tp-sessions-liste').html(h||tpSessionZeile(null,true));
     tpSessionsNeuNummerieren();
     TP.dateien=d.dateien||[];TP.pendingPdf=null;
     tpDateienRendern();
     openModal('m-tp');
+    tpuStart();
   });
 });
 
@@ -14719,34 +14992,62 @@ $(document).on('click','.tp-datei-del',function(){
 });
 
 $('#tp-session-add').on('click',function(){
-  $('#tp-sessions-liste').append(tpSessionZeile());
+  tpuMerken();
+  var $neu=$(tpSessionZeile()).appendTo('#tp-sessions-liste');
+  tpSOeffnen($neu,true);
   tpSessionsNeuNummerieren();
+  tpuMerken();
+  $neu.find('.tp-s-anzahl').trigger('focus');
 });
+/* Entfernen ohne Rückfrage — „Rückgängig" holt die Session zurück. */
 $(document).on('click','.tp-session-del',function(){
   if($('#tp-sessions-liste .i-tp-session-row').length<=1){toast('Mindestens eine Session ist nötig.','err');return;}
+  tpuMerken();
   $(this).closest('.i-tp-session-row').remove();
   tpSessionsNeuNummerieren();
+  tpuMerken();
+  toast('Session entfernt — mit „Rückgängig" zurückholen.');
+});
+$(document).on('click','.tp-session-kopie',function(){
+  tpuMerken();
+  var $row=$(this).closest('.i-tp-session-row');
+  var $neu=$(tpSessionZeile()).insertAfter($row);
+  $row.find('input,textarea,select').each(function(){
+    var k=tpuSchluessel(this); if(!k)return;
+    var $z=$neu.find('.'+k).first(); if(!$z.length)return;
+    if(this.type==='checkbox')$z.prop('checked',this.checked); else $z.val(this.value);
+  });
+  $neu.find('.i-tp-st-cfg').toggle($neu.find('.tp-s-start').is(':checked'));
+  tpSOeffnen($neu,true);
+  tpSessionsNeuNummerieren();
+  tpuMerken();
 });
 $(document).on('click','.tp-session-up',function(){
+  tpuMerken();
   var $row=$(this).closest('.i-tp-session-row');
   var $prev=$row.prev('.i-tp-session-row');
   if($prev.length)$row.insertBefore($prev);
   tpSessionsNeuNummerieren();
+  tpuMerken();
 });
 $(document).on('click','.tp-session-down',function(){
+  tpuMerken();
   var $row=$(this).closest('.i-tp-session-row');
   var $next=$row.next('.i-tp-session-row');
   if($next.length)$row.insertAfter($next);
   tpSessionsNeuNummerieren();
+  tpuMerken();
 });
 
 $('#tp-save').on('click',function(){
   var titel=$('#tp-titel').val().trim();
   if(!titel){feldFehler('Bitte einen Titel angeben.','#tp-titel');return;}
   var sessions=[];
-  var zeitFehler=false, startFehler=null;
+  var zeitFehler=false, startFehler=null, abgangFehler=null;
   $('#tp-sessions-liste .i-tp-session-row').each(function(){
     var $r=$(this);
+    var abt=$.trim($r.find('.tp-s-abgang').val()), abs=tpSekFeld(abt);
+    if(!abgangFehler&&abt&&!(abs>0&&abs<=TP_MAX_ABGANG))abgangFehler=$r;
     if($r.find('.tp-s-countdown-an').is(':checked')&&!tpZeitInSek($r.find('.tp-s-countdown').val()))zeitFehler=$r.find('.tp-s-countdown');
     if(!zeitFehler&&!startFehler&&$r.find('.tp-s-start').is(':checked')){
       var sf=tpStartCfgAusZeile($r).fehler;
@@ -14754,12 +15055,16 @@ $('#tp-save').on('click',function(){
     }
     sessions.push(tpSessionAusZeile($r));
   });
-  if(zeitFehler){feldFehler('Bitte beim Countdown eine Dauer angeben, z. B. 3:00.',zeitFehler);return;}
-  if(startFehler){feldFehler(startFehler.text,startFehler.$f);return;}
+  /* Fehler in einer eingeklappten Session: erst aufklappen, sonst sähe
+     man das rot markierte Feld nicht. */
+  var zeigen=function($f){ var $r=$f.closest('.i-tp-session-row'); tpSOeffnen($r,true); if($f.closest('.tp-s-extras').length)$f.closest('.tp-s-extras').prop('open',true); return $f; };
+  if(abgangFehler){feldFehler('Abgang bitte als m:ss angeben, z. B. 1:45 (höchstens 99:59).',zeigen(abgangFehler.find('.tp-s-abgang')));return;}
+  if(zeitFehler){feldFehler('Bitte beim Countdown eine Dauer angeben, z. B. 3:00.',zeigen(zeitFehler));return;}
+  if(startFehler){feldFehler(startFehler.text,zeigen(startFehler.$f));return;}
   // Ein reiner PDF-Plan (eingescannt) ist gültig — dann dürfen die Sessions
   // leer bleiben. Sonst braucht es mindestens eine ausgefüllte Session.
   var hatPdf=TP.dateien.length>0||!!TP.pendingPdf;
-  var leer=sessions.every(function(s){return !s.anzahl&&!s.strecke&&!s.beschreibung&&!s.ausruestung&&!s.kommentar;});
+  var leer=sessions.every(function(s){return !s.anzahl&&!s.strecke&&!s.beschreibung&&!s.ausruestung&&!s.kommentar&&!s.abgang&&!s.intensitaet;});
   if(leer&&!hatPdf){toast('Bitte mindestens eine Session mit Inhalt anlegen oder eine PDF hochladen.','err');return;}
   var $b=$(this).beschaeftigt('Speichern…');
   var fertig=function(){$b.frei('Speichern');};
@@ -14800,11 +15105,17 @@ $(document).on('click','.tp-freigeben',function(){
   });
 });
 
+/* Löschen ohne Rückfrage: Der Plan geht in den Papierkorb, und oben
+   steht sofort „Rückgängig". Zurückholen geht 30 Tage lang. */
 $(document).on('click','.tp-loeschen',function(){
-  if(!confirm('Diesen Trainingsplan wirklich löschen?'))return;
   var id=$(this).data('id');
   ajax('lsv07i_tp_loeschen',{id:id}).done(function(r){
-    if(r&&r.success){toast('Trainingsplan gelöscht.');loadTpListe();}
+    if(r&&r.success){
+      $('#tp-rueck').html('<span>„'+esc(r.data.titel)+'" liegt im Papierkorb.</span>'
+        +'<button type="button" class="i-btn i-btn-p i-btn-sm" id="tp-rueck-knopf" data-id="'+parseInt(r.data.id,10)+'">Rückgängig</button>'
+        +'<button type="button" class="tp-rueck-zu" id="tp-rueck-zu" aria-label="Hinweis schließen">&#10005;</button>').prop('hidden',false);
+      loadTpListe();
+    }
     else toast((r&&r.data&&r.data.message)||'Fehler.','err');
   });
 });
@@ -14824,7 +15135,9 @@ function loadTpVorlagenPicker(){
 }
 
 function tpvLabel(v){
-  return [v.anzahl,v.strecke].filter(Boolean).join(' × ')||(v.beschreibung||'').slice(0,40)||'Vorlage';
+  var l=[v.anzahl,v.strecke].filter(Boolean).join(' × ')||(v.beschreibung||'').slice(0,40)||'Vorlage';
+  var z=[]; if(parseInt(v.abgang,10))z.push('Abgang '+tpSekInZeit(v.abgang)); if(v.intensitaet)z.push(v.intensitaet==='TECH'?'Technik':v.intensitaet);
+  return l+(z.length?' · '+z.join(' · '):'');
 }
 
 function renderTpvEigene(){
@@ -14867,8 +15180,11 @@ $(document).on('click','.tpv-einfuegen',function(){
   var liste=quelle==='eigene'?TPV.eigene:TPV.freigegeben;
   var v=null;$.each(liste,function(i,x){if(String(x.id)===String(id))v=x;});
   if(!v)return;
-  $('#tp-sessions-liste').append(tpSessionZeile({anzahl:v.anzahl,strecke:v.strecke,beschreibung:v.beschreibung,ausruestung:v.ausruestung,kommentar:v.kommentar,videos:v.videos,werkzeuge:v.werkzeuge}));
+  tpuMerken();
+  var $neu=$(tpSessionZeile({anzahl:v.anzahl,strecke:v.strecke,beschreibung:v.beschreibung,ausruestung:v.ausruestung,kommentar:v.kommentar,videos:v.videos,werkzeuge:v.werkzeuge,abgang:v.abgang,intensitaet:v.intensitaet})).appendTo('#tp-sessions-liste');
+  tpSOeffnen($neu,true);
   tpSessionsNeuNummerieren();
+  tpuMerken();
   closeModal('m-tp-vorlage');
   toast('Vorlage eingefügt.');
 });
@@ -14899,7 +15215,7 @@ $(document).on('click','.tp-session-vorlage',function(){
     if(sf){ feldFehler(sf.text,$row.find(sf.feld)); return; }
   }
   var s=tpSessionAusZeile($row);
-  if(!s.anzahl&&!s.strecke&&!s.beschreibung&&!s.ausruestung&&!s.kommentar&&!s.videos.length&&!tpwHatWerkzeug(s.werkzeuge)){toast('Diese Session ist leer.','err');return;}
+  if(!s.anzahl&&!s.strecke&&!s.beschreibung&&!s.ausruestung&&!s.kommentar&&!s.videos.length&&!tpwHatWerkzeug(s.werkzeuge)&&!s.abgang&&!s.intensitaet){toast('Diese Session ist leer.','err');return;}
   // Als Text bzw. JSON verschicken — eindeutig für den Server.
   s.videos=s.videos.join('\n'); s.werkzeuge=JSON.stringify(s.werkzeuge);
   var $btn=$(this).beschaeftigt('Wird gespeichert…');
@@ -14918,12 +15234,17 @@ $(document).on('click','.tp-ansehen',function(){
     $('#m-tp-view-ttl').text(r.data.titel);
     var meta=(r.data.sessions.length)+' Session'+(r.data.sessions.length==1?'':'s');
     if(r.data.ersteller_name)meta+=' · von '+r.data.ersteller_name;
-    $('#tp-view-meta').text(meta);
+    var uh=tpUmfangHtml(tpUmfang(r.data.sessions));
+    $('#tp-view-meta').html(esc(meta)+(uh?'<div class="tp-umfang tp-umfang-ansicht"><span class="tp-u-label">Umfang</span>'+uh+'</div>':''));
     var h='';
     $.each(r.data.sessions,function(i,s){
+      var sm=tpSessionMeter(s.anzahl,s.strecke), ab=parseInt(s.abgang,10)||0;
       h+='<div style="border-bottom:1px solid #e2e8f0;padding:12px 0'+(i===0?';border-top:1px solid #e2e8f0':'')+'">'
         +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">'
         +'<strong>'+(i+1)+'. '+esc([s.anzahl,s.strecke].filter(Boolean).join(' · '))+'</strong>'
+        +(ab?'<span class="tp-chip">&#9201; Abgang '+tpSekInZeit(ab)+'</span>':'')
+        +tpIntChip(s.intensitaet)
+        +(sm?'<span class="tp-chip tp-chip-m">'+tpMeterText(sm)+'</span>':'')
         +(s.ausruestung?'<span class="i-muted" style="font-size:12px">Ausrüstung: '+esc(s.ausruestung)+'</span>':'')
         +'</div>';
       if(s.beschreibung)h+='<div style="white-space:pre-wrap;margin-top:6px;font-size:14px;line-height:1.5">'+esc(s.beschreibung)+'</div>';
@@ -15051,6 +15372,11 @@ function tpvUebungHtml(s,i,gross,spurIdx,gesamt){
       +'<span>von '+tpvZwei(gesamt)+' Übungen</span></div>';
   }
   h+='<div class="tpv-haupt">'+esc(tpvHauptzeile(s))+'</div>';
+  /* Abgang und Intensität gross neben der Übung — am Beckenrand die
+     wichtigste Angabe nach der Strecke. */
+  var vab=parseInt(s.abgang,10)||0;
+  if(vab||s.intensitaet)h+='<div class="tpv-meta tpv-abgang">'+(vab?'<span class="tpv-ab">Abgang '+tpSekInZeit(vab)+'</span>':'')
+    +(s.intensitaet?'<span class="tpv-int tp-int-'+esc(s.intensitaet)+'">'+esc(s.intensitaet==='TECH'?'Technik':s.intensitaet)+'</span>':'')+'</div>';
   if(s.ausruestung)h+='<div class="tpv-meta"><span class="tpv-ausr">'+esc(s.ausruestung)+'</span></div>';
   if(s.beschreibung)h+='<div class="tpv-text">'+esc(s.beschreibung)+'</div>';
   // Kommentare sind Notizen für die Trainerin/den Trainer — in der
@@ -16127,12 +16453,29 @@ function tpPdfErzeugen(d,logo){
     if(y+need>283){doc.addPage();y=16;}
   }
   head();
+  var pu=tpUmfang(d.sessions);
+  if(pu.gesamt){
+    var lz=[]; $.each(TP_LAGE_REIHE,function(_,l){ if(pu.lagen[l])lz.push(TP_LAGE[l]+' '+tpMeterText(pu.lagen[l]).replace('\u00a0',' ')); });
+    doc.setFontSize(10);doc.setFont(undefined,'bold');
+    doc.text('Umfang: '+tpMeterText(pu.gesamt).replace('\u00a0',' ')+(lz.length>1?'  ('+lz.join(' · ')+')':''),M,y);
+    doc.setFont(undefined,'normal');y+=7;
+  }
 
   $.each(d.sessions,function(i,s){
     pageBreak(14);
     doc.setFontSize(12);doc.setFont(undefined,'bold');
     doc.text((i+1)+'. '+[s.anzahl,s.strecke].filter(Boolean).join(' · '),M,y);
     y+=6;
+    var pab=parseInt(s.abgang,10)||0, pm=tpSessionMeter(s.anzahl,s.strecke), pz=[];
+    if(pab)pz.push('Abgang '+tpSekInZeit(pab));
+    if(s.intensitaet)pz.push(TP_INT[s.intensitaet]?TP_INT[s.intensitaet]+(s.intensitaet==='TECH'?'':' ('+s.intensitaet+')'):s.intensitaet);
+    if(pm)pz.push(tpMeterText(pm).replace('\u00a0',' '));
+    if(pz.length){
+      pageBreak(5);
+      doc.setFontSize(9.5);doc.setFont(undefined,'bold');doc.setTextColor(30,64,175);
+      doc.text(pz.join('  ·  '),M,y);
+      doc.setTextColor(25,25,25);doc.setFont(undefined,'normal');y+=5;
+    }
     if(s.ausruestung){
       doc.setFontSize(9);doc.setFont(undefined,'italic');doc.setTextColor(90);
       pageBreak(5);

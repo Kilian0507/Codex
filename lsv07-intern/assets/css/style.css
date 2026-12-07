@@ -3812,6 +3812,11 @@ label.mwke-dok-upload,label.mwke-dok-ersetzen{cursor:pointer;margin:0}
   font-size:calc(clamp(31px,4vw,76px) * var(--tpv-skala));
 }
 .tpv-meta{margin-top:clamp(8px,1.1vh,15px)}
+.tpv-abgang{display:flex;flex-wrap:wrap;gap:clamp(6px,.6vw,12px);align-items:center}
+.tpv-ab{font-weight:700;letter-spacing:-.01em;font-size:calc(clamp(18px,1.9vw,38px) * var(--tpv-skala))}
+.tpv-int{display:inline-flex;align-items:center;border-radius:999px;border:1px solid transparent;font-weight:700;
+  padding:calc(clamp(4px,.5vh,8px) * var(--tpv-skala)) calc(clamp(10px,.9vw,18px) * var(--tpv-skala));
+  font-size:calc(clamp(14px,1.25vw,25px) * var(--tpv-skala))}
 .tpv-ausr{
   display:inline-flex; align-items:center;
   background:var(--tpv-blau-weich); color:var(--tpv-blau-tief);
@@ -4240,6 +4245,84 @@ label.mwke-dok-upload,label.mwke-dok-ersetzen{cursor:pointer;margin:0}
   font-size:11px; font-weight:700; letter-spacing:.4px;
   text-transform:uppercase; color:var(--c-blue-dark);
 }
+
+/* ── 9.26.0: Sessions eingeklappt, eine Zeile je Session ───────────── */
+.i-tp-session-row{padding:6px 8px 6px 10px;margin-bottom:8px}
+.i-tp-session-row .i-tp-session-kopf{margin:0;padding:0;border-bottom:0;align-items:center}
+.i-tp-session-row.offen .i-tp-session-kopf{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--c-line)}
+.tp-s-umschalten{
+  flex:1; min-width:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  background:none; border:0; padding:6px 2px; margin:0; cursor:pointer; text-align:left;
+  color:var(--c-text); font:inherit;
+}
+.tp-s-umschalten:focus-visible{outline:2px solid var(--c-blue);outline-offset:2px;border-radius:6px}
+.tp-s-umschalten .tp-session-nr{
+  flex-shrink:0; min-width:24px; height:24px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center;
+  background:var(--c-blue); color:#fff; font-size:12px; font-weight:700;
+}
+.tp-s-titel{font-weight:600;font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.tp-s-titel.tp-s-leer{color:var(--c-text-3);font-weight:500;font-style:italic}
+.tp-s-chips{display:inline-flex;flex-wrap:wrap;gap:4px}
+.tp-s-pfeil{margin-left:auto;color:var(--c-text-3);transition:transform .16s ease;font-size:12px}
+.i-tp-session-row.offen .tp-s-pfeil{transform:rotate(180deg)}
+.tp-s-aktionen{display:flex;gap:4px;flex-shrink:0}
+.tp-s-aktionen .i-btn{min-width:32px;padding-left:8px;padding-right:8px}
+.i-tp-session-inhalt{display:none}
+.i-tp-session-row.offen .i-tp-session-inhalt{display:block}
+.tp-s-raster{display:grid;grid-template-columns:minmax(70px,.8fr) minmax(140px,2fr) minmax(80px,.9fr) minmax(120px,1.3fr);gap:8px}
+.tp-s-feld{display:block;margin:0 0 8px}
+.tp-s-feld .i-lbl{margin-top:0}
+.tp-s-feld .i-ctl{margin:0}
+.tp-s-extras{margin-top:4px;border-top:1px dashed var(--c-line);padding-top:6px}
+.tp-s-extras>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--c-text-2);padding:4px 0}
+.tp-s-extras-info{font-weight:400;color:var(--c-text-3)}
+.tp-s-fuss{display:flex;justify-content:flex-end;margin-top:8px}
+@media (max-width:600px){
+  .tp-s-raster{grid-template-columns:1fr 2fr}
+  .tp-s-aktionen .tp-session-kopie,.tp-s-pfeil{display:none}
+  .tp-undo-txt,.tp-tipp{display:none}
+}
+.tp-chip{
+  display:inline-flex; align-items:center; gap:3px; white-space:nowrap;
+  font-size:11.5px; font-weight:600; line-height:1; padding:4px 8px; border-radius:999px;
+  background:var(--c-white); border:1px solid var(--c-line); color:var(--c-text-2);
+}
+.tp-chip-m{color:var(--c-blue-dark)}
+.tp-chip-ex{color:var(--c-text-3)}
+/* Intensität: von ruhig (grün) bis Sprint (rot). */
+.tp-int-REKOM{background:#e8f6ee;border-color:#bfe5cd;color:#1d6b3a}
+.tp-int-GA1{background:#e6f2ff;border-color:#bcd8fb;color:#1e4f9a}
+.tp-int-GA2{background:#e9e8ff;border-color:#cbc8fb;color:#3d35a8}
+.tp-int-EB{background:#fff3df;border-color:#f6d9a6;color:#8a5300}
+.tp-int-SA{background:#ffe9e0;border-color:#f8c6b2;color:#a23a12}
+.tp-int-S{background:#ffe3e6;border-color:#f6b7bf;color:#a3122a}
+.tp-int-TECH{background:#eef0f3;border-color:#d5dae2;color:#3b4554}
+/* Umfang-Leiste im Editor und in der Ansicht */
+.tp-umfang{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--c-blue-soft);font-size:13px}
+.tp-umfang[hidden]{display:none}
+.tp-u-label{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--c-text-3)}
+.tp-u-gesamt{font-size:15px;color:var(--c-blue-dark)}
+.tp-u-lage{color:var(--c-text-2);margin-right:8px}
+.tp-u-ohne{color:var(--c-text-3);font-style:italic}
+.tp-umfang-ansicht{margin-top:8px}
+.tp-undo{display:inline-flex;gap:6px;margin-left:auto;margin-right:10px}
+.tp-undo .i-btn[disabled]{opacity:.45;cursor:default}
+/* Planliste: eine Zeile je Plan */
+.tp-liste{display:flex;flex-direction:column;border:1px solid var(--c-line);border-radius:12px;overflow:hidden;margin-top:12px;background:var(--c-white)}
+.tp-zeile{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--c-line-soft)}
+.tp-zeile:first-child{border-top:0}
+.tp-zeile:hover{background:var(--c-dark-soft)}
+.tp-zeile-haupt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;background:none;border:0;padding:4px 0;text-align:left;cursor:pointer;font:inherit;color:var(--c-text)}
+.tp-zeile-korb .tp-zeile-haupt{cursor:default}
+.tp-zeile-titel{font-weight:600;font-size:14.5px}
+.tp-zeile-meta{font-size:12px;color:var(--c-text-3)}
+.tp-zeile-akt{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:600px){ .tp-zeile{flex-direction:column;align-items:stretch} .tp-zeile-akt{justify-content:flex-start} }
+.tp-korb-zahl{display:inline-block;min-width:18px;padding:1px 6px;border-radius:999px;background:var(--c-dark-soft);font-size:11px;text-align:center}
+.tp-rueck{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--c-blue-soft);border:1px solid var(--c-line);font-size:13.5px}
+.tp-rueck[hidden]{display:none}
+.tp-rueck>span{flex:1;min-width:0}
+.tp-rueck-zu{background:none;border:0;cursor:pointer;color:var(--c-text-3);font-size:14px;padding:4px}
 
 /* ════════ MANNSCHAFTSBUCH ════════════════════════════════════════
    Ein Trainingstag auf einer Seite. Alles, was täglich gebraucht
