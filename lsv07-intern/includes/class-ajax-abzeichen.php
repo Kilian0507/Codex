@@ -137,7 +137,7 @@ class LSV07I_Ajax_Abzeichen {
     // ── Bild-Ablage ──────────────────────────────────────────────────────
     public static function ordner() {
         $up   = wp_upload_dir();
-        $priv = trailingslashit( $up['basedir'] ) . 'lsv07i-private';
+        $priv = LSV07I_OD_Dateien::privat();
         $dir  = $priv . '/abzeichen';
         if ( ! is_dir( $dir ) ) wp_mkdir_p( $dir );
         if ( ! file_exists( $priv . '/.htaccess' ) ) {

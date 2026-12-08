@@ -145,7 +145,7 @@ class LSV07I_Ajax_Tickets {
     /** Speicherpfad für Anhänge (geschützt). */
     private static function uploads_dir() {
         $up = wp_upload_dir();
-        $base = trailingslashit( $up['basedir'] ) . 'lsv07i-private/tickets';
+        $base = LSV07I_OD_Dateien::privat() . '/tickets';
         if ( ! is_dir( $base ) ) {
             wp_mkdir_p( $base );
             // .htaccess + index.html zum Schutz (analog zu schwimmer-dateien)

@@ -7,6 +7,7 @@ class LSV07I_Cron {
         add_action( 'lsv07i_anwesenheit_check', [ __CLASS__, 'check_anwesenheit' ] );
         add_action( 'lsv07i_attest_check',      [ __CLASS__, 'check_attest' ] );
         add_action( 'lsv07i_wk_erinnerung_check', [ 'LSV07I_Ajax_Wettkampf', 'cron_erinnerungen' ] );
+        add_action( 'lsv07i_od_teile_zusammen', [ 'LSV07I_OD_Tabellen', 'teile_zusammen' ] );
 
         if ( ! wp_next_scheduled( 'lsv07i_anwesenheit_check' ) ) {
             wp_schedule_event( time(), 'hourly', 'lsv07i_anwesenheit_check' );
@@ -15,13 +16,16 @@ class LSV07I_Cron {
             // Täglich morgens um 8 Uhr (grob)
             wp_schedule_event( strtotime( 'tomorrow 8:00' ), 'daily', 'lsv07i_attest_check' );
         }
+        if ( LSV07I_OD_Tabellen::modus() === 'onedrive' && ! wp_next_scheduled( 'lsv07i_od_teile_zusammen' ) ) {
+            wp_schedule_event( time() + 600, 'hourly', 'lsv07i_od_teile_zusammen' );
+        }
         if ( ! wp_next_scheduled( 'lsv07i_wk_erinnerung_check' ) ) {
             wp_schedule_event( strtotime( 'tomorrow 7:00' ), 'daily', 'lsv07i_wk_erinnerung_check' );
         }
     }
 
     public static function unschedule() {
-        foreach ( [ 'lsv07i_anwesenheit_check', 'lsv07i_attest_check', 'lsv07i_wk_erinnerung_check', 'lsv07i_fusion_aufraeumen', 'lsv07i_tp_papierkorb_leeren', 'lsv07i_backup_aufraeumen' ] as $hook ) {
+        foreach ( [ 'lsv07i_anwesenheit_check', 'lsv07i_attest_check', 'lsv07i_wk_erinnerung_check', 'lsv07i_fusion_aufraeumen', 'lsv07i_tp_papierkorb_leeren', 'lsv07i_backup_aufraeumen', 'lsv07i_od_teile_zusammen' ] as $hook ) {
             $ts = wp_next_scheduled( $hook );
             if ( $ts ) wp_unschedule_event( $ts, $hook );
         }

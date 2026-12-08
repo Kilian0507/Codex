@@ -724,7 +724,7 @@ class LSV07I_Privacy {
     private static function privat_dir() {
         $up = wp_upload_dir( null, false );
         if ( ! empty( $up['error'] ) || empty( $up['basedir'] ) ) return '';
-        return trailingslashit( $up['basedir'] ) . 'lsv07i-private/';
+        return LSV07I_OD_Dateien::privat() . '/';
     }
 
     /** Eine Datei in einem Unterordner löschen. Nur der reine Dateiname zählt. */

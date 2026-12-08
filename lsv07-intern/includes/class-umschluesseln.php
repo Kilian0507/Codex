@@ -48,7 +48,7 @@ class LSV07I_Umschluesseln {
     public static function ordner() {
         $up = wp_upload_dir( null, false );
         if ( ! empty( $up['error'] ) || empty( $up['basedir'] ) ) return '';
-        return rtrim( $up['basedir'], '/' ) . '/lsv07i-private';
+        return LSV07I_OD_Dateien::privat();
     }
 
     /** Läuft das hier? Nur mit einem brauchbaren Hauptschlüssel. */

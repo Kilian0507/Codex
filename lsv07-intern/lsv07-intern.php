@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.27.0
+ * Version:     9.28.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.27.0' );
+define( 'LSV07I_VERSION',  '9.28.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -71,8 +71,11 @@ require_once LSV07I_DIR . 'includes/class-tp-dateien.php';
 require_once LSV07I_DIR . 'includes/class-ajax-trainingsplan.php';
 require_once LSV07I_DIR . 'includes/class-ajax-tp-vorlage.php';
 require_once LSV07I_DIR . 'includes/class-ajax-tp-planung.php';
-require_once LSV07I_DIR . 'includes/class-backup.php';
-require_once LSV07I_DIR . 'includes/class-ajax-backup.php';
+require_once LSV07I_DIR . 'includes/class-od-graph.php';
+require_once LSV07I_DIR . 'includes/class-od-tabellen.php';
+require_once LSV07I_DIR . 'includes/class-od-dateien.php';
+require_once LSV07I_DIR . 'includes/class-od-umzug.php';
+require_once LSV07I_DIR . 'includes/class-od-browser.php';
 require_once LSV07I_DIR . 'includes/class-ajax-benachrichtigung.php';
 require_once LSV07I_DIR . 'includes/class-nachrichten-altdaten.php';
 require_once LSV07I_DIR . 'includes/class-ajax-home.php';
@@ -113,6 +116,11 @@ require_once LSV07I_DIR . 'includes/class-ajax-import.php';
 require_once LSV07I_DIR . 'includes/class-shortcode.php';
 require_once LSV07I_DIR . 'includes/class-cron.php';
 require_once LSV07I_DIR . 'includes/class-privacy.php';
+
+/* Speicherort OneDrive (9.28.0): Ist er eingeschaltet, übernimmt die
+   Tabellen-Schicht ab hier alle Abfragen auf die Tabellen des Plugins. */
+LSV07I_OD_Tabellen::start();
+LSV07I_OD_Dateien::start();
 
 register_activation_hook( __FILE__, [ 'LSV07I_DB',          'install'      ] );
 register_activation_hook( __FILE__, [ 'LSV07I_Roles',       'create_roles' ] );
@@ -1136,7 +1144,8 @@ add_action( 'plugins_loaded', function () {
     LSV07I_Ajax_Trainingsplan::init();
     LSV07I_Ajax_TP_Vorlage::init();
     LSV07I_Ajax_TP_Planung::init();
-    LSV07I_Ajax_Backup::init();
+    LSV07I_OD_Umzug::init();
+    LSV07I_OD_Browser::init();
     LSV07I_Ajax_Benachrichtigung::init();
     LSV07I_Ajax_Home::init();
     LSV07I_Ajax_Profil::init();
