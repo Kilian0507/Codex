@@ -1455,6 +1455,7 @@ if($cT||$cV):
   <?php if($_adm):            lsv07i_subtab('imp',   'i-p-adm-import',      'Daten einlesen');endif;?>
   <?php if($_adm):            lsv07i_subtab('imp',   'i-p-adm-personen-csv','Personen-Assistent');endif;?>
   <?php if($_adm):            lsv07i_subtab('imp',   'i-p-adm-import-bz',   'Bestzeiten');   endif;?>
+  <?php if($_adm && current_user_can('manage_options')): lsv07i_subtab('imp','i-p-adm-backup','Backup'); endif;?>
   <?php if($T('adm_rechte')): lsv07i_subtab('rechte','i-p-adm-rechte',      'Rechte');       endif;?>
   <?php if($T('adm_saison')): lsv07i_subtab('verein','i-p-adm-saison',      'Saisons');      endif;?>
   <?php if($_adm):            lsv07i_subtab('verein','i-p-adm-mannschaften','Mannschaften'); endif;?>
@@ -1912,6 +1913,48 @@ if($cT||$cV):
     VERSCHIEBEN hiesse, ihn dem Schwimmwart wegzunehmen: Der
     Admin-Bereich steht ihm nicht offen, der Bestzeiten-Reiter schon.
     Also steht hier der Weg dorthin. */ ?>
+<?php /* Backup (9.28.0): Sicherung und Wiederherstellung des ganzen
+   internen Bereichs. Nur WordPress-Administration; jeder Schritt mit dem
+   eigenen WordPress-Passwort. */ ?>
+ <?php if($_adm && current_user_can('manage_options')):?>
+ <div id="i-p-adm-backup" class="i-panel" style="display:none">
+  <div class="i-card bk-karte">
+   <div class="i-card-hd">Backup erstellen</div>
+   <div class="i-card-bd">
+    <p class="bk-text">Sichert den ganzen internen Bereich: alle Tabellen und Einstellungen sowie alle hochgeladenen Dateien (Atteste, PDFs, Dokumente, Profilbilder, Anhänge). Die WordPress-Konten selbst gehören nicht dazu.</p>
+    <div class="i-notice bk-hinweis">Die Datei ist mit deinem <strong>Backup-Passwort</strong> verschlüsselt und zusätzlich an den <strong>Tresor-Schlüssel dieses Servers</strong> gebunden. Ohne beides lässt sie sich nicht öffnen — auch nicht von uns. Passwort gut aufbewahren: Ohne es ist das Backup wertlos. Nach einem Serverwechsel braucht die Wiederherstellung die Notfallkopie des Tresor-Schlüssels (Admin → Verein → Konfiguration → Datensicherheit).</div>
+    <div class="bk-felder">
+     <label class="bk-feld"><span class="i-lbl">Backup-Passwort <span class="i-lbl-hint" style="display:inline">(mindestens 12 Zeichen)</span></span><input type="password" id="bk-pw" class="i-ctl" autocomplete="new-password" data-no-save></label>
+     <label class="bk-feld"><span class="i-lbl">Backup-Passwort wiederholen</span><input type="password" id="bk-pw2" class="i-ctl" autocomplete="new-password" data-no-save></label>
+     <label class="bk-feld"><span class="i-lbl">Dein WordPress-Passwort</span><input type="password" id="bk-wp" class="i-ctl" autocomplete="current-password" data-no-save></label>
+    </div>
+    <button type="button" id="bk-export" class="i-btn i-btn-p">Backup erstellen und herunterladen</button>
+    <div id="bk-export-erg" class="bk-erg" hidden></div>
+   </div>
+  </div>
+
+  <div class="i-card bk-karte" style="margin-top:16px">
+   <div class="i-card-hd">Backup wiederherstellen</div>
+   <div class="i-card-bd">
+    <div class="i-notice i-notice-r bk-hinweis"><strong>Achtung:</strong> Die Wiederherstellung ersetzt den ganzen jetzigen Stand des internen Bereichs durch den Stand aus der Datei. Vorher wird der jetzige Stand automatisch gesichert (mit demselben Backup-Passwort) — er steht danach unten zum Herunterladen.</div>
+    <div class="bk-felder">
+     <label class="bk-feld bk-feld-breit"><span class="i-lbl">Backup-Datei (.lsv07bak)</span><input type="file" id="bk-datei" class="i-ctl" accept=".lsv07bak"></label>
+     <label class="bk-feld"><span class="i-lbl">Backup-Passwort</span><input type="password" id="bk-r-pw" class="i-ctl" autocomplete="off" data-no-save></label>
+     <label class="bk-feld"><span class="i-lbl">Dein WordPress-Passwort</span><input type="password" id="bk-r-wp" class="i-ctl" autocomplete="current-password" data-no-save></label>
+    </div>
+    <button type="button" id="bk-pruefen" class="i-btn i-btn-g">Hochladen und prüfen</button>
+    <div class="bk-fortschritt" id="bk-fortschritt" hidden><span></span></div>
+    <div id="bk-vorschau" class="bk-vorschau" hidden></div>
+   </div>
+  </div>
+
+  <div class="i-card bk-karte" style="margin-top:16px">
+   <div class="i-card-hd">Sicherungen vor einer Wiederherstellung</div>
+   <div class="i-card-bd" id="bk-liste"><div class="i-laedt i-spin">Wird geladen…</div></div>
+  </div>
+ </div>
+ <?php endif;?>
+
  <div id="i-p-adm-import-bz" class="i-panel" style="display:none">
   <div class="i-card" style="max-width:640px">
    <div class="i-card-hd">Bestzeiten einlesen</div>

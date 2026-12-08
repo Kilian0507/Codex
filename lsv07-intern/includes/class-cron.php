@@ -21,7 +21,7 @@ class LSV07I_Cron {
     }
 
     public static function unschedule() {
-        foreach ( [ 'lsv07i_anwesenheit_check', 'lsv07i_attest_check', 'lsv07i_wk_erinnerung_check', 'lsv07i_fusion_aufraeumen', 'lsv07i_tp_papierkorb_leeren' ] as $hook ) {
+        foreach ( [ 'lsv07i_anwesenheit_check', 'lsv07i_attest_check', 'lsv07i_wk_erinnerung_check', 'lsv07i_fusion_aufraeumen', 'lsv07i_tp_papierkorb_leeren', 'lsv07i_backup_aufraeumen' ] as $hook ) {
             $ts = wp_next_scheduled( $hook );
             if ( $ts ) wp_unschedule_event( $ts, $hook );
         }

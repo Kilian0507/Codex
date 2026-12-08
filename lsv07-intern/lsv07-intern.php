@@ -71,6 +71,8 @@ require_once LSV07I_DIR . 'includes/class-tp-dateien.php';
 require_once LSV07I_DIR . 'includes/class-ajax-trainingsplan.php';
 require_once LSV07I_DIR . 'includes/class-ajax-tp-vorlage.php';
 require_once LSV07I_DIR . 'includes/class-ajax-tp-planung.php';
+require_once LSV07I_DIR . 'includes/class-backup.php';
+require_once LSV07I_DIR . 'includes/class-ajax-backup.php';
 require_once LSV07I_DIR . 'includes/class-ajax-benachrichtigung.php';
 require_once LSV07I_DIR . 'includes/class-nachrichten-altdaten.php';
 require_once LSV07I_DIR . 'includes/class-ajax-home.php';
@@ -1134,6 +1136,7 @@ add_action( 'plugins_loaded', function () {
     LSV07I_Ajax_Trainingsplan::init();
     LSV07I_Ajax_TP_Vorlage::init();
     LSV07I_Ajax_TP_Planung::init();
+    LSV07I_Ajax_Backup::init();
     LSV07I_Ajax_Benachrichtigung::init();
     LSV07I_Ajax_Home::init();
     LSV07I_Ajax_Profil::init();

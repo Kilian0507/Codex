@@ -1903,6 +1903,7 @@ $(document).on('click','.i-tab',function(){
   // Admin: Benachrichtigungen
   if(panelId==='i-p-adm-ben'){loadBenAdmin();}
   if(panelId==='i-p-adm-stammdaten'){loadAdmStammdaten();}
+  if(panelId==='i-p-adm-backup'){bkListe();}
   if(panelId==='i-p-adm-log'){$('#log-laden').trigger('click');}
   if(panelId==='i-p-adm-saison'){loadSaisons();}
   if(panelId==='i-p-adm-sl'){loadAdmSl();}
@@ -17084,6 +17085,132 @@ function tpPdfErzeugen(d,logo){
   doc.save('Trainingsplan_'+String(d.titel||'plan').replace(/[^a-z0-9äöüß]+/gi,'_')+'.pdf');
   toast('Trainingsplan als PDF erstellt.');
 }
+
+/* ══ BACKUP (seit 9.28.0): Sicherung und Wiederherstellung ══════════════
+   Export: Der Server schreibt die verschlüsselte Datei, der Browser lädt
+   sie über ein Einmal-Kennzeichen herunter. Wiederherstellen: Datei in
+   1-MB-Teilen hochladen (passt zu jeder PHP-Grenze), ganz prüfen lassen,
+   Übersicht zeigen, mit dem Wort „WIEDERHERSTELLEN" bestätigen. Die
+   Passwörter bleiben nur in den Feldern und werden danach geleert. */
+var BK={upload:null,geprueft:false,laeuft:false};
+var BK_TEIL=1048576;
+function bkGroesse(b){ b=+b||0; if(b<1024)return b+' B'; if(b<1048576)return (b/1024).toFixed(0)+' KB'; if(b<1073741824)return (b/1048576).toFixed(1).replace('.',',')+' MB'; return (b/1073741824).toFixed(2).replace('.',',')+' GB'; }
+function bkZahl(n){ return String(+n||0).replace(/\B(?=(\d{3})+(?!\d))/g,'.'); }
+function bkDownload(params){
+  var u=LSV07I.ajax_url+'?action=lsv07i_backup_download&nonce='+encodeURIComponent(LSV07I.nonce);
+  $.each(params,function(k,v){ u+='&'+k+'='+encodeURIComponent(v); });
+  var a=document.createElement('a'); a.href=u; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();
+}
+function bkListe(){
+  ajax('lsv07i_backup_liste').done(function(r){
+    if(!r||!r.success){ $('#bk-liste').html('<span class="i-muted">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</span>'); return; }
+    if(!r.data.kann){ $('#bk-export,#bk-pruefen').prop('disabled',true); $('#bk-export-erg').prop('hidden',false).html('<div class="i-notice i-notice-r">Sicherungen gehen auf diesem Server gerade nicht: Der Tresor-Schlüssel oder libsodium fehlt.</div>'); }
+    var l=r.data.dateien||[];
+    if(!l.length){ $('#bk-liste').html('<div class="i-hint">Keine. Vor jeder Wiederherstellung entsteht hier automatisch eine Sicherung des Stands davor (die letzten 3 bleiben).</div>'); return; }
+    var h='<div class="tp-liste">';
+    $.each(l,function(_,f){
+      h+='<div class="tp-zeile"><div class="tp-zeile-haupt"><span class="tp-zeile-titel">Stand vor der Wiederherstellung am '+esc(pdfDe(f.name.substr(22,4)+'-'+f.name.substr(26,2)+'-'+f.name.substr(28,2)))+' '+esc(f.name.substr(31,2)+':'+f.name.substr(33,2))+'</span>'
+        +'<span class="tp-zeile-meta">'+esc(bkGroesse(f.groesse))+' · verschlüsselt mit dem damals eingegebenen Backup-Passwort</span></div>'
+        +'<div class="tp-zeile-akt"><button type="button" class="i-btn i-btn-g i-btn-sm bk-vor-dl" data-name="'+esc(f.name)+'">Herunterladen</button>'
+        +'<button type="button" class="i-btn i-btn-r i-btn-sm bk-vor-weg" data-name="'+esc(f.name)+'">Löschen</button></div></div>';
+    });
+    $('#bk-liste').html(h+'</div>');
+  });
+}
+$(document).on('click','.bk-vor-dl',function(){ bkDownload({datei:$(this).data('name')}); });
+$(document).on('click','.bk-vor-weg',function(){
+  if(!confirm('Diese Sicherung endgültig löschen?'))return;
+  ajax('lsv07i_backup_loeschen',{datei:$(this).data('name')}).done(function(r){ if(r&&r.success){ toast('Sicherung gelöscht.'); bkListe(); } else toast((r&&r.data&&r.data.message)||'Fehler.','err'); });
+});
+
+$('#bk-export').on('click',function(){
+  var pw=$('#bk-pw').val(), pw2=$('#bk-pw2').val(), wp=$('#bk-wp').val();
+  if(pw.length<12){ feldFehler('Das Backup-Passwort braucht mindestens 12 Zeichen.','#bk-pw'); return; }
+  if(pw!==pw2){ feldFehler('Die beiden Backup-Passwörter stimmen nicht überein.','#bk-pw2'); return; }
+  if(!wp){ feldFehler('Bitte dein WordPress-Passwort eingeben.','#bk-wp'); return; }
+  var $b=$(this).beschaeftigt('Backup wird erstellt… (kann dauern)');
+  $('#bk-export-erg').prop('hidden',true).empty();
+  ajax('lsv07i_backup_export',{passwort:pw,passwort2:pw2,wp_passwort:wp},{timeout:0}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+    $('#bk-pw,#bk-pw2,#bk-wp').val('');
+    var s=r.data.zusammenfassung;
+    $('#bk-export-erg').prop('hidden',false).html('<div class="i-notice i-notice-g">Backup erstellt: '+bkZahl(s.tabellen)+' Tabellen, '+bkZahl(s.zeilen)+' Zeilen, '+bkZahl(s.optionen)+' Einstellungen, '+bkZahl(s.dateien)+' Dateien ('+esc(bkGroesse(s.bytes))+'). Datei: '+esc(bkGroesse(s.groesse))+'. Der Download startet — die Datei liegt danach nicht mehr auf dem Server.</div>');
+    bkDownload({id:r.data.id});
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei('Backup erstellen und herunterladen'); });
+});
+
+/* Datei in Teilen hochladen; ruft fertig(upload_id) oder zeigt den Fehler. */
+function bkHochladen(datei,fertig){
+  var total=Math.max(1,Math.ceil(datei.size/BK_TEIL)), id='', i=0;
+  var $f=$('#bk-fortschritt').prop('hidden',false);
+  var schritt=function(){
+    var fd=new FormData();
+    fd.append('action','lsv07i_backup_upload'); fd.append('nonce',LSV07I.nonce);
+    fd.append('upload_id',id); fd.append('index',i); fd.append('total',total);
+    fd.append('teil',datei.slice(i*BK_TEIL,Math.min(datei.size,(i+1)*BK_TEIL)),'teil');
+    $.ajax({url:LSV07I.ajax_url,type:'POST',data:fd,processData:false,contentType:false,dataType:'json',timeout:120000}).done(function(r){
+      if(!r||!r.success){ $f.prop('hidden',true); toast((r&&r.data&&r.data.message)||'Upload fehlgeschlagen.','err'); fertig(null); return; }
+      id=r.data.upload_id; i++;
+      $f.find('span').css('width',Math.round(i*100/total)+'%').text(Math.round(i*100/total)+' %');
+      if(i<total) schritt(); else { $f.prop('hidden',true); fertig(id); }
+    }).fail(function(xhr){ $f.prop('hidden',true); toast('Upload fehlgeschlagen: '+errMsg(xhr),'err'); fertig(null); });
+  };
+  $f.find('span').css('width','0%').text('0 %');
+  schritt();
+}
+$('#bk-datei').on('change',function(){ BK.upload=null; BK.geprueft=false; $('#bk-vorschau').prop('hidden',true).empty(); });
+$('#bk-pruefen').on('click',function(){
+  var datei=$('#bk-datei')[0].files&&$('#bk-datei')[0].files[0];
+  var pw=$('#bk-r-pw').val(), wp=$('#bk-r-wp').val();
+  if(!datei){ feldFehler('Bitte die Backup-Datei wählen.','#bk-datei'); return; }
+  if(!/\.lsv07bak$/i.test(datei.name)){ feldFehler('Das ist keine Backup-Datei (.lsv07bak).','#bk-datei'); return; }
+  if(!pw){ feldFehler('Bitte das Backup-Passwort eingeben.','#bk-r-pw'); return; }
+  if(!wp){ feldFehler('Bitte dein WordPress-Passwort eingeben.','#bk-r-wp'); return; }
+  var $b=$(this).beschaeftigt('Wird hochgeladen…');
+  $('#bk-vorschau').prop('hidden',true).empty();
+  var pruefen=function(id){
+    if(!id){ $b.frei('Hochladen und prüfen'); return; }
+    BK.upload=id; $b.text('Wird geprüft…');
+    ajax('lsv07i_backup_pruefen',{upload_id:id,passwort:pw,wp_passwort:wp},{timeout:0}).done(function(r){
+      if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+      BK.geprueft=true; bkVorschau(r.data);
+    }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei('Hochladen und prüfen'); });
+  };
+  if(BK.upload) pruefen(BK.upload); else bkHochladen(datei,pruefen);
+});
+function bkVorschau(d){
+  var k=d.kopf||{}, t=d.tabellen||{}, namen=Object.keys(t).sort();
+  var zeilen=$.map(namen,function(n){ return '<tr><td>'+esc(n)+'</td><td class="bk-zahl">'+bkZahl(t[n])+'</td></tr>'; }).join('');
+  $('#bk-vorschau').prop('hidden',false).html(
+    '<div class="i-notice i-notice-g">Die Sicherung ist vollständig, unverändert und mit diesem Passwort lesbar.</div>'
+    +'<dl class="bk-dl">'
+    +'<dt>Erstellt</dt><dd>'+esc(k.erstellt?new Date(k.erstellt).toLocaleString('de-DE'):'—')+(k.von?' von '+esc(k.von):'')+'</dd>'
+    +'<dt>Version</dt><dd>'+esc(k.plugin||'—')+'</dd>'
+    +'<dt>Website</dt><dd>'+esc(k.website||'—')+'</dd>'
+    +'<dt>Inhalt</dt><dd>'+bkZahl(namen.length)+' Tabellen, '+bkZahl(d.zeilen)+' Zeilen, '+bkZahl(d.optionen)+' Einstellungen, '+bkZahl(d.usermeta)+' Konto-Einstellungen, '+bkZahl(d.dateien)+' Dateien ('+esc(bkGroesse(d.bytes))+')</dd>'
+    +'</dl>'
+    +'<details class="bk-tabellen"><summary>Tabellen im Einzelnen</summary><table class="bk-tab"><tbody>'+zeilen+'</tbody></table></details>'
+    +'<label class="bk-feld bk-wort"><span class="i-lbl">Zum Bestätigen <strong>WIEDERHERSTELLEN</strong> eintippen</span><input type="text" id="bk-wort" class="i-ctl" autocomplete="off" data-no-save></label>'
+    +'<button type="button" id="bk-los" class="i-btn i-btn-r" disabled>Jetzt wiederherstellen</button>');
+}
+$(document).on('input','#bk-wort',function(){ $('#bk-los').prop('disabled',$(this).val()!=='WIEDERHERSTELLEN'); });
+$(document).on('click','#bk-los',function(){
+  if(!BK.upload||!BK.geprueft)return;
+  var pw=$('#bk-r-pw').val(), wp=$('#bk-r-wp').val();
+  if(!pw||!wp){ feldFehler('Bitte Backup- und WordPress-Passwort eingeben.',!pw?'#bk-r-pw':'#bk-r-wp'); return; }
+  if(!confirm('Den ganzen internen Bereich jetzt auf den Stand der Sicherung zurücksetzen?'))return;
+  var $b=$(this).beschaeftigt('Wird wiederhergestellt… bitte warten');
+  ajax('lsv07i_backup_wiederherstellen',{upload_id:BK.upload,passwort:pw,wp_passwort:wp,bestaetigung:$('#bk-wort').val()},{timeout:0}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); $b.frei('Jetzt wiederherstellen'); return; }
+    BK.upload=null; BK.geprueft=false;
+    $('#bk-r-pw,#bk-r-wp').val(''); $('#bk-datei').val('');
+    $('#bk-vorschau').html('<div class="i-notice i-notice-g"><strong>Wiederhergestellt.</strong> Der Stand davor ist als „'+esc(r.data.vor)+'" gesichert (unten).'
+      +(r.data.hinweis?'<br>'+esc(r.data.hinweis):'')+'<br>Bitte die Seite neu laden, damit überall der wiederhergestellte Stand angezeigt wird.</div>'
+      +'<button type="button" class="i-btn i-btn-p" id="bk-neu-laden">Seite neu laden</button>');
+    bkListe();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); $b.frei('Jetzt wiederherstellen'); });
+});
+$(document).on('click','#bk-neu-laden',function(){ location.reload(); });
 
 /* ══ BENACHRICHTIGUNGEN: Admin erstellt, jeder Nutzer sieht sie über
    die Glocke auf der Startseite und markiert sie als gelesen; Admin
