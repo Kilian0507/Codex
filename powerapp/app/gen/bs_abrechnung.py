@@ -110,7 +110,10 @@ def trainer():
             knopf('abBankOk', t('Speichern'), bank_speichern, Width='120'),
         ], Visible='!IsBlank(gIch) && gIch.IstTrainer'),
     ]
-    return seite(p, t('Abrechnung'), inhalt, onvisible=f'Set({bank}, LookUp(TrainerBank, Person.Id = gIch.ID))')
+    # Eigenen (leeren) Datensatz anlegen, damit die Verwaltung den Stundensatz eintragen kann — „nur eigene Einträge“ verlangt, dass der Trainer ihn selbst anlegt
+    ov = (f'Set({bank}, LookUp(TrainerBank, Person.Id = gIch.ID));\n'
+          f'If(IsBlank({bank}) && !IsBlank(gIch) && gIch.IstTrainer, Set({bank}, Patch(TrainerBank, Defaults(TrainerBank), {{Title: gIch.Title, Person: {{Id: gIch.ID, Value: gIch.Title}}, VorbereitungAktiv: false}})))')
+    return seite(p, t('Abrechnung'), inhalt, onvisible=ov)
 
 
 def detail():

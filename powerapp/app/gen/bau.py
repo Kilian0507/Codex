@@ -15,9 +15,9 @@ from modell import LISTEN, alle_spalten
 from stil import MENUE
 
 # Bereiche (Reihenfolge = Menü-Reihenfolge)
-import bs_start, bs_personen, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_tp, bs_abrechnung, bs_verein
+import bs_start, bs_personen, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_tp, bs_abrechnung, bs_verwaltung, bs_verein
 
-BEREICHE = [bs_start, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_tp, bs_abrechnung, bs_personen, bs_verein]
+BEREICHE = [bs_start, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_tp, bs_abrechnung, bs_personen, bs_verein, bs_verwaltung]
 
 ZIEL = os.path.join(HIER, '..', 'Src')
 PRUEF = os.path.join(HIER, '..', 'pruefung')
@@ -128,6 +128,8 @@ def typen_schreiben(bildschirme):
     for n, l in LISTEN.items():
         sp = {s['intern']: (s['typ'] + ('*' if s.get('opt', {}).get('mehrfach') else '')) for s in l['spalten']}
         sp.update({'ID': 'zahl', 'Title': 'text', 'Created': 'zeitpunkt', 'Modified': 'zeitpunkt', 'Created By': 'person', 'Modified By': 'person'})
+        if n == 'Tickets':
+            sp['Attachments'] = 'anhaenge'
         if l['bibliothek']:
             sp.update({'Name': 'text', '{Name}': 'text', '{Link}': 'text', 'Link to item': 'text', 'File name with extension': 'text'})
         listen[n] = sp
@@ -162,7 +164,7 @@ FullName Picture Department JobTitle Message Kind Count Result Value Vorstand Re
 
 # Felder von Ergebnissen, die keine Liste kennt (Fehler, Benutzer, Abläufe)
 DATENSATZ_FELDER = '''Message Kind Source Observed Details HttpResponse HttpStatusCode Mail DisplayName FullName Email vorstand rechte ok fehler
-daten url text Name Value Id Language Image p a bis name telefon email'''.split()
+daten url text Name Value Id Language Image p a bis name telefon email AbsoluteUri DisplayName'''.split()
 
 if __name__ == '__main__':
     main()

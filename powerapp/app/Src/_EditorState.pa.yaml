@@ -43,3 +43,12 @@ EditorState:
     - scrSaisons
     - scrGruppen
     - scrKonfiguration
+    - scrTickets
+    - scrTicket
+    - scrAtteste
+    - scrTrainer
+    - scrRechte
+    - scrRechteVorlagen
+    - scrProtokoll
+    - scrProfil
+    - scrDatenschutz

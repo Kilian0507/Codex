@@ -6,8 +6,8 @@ from modell import LISTEN
 from app import LADE_PG, SICHT_ALLE
 
 R_LESEN = ('personen.read', 'schwimmen.schwimmer.read', 'triathlon.sportler.read', 'fitness.sportler.read')
-R_NEU = ('personen.create', 'schwimmen.schwimmer.create', 'triathlon.sportler.create', 'fitness.sportler.create')
-R_AENDERN = ('personen.update', 'schwimmen.schwimmer.update', 'triathlon.sportler.update', 'fitness.sportler.update')
+R_NEU = ('personen.create', 'schwimmen.schwimmer.create', 'schwimmen.tr_sportler.manage', 'triathlon.sportler.create', 'fitness.sportler.create')
+R_AENDERN = ('personen.update', 'schwimmen.schwimmer.update', 'schwimmen.tr_sportler.manage', 'triathlon.sportler.update', 'fitness.sportler.update')
 R_LOESCHEN = ('personen.delete', 'schwimmen.schwimmer.delete', 'triathlon.sportler.delete', 'fitness.sportler.delete')
 R_IMPORT = ('personen.import', 'schwimmen.schwimmer.import', 'triathlon.sportler.import', 'fitness.sportler.import')
 R_EXPORT = ('personen.export', 'schwimmen.schwimmer.export', 'triathlon.sportler.export', 'fitness.sportler.export')

@@ -1,0 +1,320 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrRechte:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: '=Clear(colRc); ClearCollect(colRcVorl, Table({Name: "Admin (volle Rechte)", Rechte: "schwimmen.mannschaft.read,schwimmen.mannschaft.read_all,schwimmen.mannschaft.create,schwimmen.mannschaft.update,schwimmen.mannschaft.delete,schwimmen.schwimmer.read,schwimmen.schwimmer.create,schwimmen.schwimmer.update,schwimmen.schwimmer.delete,schwimmen.schwimmer.import,schwimmen.schwimmer.export,schwimmen.trainer.read,schwimmen.slot.read,schwimmen.slot.create,schwimmen.slot.update,schwimmen.slot.delete,schwimmen.anw.read,schwimmen.anw.create,schwimmen.anw.update,schwimmen.anw.delete,schwimmen.anw.delete_all,schwimmen.anw.ausfall,attest.read,attest.edit,attest.mail,mannschaftsbuch.read,mannschaftsbuch.edit,schwimmen.wettkampf.read,schwimmen.wettkampf.create,schwimmen.wettkampf.update,schwimmen.wettkampf.delete,schwimmen.wettkampf.anw_erfassen,schwimmen.wettkampf.approve,schwimmen.springer.read,schwimmen.springer.eintragen,schwimmen.springer.austragen,schwimmen.bestzeit.read,schwimmen.bestzeit.import,schwimmen.bestzeit.delete,schwimmen.bestzeit.delete_all,schwimmen.meldung.read,schwimmen.meldung.edit,schwimmen.meldung.delete,schwimmen.meldung.export,schwimmen.reflexion.read,schwimmen.trainingsplan.read,schwimmen.eigen.read,schwimmen.eigen.update,schwimmen.datei.read,schwimmen.datei.upload,schwimmen.datei.delete,schwimmen.abzeichen.verwalten,schwimmen.akte.read,schwimmen.tr_sportler.manage,triathlon.gruppe.read,triathlon.gruppe.create,triathlon.gruppe.update,triathlon.gruppe.delete,triathlon.sportler.read,triathlon.sportler.create,triathlon.sportler.update,triathlon.sportler.delete,triathlon.sportler.import,triathlon.sportler.export,triathlon.trainer.read,triathlon.slot.read,triathlon.slot.create,triathlon.slot.update,triathlon.slot.delete,triathlon.anw.read,triathlon.anw.create,triathlon.anw.update,triathlon.anw.delete,triathlon.anw.delete_all,triathlon.anw.ausfall,triathlon.eigen.read,triathlon.eigen.update,fitness.gruppe.read,fitness.gruppe.create,fitness.gruppe.update,fitness.gruppe.delete,fitness.sportler.read,fitness.sportler.create,fitness.sportler.update,fitness.sportler.delete,fitness.sportler.import,fitness.sportler.export,fitness.trainer.read,fitness.slot.read,fitness.slot.create,fitness.slot.update,fitness.slot.delete,fitness.anw.read,fitness.anw.create,fitness.anw.update,fitness.anw.delete,fitness.anw.delete_all,fitness.anw.ausfall,fitness.eigen.read,fitness.eigen.update,trainer.stammdaten.read,trainer.stammdaten.update,trainer.stammdaten.read_all,trainer.stammdaten.update_all,trainer.verwaltung.create,trainer.verwaltung.delete,abrechnung.eigen.read,abrechnung.eigen.create,abrechnung.eigen.update,abrechnung.eigen.delete,abrechnung.eigen.einreichen,abrechnung.sonder.eigen.read,abrechnung.sonder.eigen.create,abrechnung.sonder.eigen.update,abrechnung.sonder.eigen.delete,abrechnung.sonder.eigen.einreichen,abrechnung.wart.read,abrechnung.wart.genehmigen,abrechnung.wart.zurueckgeben,abrechnung.kasse.read,abrechnung.kasse.bezahlt,abrechnung.kasse.csv_export,abrechnung.kasse.jahresuebersicht,personen.read,personen.create,personen.update,personen.delete,personen.import,personen.export,tickets.read_all,tickets.comment_any,tickets.status_change,tickets.assign,tickets.delete,admin.config.read,admin.config.update,admin.permissions.read,admin.permissions.update,admin.wp_users.read,admin.wp_users.assign,admin.migration.run,admin.attest.mail,admin.saison.read,admin.saison.manage,admin.log.read"}, {Name: "Schwimmwart", Rechte: "schwimmen.mannschaft.read,schwimmen.schwimmer.read,schwimmen.schwimmer.update,schwimmen.slot.read,schwimmen.anw.read,schwimmen.anw.create,schwimmen.anw.update,schwimmen.anw.ausfall,schwimmen.wettkampf.read,schwimmen.wettkampf.anw_erfassen,schwimmen.springer.read,schwimmen.springer.eintragen,schwimmen.springer.austragen,schwimmen.bestzeit.read,schwimmen.datei.read,schwimmen.datei.upload,trainer.stammdaten.read,trainer.stammdaten.update,abrechnung.eigen.read,abrechnung.eigen.create,abrechnung.eigen.update,abrechnung.eigen.delete,abrechnung.eigen.einreichen,schwimmen.mannschaft.read_all,schwimmen.mannschaft.create,schwimmen.mannschaft.update,schwimmen.mannschaft.delete,schwimmen.schwimmer.create,schwimmen.schwimmer.delete,schwimmen.schwimmer.import,schwimmen.schwimmer.export,schwimmen.slot.create,schwimmen.slot.update,schwimmen.slot.delete,schwimmen.wettkampf.create,schwimmen.wettkampf.update,schwimmen.wettkampf.delete,schwimmen.bestzeit.import,schwimmen.bestzeit.delete,schwimmen.bestzeit.delete_all,schwimmen.anw.delete,schwimmen.anw.delete_all,trainer.stammdaten.read_all,trainer.stammdaten.update_all,trainer.verwaltung.create,trainer.verwaltung.delete,abrechnung.wart.read,abrechnung.wart.genehmigen,abrechnung.wart.zurueckgeben,personen.read,personen.create,personen.update,schwimmen.datei.delete"}, {Name: "Triathlonwart", Rechte: "triathlon.gruppe.read,triathlon.sportler.read,triathlon.sportler.update,triathlon.slot.read,triathlon.anw.read,triathlon.anw.create,triathlon.anw.update,triathlon.anw.ausfall,trainer.stammdaten.read,trainer.stammdaten.update,abrechnung.eigen.read,abrechnung.eigen.create,abrechnung.eigen.update,abrechnung.eigen.delete,abrechnung.eigen.einreichen,triathlon.gruppe.create,triathlon.gruppe.update,triathlon.gruppe.delete,triathlon.sportler.create,triathlon.sportler.delete,triathlon.sportler.import,triathlon.sportler.export,triathlon.slot.create,triathlon.slot.update,triathlon.slot.delete,triathlon.anw.delete,triathlon.anw.delete_all,trainer.stammdaten.read_all,trainer.stammdaten.update_all,trainer.verwaltung.create,trainer.verwaltung.delete,abrechnung.wart.read,abrechnung.wart.genehmigen,abrechnung.wart.zurueckgeben,personen.read,personen.create,personen.update"}, {Name: "Fitnesswart", Rechte: "fitness.gruppe.read,fitness.sportler.read,fitness.sportler.update,fitness.slot.read,fitness.anw.read,fitness.anw.create,fitness.anw.update,fitness.anw.ausfall,trainer.stammdaten.read,trainer.stammdaten.update,abrechnung.eigen.read,abrechnung.eigen.create,abrechnung.eigen.update,abrechnung.eigen.delete,abrechnung.eigen.einreichen,fitness.gruppe.create,fitness.gruppe.update,fitness.gruppe.delete,fitness.sportler.create,fitness.sportler.delete,fitness.sportler.import,fitness.sportler.export,fitness.slot.create,fitness.slot.update,fitness.slot.delete,fitness.anw.delete,fitness.anw.delete_all,trainer.stammdaten.read_all,trainer.stammdaten.update_all,trainer.verwaltung.create,trainer.verwaltung.delete,abrechnung.wart.read,abrechnung.wart.genehmigen,abrechnung.wart.zurueckgeben,personen.read,personen.create,personen.update"}, {Name: "Kassenwart / Finanzwart", Rechte: "abrechnung.kasse.read,abrechnung.kasse.bezahlt,abrechnung.kasse.csv_export,abrechnung.kasse.jahresuebersicht"}, {Name: "Trainer Schwimmen", Rechte: "schwimmen.mannschaft.read,schwimmen.schwimmer.read,schwimmen.schwimmer.update,schwimmen.slot.read,schwimmen.anw.read,schwimmen.anw.create,schwimmen.anw.update,schwimmen.anw.ausfall,schwimmen.wettkampf.read,schwimmen.wettkampf.anw_erfassen,schwimmen.springer.read,schwimmen.springer.eintragen,schwimmen.springer.austragen,schwimmen.bestzeit.read,schwimmen.datei.read,schwimmen.datei.upload,trainer.stammdaten.read,trainer.stammdaten.update,abrechnung.eigen.read,abrechnung.eigen.create,abrechnung.eigen.update,abrechnung.eigen.delete,abrechnung.eigen.einreichen"}, {Name: "Trainer Triathlon", Rechte: "triathlon.gruppe.read,triathlon.sportler.read,triathlon.sportler.update,triathlon.slot.read,triathlon.anw.read,triathlon.anw.create,triathlon.anw.update,triathlon.anw.ausfall,trainer.stammdaten.read,trainer.stammdaten.update,abrechnung.eigen.read,abrechnung.eigen.create,abrechnung.eigen.update,abrechnung.eigen.delete,abrechnung.eigen.einreichen"}, {Name: "Trainer Fitness", Rechte: "fitness.gruppe.read,fitness.sportler.read,fitness.sportler.update,fitness.slot.read,fitness.anw.read,fitness.anw.create,fitness.anw.update,fitness.anw.ausfall,trainer.stammdaten.read,trainer.stammdaten.update,abrechnung.eigen.read,abrechnung.eigen.create,abrechnung.eigen.update,abrechnung.eigen.delete,abrechnung.eigen.einreichen"}, {Name: "Schwimmer (intern)", Rechte: "schwimmen.eigen.read,schwimmen.eigen.update,schwimmen.bestzeit.read,schwimmen.springer.read"}, {Name: "Triathlet (intern)", Rechte: "triathlon.eigen.read,triathlon.eigen.update"}, {Name: "Fitness-Mitglied (intern)", Rechte: "fitness.eigen.read,fitness.eigen.update"}), ForAll(RechteVorlagen, {Name: Title, Rechte: RechteJSON}))'
+    Children:
+    - scrRechteRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrRechteKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrRechteMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrRechteTitel:
+                Control: Label
+                Properties:
+                  Text: ="Rechte"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrRechteGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrRechteGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrRechteWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrRechteInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - rcK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(rcKonto.Visible, rcKonto.Height + 8, 0) + If(rcH.Visible, rcH.Height + 8, 0) + If(rcVorlZ.Visible, rcVorlZ.Height + 8, 0) + If(rcFilter.Visible, rcFilter.Height + 8, 0) + If(rcListe.Visible, rcListe.Height + 8, 0) - 8
+                Children:
+                - rcKonto:
+                    Control: ComboBox
+                    Properties:
+                      Items: '=Office365Users.SearchUser({searchTerm: rcKonto.SearchText, top: 15})'
+                      DisplayFields: =["DisplayName", "Mail"]
+                      SearchFields: =["DisplayName", "Mail"]
+                      SelectMultiple: =false
+                      IsSearchable: =true
+                      InputTextPlaceholder: ="Konto suchen …"
+                      Width: =Min(Parent.Width - 32, 420)
+                      Height: =36
+                      OnChange: '=ClearCollect(colRc, ForAll(Filter(Rechte, Konto.Email = rcKonto.Selected.Mail), {RId: ID, Recht: Title}))'
+                - rcH:
+                    Control: Label
+                    Properties:
+                      Text: ="Änderungen gelten beim nächsten Start der App des Kontos. Eigene Rechte kann man nicht ändern. Wer andere Abrechnungen, Tickets oder vertrauliche Listen sehen soll, muss zusätzlich in der SharePoint-Gruppe „LSV07 Vorstand“ sein."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                - rcVorlZ:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.update"))) && !IsBlank(rcKonto.Selected) && Lower(rcKonto.Selected.Mail) <> Lower(User().Email))
+                      Height: =0 + 0 + Max(If(rcVorlage.Visible, rcVorlage.Height, 0), If(rcVorlOk.Visible, rcVorlOk.Height, 0))
+                    Children:
+                    - rcVorlage:
+                        Control: ComboBox
+                        Properties:
+                          Items: =Sort(colRcVorl, Name)
+                          DisplayFields: =["Name"]
+                          SearchFields: =["Name"]
+                          SelectMultiple: =false
+                          IsSearchable: =false
+                          InputTextPlaceholder: ="Vorlage …"
+                          Width: =260
+                          Height: =36
+                    - rcVorlOk:
+                        Control: Button
+                        Properties:
+                          Text: ="Vorlage anwenden (ersetzt)"
+                          OnSelect: |-
+                            =With({neu: Split(rcVorlage.Selected.Rechte, ",")},
+                              If(rcVorlage.Selected.Name = "Admin (volle Rechte)" && !gIstVorstand, Notify("Diese Vorlage vergibt nur der Vorstand.", NotificationType.Warning),
+                                ClearCollect(colRcWeg, Filter(colRc, !(Recht in neu.Value) && !(Recht in ["admin.permissions.read", "admin.permissions.update"])));
+                                ForAll(colRcWeg As w, Remove(Rechte, LookUp(Rechte, ID = w.RId)));
+                                ForAll(Filter(neu, !IsBlank(Value) && !(Value in colRc.Recht)) As r, Patch(Rechte, Defaults(Rechte), {Title: r.Value, Konto: {Claims: "i:0#.f|membership|" & Lower(rcKonto.Selected.Mail), DisplayName: "", Email: rcKonto.Selected.Mail, Department: "", JobTitle: "", Picture: ""}, GewaehrtVon: {Claims: "i:0#.f|membership|" & Lower(User().Email), DisplayName: "", Email: User().Email, Department: "", JobTitle: "", Picture: ""}}));
+                                LSV07Protokoll.Run("rechte.vorlage", "Rechte", "Rechte", rcKonto.Selected.Mail, rcKonto.Selected.DisplayName, rcVorlage.Selected.Name);
+                                ClearCollect(colRc, ForAll(Filter(Rechte, Konto.Email = rcKonto.Selected.Mail), {RId: ID, Recht: Title})); Notify("Vorlage angewendet.", NotificationType.Success)))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =220
+                - rcFilter:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Height: =0 + 0 + Max(If(rcBereich.Visible, rcBereich.Height, 0), If(rcAnzahl.Visible, rcAnzahl.Height, 0))
+                    Children:
+                    - rcBereich:
+                        Control: DropDown
+                        Properties:
+                          Items: '=Distinct(Table({Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.read", Text: "Mannschaftsliste sehen (als Trainer nur die eigenen)"}, {Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.read_all", Text: "Alle Mannschaften einsehen — nur lesen, kein Bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.create", Text: "Neue Mannschaft anlegen"}, {Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.update", Text: "Mannschaft bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.delete", Text: "Mannschaft löschen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.read", Text: "Schwimmer-Liste sehen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.create", Text: "Schwimmer anlegen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.update", Text: "Schwimmer-Daten ändern"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.delete", Text: "Schwimmer löschen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.import", Text: "Schwimmer per CSV importieren"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.export", Text: "Schwimmer als Excel exportieren"}, {Bereich: "Schwimmen", Gruppe: "Trainerübersicht", Recht: "schwimmen.trainer.read", Text: "Trainer-Tab im Schwimmbereich sehen (Kontaktdaten aller Trainer)"}, {Bereich: "Schwimmen", Gruppe: "Trainings-Slots", Recht: "schwimmen.slot.read", Text: "Slots sehen"}, {Bereich: "Schwimmen", Gruppe: "Trainings-Slots", Recht: "schwimmen.slot.create", Text: "Slot anlegen"}, {Bereich: "Schwimmen", Gruppe: "Trainings-Slots", Recht: "schwimmen.slot.update", Text: "Slot bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Trainings-Slots", Recht: "schwimmen.slot.delete", Text: "Slot löschen"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.read", Text: "Sessions sehen"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.create", Text: "Anwesenheit erfassen"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.update", Text: "Eintrag bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.delete", Text: "Session löschen"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.delete_all", Text: "Alle Sessions löschen (gefährlich)"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.ausfall", Text: "Training als Ausfall markieren"}, {Bereich: "Schwimmen", Gruppe: "Atteste", Recht: "attest.read", Text: "Atteste sehen (Übersicht je Mannschaft, Datei und Archiv)"}, {Bereich: "Schwimmen", Gruppe: "Atteste", Recht: "attest.edit", Text: "Ablaufdatum ändern, Attest hochladen und löschen"}, {Bereich: "Schwimmen", Gruppe: "Atteste", Recht: "attest.mail", Text: "Erinnerung an die Kontaktperson verschicken"}, {Bereich: "Schwimmen", Gruppe: "Mannschaftsbuch", Recht: "mannschaftsbuch.read", Text: "Mannschaftsbuch sehen (Anwesenheit, Vermerke, Aufgaben, Dokumentation, Bahnen, Statistik)"}, {Bereich: "Schwimmen", Gruppe: "Mannschaftsbuch", Recht: "mannschaftsbuch.edit", Text: "Mannschaftsbuch führen — eintragen und ändern (nur für die eigenen Mannschaften)"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.read", Text: "Wettkämpfe sehen"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.create", Text: "Wettkampf anlegen"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.update", Text: "Wettkampf bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.delete", Text: "Wettkampf löschen"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.anw_erfassen", Text: "Wettkampf-Anwesenheit erfassen"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.approve", Text: "Wettkampfdaten freigeben (öffentliche Übersichtsseite)"}, {Bereich: "Schwimmen", Gruppe: "Springer", Recht: "schwimmen.springer.read", Text: "Springer-Plan sehen"}, {Bereich: "Schwimmen", Gruppe: "Springer", Recht: "schwimmen.springer.eintragen", Text: "Sich als Springer eintragen"}, {Bereich: "Schwimmen", Gruppe: "Springer", Recht: "schwimmen.springer.austragen", Text: "Austragen"}, {Bereich: "Schwimmen", Gruppe: "Bestzeiten", Recht: "schwimmen.bestzeit.read", Text: "Bestzeiten sehen"}, {Bereich: "Schwimmen", Gruppe: "Bestzeiten", Recht: "schwimmen.bestzeit.import", Text: "Bestzeiten importieren"}, {Bereich: "Schwimmen", Gruppe: "Bestzeiten", Recht: "schwimmen.bestzeit.delete", Text: "Einzelne Bestzeit löschen"}, {Bereich: "Schwimmen", Gruppe: "Bestzeiten", Recht: "schwimmen.bestzeit.delete_all", Text: "Alle Bestzeiten einer Mannschaft löschen"}, {Bereich: "Schwimmen", Gruppe: "Wettkampfmeldungen", Recht: "schwimmen.meldung.read", Text: "Meldungen-Tab sehen und Meldelisten öffnen"}, {Bereich: "Schwimmen", Gruppe: "Wettkampfmeldungen", Recht: "schwimmen.meldung.edit", Text: "Meldeliste anlegen und bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Wettkampfmeldungen", Recht: "schwimmen.meldung.delete", Text: "Meldeliste löschen"}, {Bereich: "Schwimmen", Gruppe: "Wettkampfmeldungen", Recht: "schwimmen.meldung.export", Text: "Meldeliste als Excel exportieren"}, {Bereich: "Schwimmen", Gruppe: "Reflexion", Recht: "schwimmen.reflexion.read", Text: "Reflexionsbögen sehen"}, {Bereich: "Schwimmen", Gruppe: "Trainingsplan", Recht: "schwimmen.trainingsplan.read", Text: "Trainingsplan-Tab sehen (eigene Pläne erstellen, freigegebene Pläne anderer Trainer einsehen)"}, {Bereich: "Schwimmen", Gruppe: "Eigene Daten", Recht: "schwimmen.eigen.read", Text: "Eigene Daten/Anwesenheit sehen"}, {Bereich: "Schwimmen", Gruppe: "Eigene Daten", Recht: "schwimmen.eigen.update", Text: "Eigenes Profil bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer-Dateien (Atteste etc.)", Recht: "schwimmen.datei.read", Text: "Dateien sehen und herunterladen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer-Dateien (Atteste etc.)", Recht: "schwimmen.datei.upload", Text: "Dateien hochladen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer-Dateien (Atteste etc.)", Recht: "schwimmen.datei.delete", Text: "Dateien löschen"}, {Bereich: "Schwimmen", Gruppe: "Abzeichen", Recht: "schwimmen.abzeichen.verwalten", Text: "Abzeichen der eigenen Mannschaft(en) anlegen, ändern, löschen und an deren Schwimmer vergeben (sehen dürfen alle Trainer der Mannschaft)"}, {Bereich: "Schwimmen", Gruppe: "Akte", Recht: "schwimmen.akte.read", Text: "Schwimmer-Akte einsehen (Name, Geburtsdatum, Mannschaft, Anwesenheit, Bestzeiten, Kommentar) und als PDF exportieren"}, {Bereich: "Schwimmen", Gruppe: "Trainer-Bereich: eigene Sportler", Recht: "schwimmen.tr_sportler.manage", Text: "Im Trainer-Bereich eigene Sportler anlegen, bearbeiten und in andere Mannschaften verschieben"}, {Bereich: "Triathlon", Gruppe: "Gruppen", Recht: "triathlon.gruppe.read", Text: "Gruppen sehen"}, {Bereich: "Triathlon", Gruppe: "Gruppen", Recht: "triathlon.gruppe.create", Text: "Gruppe anlegen"}, {Bereich: "Triathlon", Gruppe: "Gruppen", Recht: "triathlon.gruppe.update", Text: "Gruppe bearbeiten"}, {Bereich: "Triathlon", Gruppe: "Gruppen", Recht: "triathlon.gruppe.delete", Text: "Gruppe löschen"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.read", Text: "Sportler-Liste sehen"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.create", Text: "Sportler anlegen"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.update", Text: "Sportler bearbeiten"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.delete", Text: "Sportler löschen"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.import", Text: "Sportler importieren"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.export", Text: "Sportler exportieren"}, {Bereich: "Triathlon", Gruppe: "Trainerübersicht", Recht: "triathlon.trainer.read", Text: "Trainer-Tab im Triathlonbereich sehen (Kontaktdaten aller Trainer)"}, {Bereich: "Triathlon", Gruppe: "Slots", Recht: "triathlon.slot.read", Text: "Slots sehen"}, {Bereich: "Triathlon", Gruppe: "Slots", Recht: "triathlon.slot.create", Text: "Slot anlegen"}, {Bereich: "Triathlon", Gruppe: "Slots", Recht: "triathlon.slot.update", Text: "Slot bearbeiten"}, {Bereich: "Triathlon", Gruppe: "Slots", Recht: "triathlon.slot.delete", Text: "Slot löschen"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.read", Text: "Sessions sehen"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.create", Text: "Anwesenheit erfassen"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.update", Text: "Eintrag bearbeiten"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.delete", Text: "Session löschen"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.delete_all", Text: "Alle Sessions löschen (gefährlich)"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.ausfall", Text: "Training als Ausfall markieren"}, {Bereich: "Triathlon", Gruppe: "Eigene Daten", Recht: "triathlon.eigen.read", Text: "Eigene Daten sehen"}, {Bereich: "Triathlon", Gruppe: "Eigene Daten", Recht: "triathlon.eigen.update", Text: "Eigenes Profil bearbeiten"}, {Bereich: "Fitness", Gruppe: "Gruppen", Recht: "fitness.gruppe.read", Text: "Gruppen sehen"}, {Bereich: "Fitness", Gruppe: "Gruppen", Recht: "fitness.gruppe.create", Text: "Gruppe anlegen"}, {Bereich: "Fitness", Gruppe: "Gruppen", Recht: "fitness.gruppe.update", Text: "Gruppe bearbeiten"}, {Bereich: "Fitness", Gruppe: "Gruppen", Recht: "fitness.gruppe.delete", Text: "Gruppe löschen"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.read", Text: "Sportler-Liste sehen"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.create", Text: "Sportler anlegen"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.update", Text: "Sportler bearbeiten"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.delete", Text: "Sportler löschen"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.import", Text: "Sportler importieren"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.export", Text: "Sportler exportieren"}, {Bereich: "Fitness", Gruppe: "Trainerübersicht", Recht: "fitness.trainer.read", Text: "Trainer-Tab im Fitnessbereich sehen (Kontaktdaten aller Trainer)"}, {Bereich: "Fitness", Gruppe: "Slots", Recht: "fitness.slot.read", Text: "Slots sehen"}, {Bereich: "Fitness", Gruppe: "Slots", Recht: "fitness.slot.create", Text: "Slot anlegen"}, {Bereich: "Fitness", Gruppe: "Slots", Recht: "fitness.slot.update", Text: "Slot bearbeiten"}, {Bereich: "Fitness", Gruppe: "Slots", Recht: "fitness.slot.delete", Text: "Slot löschen"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.read", Text: "Sessions sehen"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.create", Text: "Anwesenheit erfassen"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.update", Text: "Eintrag bearbeiten"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.delete", Text: "Session löschen"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.delete_all", Text: "Alle Sessions löschen (gefährlich)"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.ausfall", Text: "Training als Ausfall markieren"}, {Bereich: "Fitness", Gruppe: "Eigene Daten", Recht: "fitness.eigen.read", Text: "Eigene Daten sehen"}, {Bereich: "Fitness", Gruppe: "Eigene Daten", Recht: "fitness.eigen.update", Text: "Eigenes Profil bearbeiten"}, {Bereich: "Trainer", Gruppe: "Stammdaten", Recht: "trainer.stammdaten.read", Text: "Eigene Stammdaten sehen"}, {Bereich: "Trainer", Gruppe: "Stammdaten", Recht: "trainer.stammdaten.update", Text: "Eigene Stammdaten ändern"}, {Bereich: "Trainer", Gruppe: "Stammdaten", Recht: "trainer.stammdaten.read_all", Text: "Alle Trainer-Stammdaten sehen"}, {Bereich: "Trainer", Gruppe: "Stammdaten", Recht: "trainer.stammdaten.update_all", Text: "Andere Trainer bearbeiten"}, {Bereich: "Trainer", Gruppe: "Verwaltung", Recht: "trainer.verwaltung.create", Text: "Trainer anlegen"}, {Bereich: "Trainer", Gruppe: "Verwaltung", Recht: "trainer.verwaltung.delete", Text: "Trainer deaktivieren"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.read", Text: "Eigene Abrechnung sehen"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.create", Text: "Quartalsabrechnung erstellen"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.update", Text: "Eigene Abrechnung bearbeiten"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.delete", Text: "Eigene Abrechnung löschen"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.einreichen", Text: "Beim Wart einreichen"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.read", Text: "Sonderabrechnung sehen (schaltet den Tab frei)"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.create", Text: "Einträge anlegen"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.update", Text: "Einträge bearbeiten"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.delete", Text: "Einträge löschen"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.einreichen", Text: "Beim Wart einreichen"}, {Bereich: "Abrechnung", Gruppe: "Wart (genehmigt)", Recht: "abrechnung.wart.read", Text: "Eingereichte Abrechnungen sehen"}, {Bereich: "Abrechnung", Gruppe: "Wart (genehmigt)", Recht: "abrechnung.wart.genehmigen", Text: "Genehmigen oder ablehnen"}, {Bereich: "Abrechnung", Gruppe: "Wart (genehmigt)", Recht: "abrechnung.wart.zurueckgeben", Text: "Mit Begründung zurückgeben"}, {Bereich: "Abrechnung", Gruppe: "Kassenwart", Recht: "abrechnung.kasse.read", Text: "Genehmigte Abrechnungen sehen"}, {Bereich: "Abrechnung", Gruppe: "Kassenwart", Recht: "abrechnung.kasse.bezahlt", Text: "Als bezahlt markieren"}, {Bereich: "Abrechnung", Gruppe: "Kassenwart", Recht: "abrechnung.kasse.csv_export", Text: "CSV für Buchhaltung"}, {Bereich: "Abrechnung", Gruppe: "Kassenwart", Recht: "abrechnung.kasse.jahresuebersicht", Text: "Jahresübersicht ansehen"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.read", Text: "Personen-Liste sehen"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.create", Text: "Person anlegen"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.update", Text: "Person bearbeiten"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.delete", Text: "Person löschen"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.import", Text: "Personen per CSV importieren"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.export", Text: "Personen exportieren"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.read_all", Text: "Tickets aller Nutzer sehen"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.comment_any", Text: "Auf fremde Tickets antworten"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.status_change", Text: "Status fremder Tickets ändern"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.assign", Text: "Tickets zuweisen"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.delete", Text: "Tickets löschen"}, {Bereich: "Admin", Gruppe: "Konfiguration", Recht: "admin.config.read", Text: "Plugin-Konfiguration sehen"}, {Bereich: "Admin", Gruppe: "Konfiguration", Recht: "admin.config.update", Text: "Plugin-Konfiguration ändern"}, {Bereich: "Admin", Gruppe: "Rechte-Verwaltung", Recht: "admin.permissions.read", Text: "Sehen wer welche Rechte hat"}, {Bereich: "Admin", Gruppe: "Rechte-Verwaltung", Recht: "admin.permissions.update", Text: "Rechte zuweisen/entziehen"}, {Bereich: "Admin", Gruppe: "WP-User-Zuordnung", Recht: "admin.wp_users.read", Text: "WordPress-Benutzer sehen"}, {Bereich: "Admin", Gruppe: "WP-User-Zuordnung", Recht: "admin.wp_users.assign", Text: "WP-User zuordnen"}, {Bereich: "Admin", Gruppe: "System", Recht: "admin.migration.run", Text: "Personen-Migration ausführen"}, {Bereich: "Admin", Gruppe: "System", Recht: "admin.attest.mail", Text: "Atteste-Massenmail"}, {Bereich: "Admin", Gruppe: "Saison-Verwaltung", Recht: "admin.saison.read", Text: "Saisons sehen"}, {Bereich: "Admin", Gruppe: "Saison-Verwaltung", Recht: "admin.saison.manage", Text: "Saisons anlegen, aktivieren und löschen"}, {Bereich: "Admin", Gruppe: "Aktivitätsprotokoll", Recht: "admin.log.read", Text: "Aktivitätsprotokoll (Log) einsehen"}), Bereich)'
+                          Width: =200
+                          Height: =36
+                    - rcAnzahl:
+                        Control: Label
+                        Properties:
+                          Text: '="Rechte: " & CountRows(colRc)'
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          Width: =120
+                          Height: =36
+                - rcListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: '=Filter(Table({Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.read", Text: "Mannschaftsliste sehen (als Trainer nur die eigenen)"}, {Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.read_all", Text: "Alle Mannschaften einsehen — nur lesen, kein Bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.create", Text: "Neue Mannschaft anlegen"}, {Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.update", Text: "Mannschaft bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Mannschaften", Recht: "schwimmen.mannschaft.delete", Text: "Mannschaft löschen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.read", Text: "Schwimmer-Liste sehen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.create", Text: "Schwimmer anlegen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.update", Text: "Schwimmer-Daten ändern"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.delete", Text: "Schwimmer löschen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.import", Text: "Schwimmer per CSV importieren"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer", Recht: "schwimmen.schwimmer.export", Text: "Schwimmer als Excel exportieren"}, {Bereich: "Schwimmen", Gruppe: "Trainerübersicht", Recht: "schwimmen.trainer.read", Text: "Trainer-Tab im Schwimmbereich sehen (Kontaktdaten aller Trainer)"}, {Bereich: "Schwimmen", Gruppe: "Trainings-Slots", Recht: "schwimmen.slot.read", Text: "Slots sehen"}, {Bereich: "Schwimmen", Gruppe: "Trainings-Slots", Recht: "schwimmen.slot.create", Text: "Slot anlegen"}, {Bereich: "Schwimmen", Gruppe: "Trainings-Slots", Recht: "schwimmen.slot.update", Text: "Slot bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Trainings-Slots", Recht: "schwimmen.slot.delete", Text: "Slot löschen"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.read", Text: "Sessions sehen"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.create", Text: "Anwesenheit erfassen"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.update", Text: "Eintrag bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.delete", Text: "Session löschen"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.delete_all", Text: "Alle Sessions löschen (gefährlich)"}, {Bereich: "Schwimmen", Gruppe: "Anwesenheit", Recht: "schwimmen.anw.ausfall", Text: "Training als Ausfall markieren"}, {Bereich: "Schwimmen", Gruppe: "Atteste", Recht: "attest.read", Text: "Atteste sehen (Übersicht je Mannschaft, Datei und Archiv)"}, {Bereich: "Schwimmen", Gruppe: "Atteste", Recht: "attest.edit", Text: "Ablaufdatum ändern, Attest hochladen und löschen"}, {Bereich: "Schwimmen", Gruppe: "Atteste", Recht: "attest.mail", Text: "Erinnerung an die Kontaktperson verschicken"}, {Bereich: "Schwimmen", Gruppe: "Mannschaftsbuch", Recht: "mannschaftsbuch.read", Text: "Mannschaftsbuch sehen (Anwesenheit, Vermerke, Aufgaben, Dokumentation, Bahnen, Statistik)"}, {Bereich: "Schwimmen", Gruppe: "Mannschaftsbuch", Recht: "mannschaftsbuch.edit", Text: "Mannschaftsbuch führen — eintragen und ändern (nur für die eigenen Mannschaften)"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.read", Text: "Wettkämpfe sehen"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.create", Text: "Wettkampf anlegen"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.update", Text: "Wettkampf bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.delete", Text: "Wettkampf löschen"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.anw_erfassen", Text: "Wettkampf-Anwesenheit erfassen"}, {Bereich: "Schwimmen", Gruppe: "Wettkämpfe", Recht: "schwimmen.wettkampf.approve", Text: "Wettkampfdaten freigeben (öffentliche Übersichtsseite)"}, {Bereich: "Schwimmen", Gruppe: "Springer", Recht: "schwimmen.springer.read", Text: "Springer-Plan sehen"}, {Bereich: "Schwimmen", Gruppe: "Springer", Recht: "schwimmen.springer.eintragen", Text: "Sich als Springer eintragen"}, {Bereich: "Schwimmen", Gruppe: "Springer", Recht: "schwimmen.springer.austragen", Text: "Austragen"}, {Bereich: "Schwimmen", Gruppe: "Bestzeiten", Recht: "schwimmen.bestzeit.read", Text: "Bestzeiten sehen"}, {Bereich: "Schwimmen", Gruppe: "Bestzeiten", Recht: "schwimmen.bestzeit.import", Text: "Bestzeiten importieren"}, {Bereich: "Schwimmen", Gruppe: "Bestzeiten", Recht: "schwimmen.bestzeit.delete", Text: "Einzelne Bestzeit löschen"}, {Bereich: "Schwimmen", Gruppe: "Bestzeiten", Recht: "schwimmen.bestzeit.delete_all", Text: "Alle Bestzeiten einer Mannschaft löschen"}, {Bereich: "Schwimmen", Gruppe: "Wettkampfmeldungen", Recht: "schwimmen.meldung.read", Text: "Meldungen-Tab sehen und Meldelisten öffnen"}, {Bereich: "Schwimmen", Gruppe: "Wettkampfmeldungen", Recht: "schwimmen.meldung.edit", Text: "Meldeliste anlegen und bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Wettkampfmeldungen", Recht: "schwimmen.meldung.delete", Text: "Meldeliste löschen"}, {Bereich: "Schwimmen", Gruppe: "Wettkampfmeldungen", Recht: "schwimmen.meldung.export", Text: "Meldeliste als Excel exportieren"}, {Bereich: "Schwimmen", Gruppe: "Reflexion", Recht: "schwimmen.reflexion.read", Text: "Reflexionsbögen sehen"}, {Bereich: "Schwimmen", Gruppe: "Trainingsplan", Recht: "schwimmen.trainingsplan.read", Text: "Trainingsplan-Tab sehen (eigene Pläne erstellen, freigegebene Pläne anderer Trainer einsehen)"}, {Bereich: "Schwimmen", Gruppe: "Eigene Daten", Recht: "schwimmen.eigen.read", Text: "Eigene Daten/Anwesenheit sehen"}, {Bereich: "Schwimmen", Gruppe: "Eigene Daten", Recht: "schwimmen.eigen.update", Text: "Eigenes Profil bearbeiten"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer-Dateien (Atteste etc.)", Recht: "schwimmen.datei.read", Text: "Dateien sehen und herunterladen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer-Dateien (Atteste etc.)", Recht: "schwimmen.datei.upload", Text: "Dateien hochladen"}, {Bereich: "Schwimmen", Gruppe: "Schwimmer-Dateien (Atteste etc.)", Recht: "schwimmen.datei.delete", Text: "Dateien löschen"}, {Bereich: "Schwimmen", Gruppe: "Abzeichen", Recht: "schwimmen.abzeichen.verwalten", Text: "Abzeichen der eigenen Mannschaft(en) anlegen, ändern, löschen und an deren Schwimmer vergeben (sehen dürfen alle Trainer der Mannschaft)"}, {Bereich: "Schwimmen", Gruppe: "Akte", Recht: "schwimmen.akte.read", Text: "Schwimmer-Akte einsehen (Name, Geburtsdatum, Mannschaft, Anwesenheit, Bestzeiten, Kommentar) und als PDF exportieren"}, {Bereich: "Schwimmen", Gruppe: "Trainer-Bereich: eigene Sportler", Recht: "schwimmen.tr_sportler.manage", Text: "Im Trainer-Bereich eigene Sportler anlegen, bearbeiten und in andere Mannschaften verschieben"}, {Bereich: "Triathlon", Gruppe: "Gruppen", Recht: "triathlon.gruppe.read", Text: "Gruppen sehen"}, {Bereich: "Triathlon", Gruppe: "Gruppen", Recht: "triathlon.gruppe.create", Text: "Gruppe anlegen"}, {Bereich: "Triathlon", Gruppe: "Gruppen", Recht: "triathlon.gruppe.update", Text: "Gruppe bearbeiten"}, {Bereich: "Triathlon", Gruppe: "Gruppen", Recht: "triathlon.gruppe.delete", Text: "Gruppe löschen"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.read", Text: "Sportler-Liste sehen"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.create", Text: "Sportler anlegen"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.update", Text: "Sportler bearbeiten"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.delete", Text: "Sportler löschen"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.import", Text: "Sportler importieren"}, {Bereich: "Triathlon", Gruppe: "Sportler", Recht: "triathlon.sportler.export", Text: "Sportler exportieren"}, {Bereich: "Triathlon", Gruppe: "Trainerübersicht", Recht: "triathlon.trainer.read", Text: "Trainer-Tab im Triathlonbereich sehen (Kontaktdaten aller Trainer)"}, {Bereich: "Triathlon", Gruppe: "Slots", Recht: "triathlon.slot.read", Text: "Slots sehen"}, {Bereich: "Triathlon", Gruppe: "Slots", Recht: "triathlon.slot.create", Text: "Slot anlegen"}, {Bereich: "Triathlon", Gruppe: "Slots", Recht: "triathlon.slot.update", Text: "Slot bearbeiten"}, {Bereich: "Triathlon", Gruppe: "Slots", Recht: "triathlon.slot.delete", Text: "Slot löschen"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.read", Text: "Sessions sehen"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.create", Text: "Anwesenheit erfassen"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.update", Text: "Eintrag bearbeiten"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.delete", Text: "Session löschen"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.delete_all", Text: "Alle Sessions löschen (gefährlich)"}, {Bereich: "Triathlon", Gruppe: "Anwesenheit", Recht: "triathlon.anw.ausfall", Text: "Training als Ausfall markieren"}, {Bereich: "Triathlon", Gruppe: "Eigene Daten", Recht: "triathlon.eigen.read", Text: "Eigene Daten sehen"}, {Bereich: "Triathlon", Gruppe: "Eigene Daten", Recht: "triathlon.eigen.update", Text: "Eigenes Profil bearbeiten"}, {Bereich: "Fitness", Gruppe: "Gruppen", Recht: "fitness.gruppe.read", Text: "Gruppen sehen"}, {Bereich: "Fitness", Gruppe: "Gruppen", Recht: "fitness.gruppe.create", Text: "Gruppe anlegen"}, {Bereich: "Fitness", Gruppe: "Gruppen", Recht: "fitness.gruppe.update", Text: "Gruppe bearbeiten"}, {Bereich: "Fitness", Gruppe: "Gruppen", Recht: "fitness.gruppe.delete", Text: "Gruppe löschen"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.read", Text: "Sportler-Liste sehen"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.create", Text: "Sportler anlegen"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.update", Text: "Sportler bearbeiten"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.delete", Text: "Sportler löschen"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.import", Text: "Sportler importieren"}, {Bereich: "Fitness", Gruppe: "Sportler", Recht: "fitness.sportler.export", Text: "Sportler exportieren"}, {Bereich: "Fitness", Gruppe: "Trainerübersicht", Recht: "fitness.trainer.read", Text: "Trainer-Tab im Fitnessbereich sehen (Kontaktdaten aller Trainer)"}, {Bereich: "Fitness", Gruppe: "Slots", Recht: "fitness.slot.read", Text: "Slots sehen"}, {Bereich: "Fitness", Gruppe: "Slots", Recht: "fitness.slot.create", Text: "Slot anlegen"}, {Bereich: "Fitness", Gruppe: "Slots", Recht: "fitness.slot.update", Text: "Slot bearbeiten"}, {Bereich: "Fitness", Gruppe: "Slots", Recht: "fitness.slot.delete", Text: "Slot löschen"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.read", Text: "Sessions sehen"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.create", Text: "Anwesenheit erfassen"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.update", Text: "Eintrag bearbeiten"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.delete", Text: "Session löschen"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.delete_all", Text: "Alle Sessions löschen (gefährlich)"}, {Bereich: "Fitness", Gruppe: "Anwesenheit", Recht: "fitness.anw.ausfall", Text: "Training als Ausfall markieren"}, {Bereich: "Fitness", Gruppe: "Eigene Daten", Recht: "fitness.eigen.read", Text: "Eigene Daten sehen"}, {Bereich: "Fitness", Gruppe: "Eigene Daten", Recht: "fitness.eigen.update", Text: "Eigenes Profil bearbeiten"}, {Bereich: "Trainer", Gruppe: "Stammdaten", Recht: "trainer.stammdaten.read", Text: "Eigene Stammdaten sehen"}, {Bereich: "Trainer", Gruppe: "Stammdaten", Recht: "trainer.stammdaten.update", Text: "Eigene Stammdaten ändern"}, {Bereich: "Trainer", Gruppe: "Stammdaten", Recht: "trainer.stammdaten.read_all", Text: "Alle Trainer-Stammdaten sehen"}, {Bereich: "Trainer", Gruppe: "Stammdaten", Recht: "trainer.stammdaten.update_all", Text: "Andere Trainer bearbeiten"}, {Bereich: "Trainer", Gruppe: "Verwaltung", Recht: "trainer.verwaltung.create", Text: "Trainer anlegen"}, {Bereich: "Trainer", Gruppe: "Verwaltung", Recht: "trainer.verwaltung.delete", Text: "Trainer deaktivieren"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.read", Text: "Eigene Abrechnung sehen"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.create", Text: "Quartalsabrechnung erstellen"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.update", Text: "Eigene Abrechnung bearbeiten"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.delete", Text: "Eigene Abrechnung löschen"}, {Bereich: "Abrechnung", Gruppe: "Eigene Abrechnung", Recht: "abrechnung.eigen.einreichen", Text: "Beim Wart einreichen"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.read", Text: "Sonderabrechnung sehen (schaltet den Tab frei)"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.create", Text: "Einträge anlegen"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.update", Text: "Einträge bearbeiten"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.delete", Text: "Einträge löschen"}, {Bereich: "Abrechnung", Gruppe: "Sonderabrechnung (Tag + Stunden, unter Trainer)", Recht: "abrechnung.sonder.eigen.einreichen", Text: "Beim Wart einreichen"}, {Bereich: "Abrechnung", Gruppe: "Wart (genehmigt)", Recht: "abrechnung.wart.read", Text: "Eingereichte Abrechnungen sehen"}, {Bereich: "Abrechnung", Gruppe: "Wart (genehmigt)", Recht: "abrechnung.wart.genehmigen", Text: "Genehmigen oder ablehnen"}, {Bereich: "Abrechnung", Gruppe: "Wart (genehmigt)", Recht: "abrechnung.wart.zurueckgeben", Text: "Mit Begründung zurückgeben"}, {Bereich: "Abrechnung", Gruppe: "Kassenwart", Recht: "abrechnung.kasse.read", Text: "Genehmigte Abrechnungen sehen"}, {Bereich: "Abrechnung", Gruppe: "Kassenwart", Recht: "abrechnung.kasse.bezahlt", Text: "Als bezahlt markieren"}, {Bereich: "Abrechnung", Gruppe: "Kassenwart", Recht: "abrechnung.kasse.csv_export", Text: "CSV für Buchhaltung"}, {Bereich: "Abrechnung", Gruppe: "Kassenwart", Recht: "abrechnung.kasse.jahresuebersicht", Text: "Jahresübersicht ansehen"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.read", Text: "Personen-Liste sehen"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.create", Text: "Person anlegen"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.update", Text: "Person bearbeiten"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.delete", Text: "Person löschen"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.import", Text: "Personen per CSV importieren"}, {Bereich: "Personenverwaltung", Gruppe: "Personen", Recht: "personen.export", Text: "Personen exportieren"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.read_all", Text: "Tickets aller Nutzer sehen"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.comment_any", Text: "Auf fremde Tickets antworten"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.status_change", Text: "Status fremder Tickets ändern"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.assign", Text: "Tickets zuweisen"}, {Bereich: "Tickets", Gruppe: "Tickets bearbeiten", Recht: "tickets.delete", Text: "Tickets löschen"}, {Bereich: "Admin", Gruppe: "Konfiguration", Recht: "admin.config.read", Text: "Plugin-Konfiguration sehen"}, {Bereich: "Admin", Gruppe: "Konfiguration", Recht: "admin.config.update", Text: "Plugin-Konfiguration ändern"}, {Bereich: "Admin", Gruppe: "Rechte-Verwaltung", Recht: "admin.permissions.read", Text: "Sehen wer welche Rechte hat"}, {Bereich: "Admin", Gruppe: "Rechte-Verwaltung", Recht: "admin.permissions.update", Text: "Rechte zuweisen/entziehen"}, {Bereich: "Admin", Gruppe: "WP-User-Zuordnung", Recht: "admin.wp_users.read", Text: "WordPress-Benutzer sehen"}, {Bereich: "Admin", Gruppe: "WP-User-Zuordnung", Recht: "admin.wp_users.assign", Text: "WP-User zuordnen"}, {Bereich: "Admin", Gruppe: "System", Recht: "admin.migration.run", Text: "Personen-Migration ausführen"}, {Bereich: "Admin", Gruppe: "System", Recht: "admin.attest.mail", Text: "Atteste-Massenmail"}, {Bereich: "Admin", Gruppe: "Saison-Verwaltung", Recht: "admin.saison.read", Text: "Saisons sehen"}, {Bereich: "Admin", Gruppe: "Saison-Verwaltung", Recht: "admin.saison.manage", Text: "Saisons anlegen, aktivieren und löschen"}, {Bereich: "Admin", Gruppe: "Aktivitätsprotokoll", Recht: "admin.log.read", Text: "Aktivitätsprotokoll (Log) einsehen"}), Bereich = rcBereich.Selected.Value)'
+                      TemplateSize: =48
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 48
+                      Visible: =!IsBlank(rcKonto.Selected)
+                    Children:
+                    - rcGruppe:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Gruppe
+                          Size: =11
+                          Color: =Farbe.TextGrau
+                          X: =8
+                          Y: =2
+                          Width: =Parent.TemplateWidth - 90
+                          Height: =18
+                    - rcText:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Text
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =8
+                          Y: =20
+                          Width: =Parent.TemplateWidth - 90
+                          Height: =24
+                    - rcTog:
+                        Control: Toggle
+                        Properties:
+                          Default: =ThisItem.Recht in colRc.Recht
+                          X: =Parent.TemplateWidth - 76
+                          Y: =8
+                          Width: =64
+                          Height: =30
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.update"))) && !IsBlank(rcKonto.Selected) && Lower(rcKonto.Selected.Mail) <> Lower(User().Email)), DisplayMode.Edit, DisplayMode.Disabled)
+                          OnCheck: |-
+                            =If(!(ThisItem.Recht in colRc.Recht), Collect(colRc, With({e: Patch(Rechte, Defaults(Rechte), {Title: ThisItem.Recht, Konto: {Claims: "i:0#.f|membership|" & Lower(rcKonto.Selected.Mail), DisplayName: "", Email: rcKonto.Selected.Mail, Department: "", JobTitle: "", Picture: ""}, GewaehrtVon: {Claims: "i:0#.f|membership|" & Lower(User().Email), DisplayName: "", Email: User().Email, Department: "", JobTitle: "", Picture: ""}})}, {RId: e.ID, Recht: e.Title}));
+                            LSV07Protokoll.Run("rechte.geben", "Rechte", "Rechte", rcKonto.Selected.Mail, rcKonto.Selected.DisplayName, ThisItem.Recht))
+                          OnUncheck: |-
+                            =If(ThisItem.Recht in colRc.Recht, Remove(Rechte, LookUp(Rechte, ID = LookUp(colRc, Recht = ThisItem.Recht).RId)); RemoveIf(colRc, Recht = ThisItem.Recht);
+                            LSV07Protokoll.Run("rechte.nehmen", "Rechte", "Rechte", rcKonto.Selected.Mail, rcKonto.Selected.DisplayName, ThisItem.Recht))
+                    - rcLinie:
+                        Control: Rectangle
+                        Properties:
+                          Fill: =Farbe.Linie
+                          Height: =1
+                          Width: =Parent.TemplateWidth
+                          Y: =Parent.TemplateHeight - 1
+    - scrRechteMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrRechteMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrRechteMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Bestzeiten", Bildschirm: scrBestzeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))}, {Text: "Akte", Bildschirm: scrAkte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.akte.read")))}, {Text: "Abzeichen", Bildschirm: scrAbzeichen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read")))}, {Text: "Schwimmer-Dokumente", Bildschirm: scrSchwimmerDokumente, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.upload")))}, {Text: "Trainingspläne", Bildschirm: scrTrainingsplaene, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.trainingsplan.read")))}, {Text: "Abrechnung", Bildschirm: scrAbrechnung, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.read")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.create")))}, {Text: "Abrechnung – Verwaltung", Bildschirm: scrAbrVerwaltung, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.read")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.kasse.read")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}, {Text: "Tickets", Bildschirm: scrTickets, Sichtbar: true}, {Text: "Atteste", Bildschirm: scrAtteste, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "attest.read")) || !IsBlank(LookUp(colRechte, Recht = "attest.edit")))}, {Text: "Trainer", Bildschirm: scrTrainer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "trainer.stammdaten.read_all")) || !IsBlank(LookUp(colRechte, Recht = "trainer.verwaltung.create")))}, {Text: "Rechte", Bildschirm: scrRechte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.update")))}, {Text: "Rechte-Vorlagen", Bildschirm: scrRechteVorlagen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.update")))}, {Text: "Protokoll", Bildschirm: scrProtokoll, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.log.read")))}, {Text: "Mein Profil", Bildschirm: scrProfil, Sichtbar: true}, {Text: "Datenschutz", Bildschirm: scrDatenschutz, Sichtbar: gIstVorstand}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrRechteMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)

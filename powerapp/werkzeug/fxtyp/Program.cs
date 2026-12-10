@@ -35,6 +35,7 @@ FormulaType Spalte(string t) => t switch
     "wahl" => wahl, "wahl*" => wahl.ToTable(),
     "lookup" => lookup, "lookup*" => lookup.ToTable(),
     "person" => person,
+    "anhaenge" => Rec(("DisplayName", S), ("AbsoluteUri", S), ("Id", S)).ToTable(),
     _ => throw new Exception("Spaltentyp " + t)
 };
 

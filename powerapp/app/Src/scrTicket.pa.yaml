@@ -1,0 +1,493 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrTicket:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: '=UpdateContext({ctxTkLoesch: false, ctxTk: LookUp(Tickets, ID = ctxTk.ID)})'
+    Children:
+    - scrTicketRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrTicketKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrTicketMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrTicketZurueck:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.ChevronLeft
+                  Color: =Farbe.Weiss
+                  Width: =40
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Back()
+                  Tooltip: ="Zurück"
+                  AccessibleLabel: ="Zurück"
+            - scrTicketTitel:
+                Control: Label
+                Properties:
+                  Text: ="Ticket"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrTicketGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrTicketGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrTicketWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrTicketInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - tdK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(tdT.Visible, tdT.Height + 8, 0) + If(tdMeta.Visible, tdMeta.Height + 8, 0) + If(tdBeschr.Visible, tdBeschr.Height + 8, 0) + If(tdVerlaufT.Visible, tdVerlaufT.Height + 8, 0) + If(tdVerlauf.Visible, tdVerlauf.Height + 8, 0) + If(tdKomm.Visible, tdKomm.Height + 8, 0) + If(tdSenden.Visible, tdSenden.Height + 8, 0) - 8
+                Children:
+                - tdT:
+                    Control: Label
+                    Properties:
+                      Text: =ctxTk.Nummer & " · " & ctxTk.Title
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - tdMeta:
+                    Control: Label
+                    Properties:
+                      Text: =ctxTk.Status.Value & " · " & ctxTk.Prioritaet.Value & " · " & ctxTk.Kategorie & " · von " & ctxTk.'Created By'.DisplayName & " am " & Text(ctxTk.Created, "dd.mm.yyyy")
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                - tdBeschr:
+                    Control: Label
+                    Properties:
+                      Text: =ctxTk.Beschreibung
+                      Size: =13
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                      Width: =Parent.Width - 32
+                - tdVerlaufT:
+                    Control: Label
+                    Properties:
+                      Text: ="Verlauf"
+                      Size: =13
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      Height: =24
+                      Width: =Parent.Width - 32
+                - tdVerlauf:
+                    Control: Label
+                    Properties:
+                      Text: =ctxTk.Verlauf
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      AutoHeight: =true
+                      Width: =Parent.Width - 32
+                - tdKomm:
+                    Control: TextInput
+                    Properties:
+                      Default: =""
+                      HintText: ="Nachricht …"
+                      Mode: =TextMode.MultiLine
+                      Width: =Parent.Width - 32
+                      Height: =80
+                      Visible: =(ctxTk.'Created By'.Email = User().Email) || (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "tickets.comment_any")) || !IsBlank(LookUp(colRechte, Recht = "tickets.status_change")))
+                - tdSenden:
+                    Control: Button
+                    Properties:
+                      Text: ="Senden"
+                      OnSelect: |-
+                        =If(IsBlank(Trim(tdKomm.Text)), Notify("Bitte Text eingeben.", NotificationType.Warning),
+                          UpdateContext({ctxTk: Patch(Tickets, ctxTk, {Verlauf: ctxTk.Verlauf & Char(10) & Text(Now(), "dd.mm.yyyy hh:mm") & " · " & User().FullName & ": " & tdKomm.Text})}); Reset(tdKomm);
+                          If(!IsBlank(If((ctxTk.'Created By'.Email = User().Email), ctxTk.ZugewiesenAn.Email, ctxTk.'Created By'.Email)) && LookUp(gKonfig, Schluessel = "mail_tickets_kommentar").Wert <> "0", IfError(Office365Outlook.SendEmailV2(If((ctxTk.'Created By'.Email = User().Email), ctxTk.ZugewiesenAn.Email, ctxTk.'Created By'.Email), "Ticket " & ctxTk.Nummer & ": neue Nachricht", Substitute(EncodeHTML(User().FullName & " schreibt zu " & ctxTk.Title & ":" & Char(10) & Char(10) & tdKomm.Text), Char(10), "<br>")), Notify("Mail konnte nicht gesendet werden.", NotificationType.Warning))))
+                      Fill: =Farbe.Primaer
+                      Color: =Farbe.Weiss
+                      BorderColor: =Farbe.Primaer
+                      BorderThickness: =1
+                      Height: =36
+                      Size: =13
+                      RadiusTopLeft: =6
+                      RadiusTopRight: =6
+                      RadiusBottomLeft: =6
+                      RadiusBottomRight: =6
+                      HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                      PaddingLeft: =12
+                      PaddingRight: =12
+                      Width: =110
+                      Visible: =(ctxTk.'Created By'.Email = User().Email) || (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "tickets.comment_any")) || !IsBlank(LookUp(colRechte, Recht = "tickets.status_change")))
+            - tdAnhK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(tdAnhT.Visible, tdAnhT.Height + 8, 0) + If(tdAnh.Visible, tdAnh.Height + 8, 0) + If(tdAnhHHoch.Visible, tdAnhHHoch.Height + 8, 0) - 8
+                Children:
+                - tdAnhT:
+                    Control: Label
+                    Properties:
+                      Text: ="Anhänge"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - tdAnh:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =ctxTk.Attachments
+                      TemplateSize: =36
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 36
+                    Children:
+                    - tdAnhN:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.DisplayName
+                          Size: =13
+                          Color: =Farbe.Primaer
+                          X: =0
+                          Y: =0
+                          Width: =Parent.TemplateWidth
+                          Height: =36
+                          OnSelect: =Launch(ThisItem.AbsoluteUri)
+                - tdAnhHHoch:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Visible: =true
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(tdAnhHDatei.Visible, tdAnhHDatei.Height, 0), If(tdAnhHDateiName.Visible, tdAnhHDateiName.Height, 0), If(tdAnhHHochladen.Visible, tdAnhHHochladen.Height, 0))
+                    Children:
+                    - tdAnhHDatei:
+                        Control: AddMedia
+                        Properties:
+                          Text: ="Datei wählen …"
+                          Width: =200
+                          Height: =36
+                          Size: =12
+                    - tdAnhHDateiName:
+                        Control: Label
+                        Properties:
+                          Text: =Coalesce(tdAnhHDatei.FileName, "")
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          Width: =200
+                          Height: =36
+                    - tdAnhHHochladen:
+                        Control: Button
+                        Properties:
+                          Text: ="Hochladen"
+                          OnSelect: |-
+                            =If(IsBlank(tdAnhHDatei.Media), Notify("Bitte zuerst eine Datei wählen.", NotificationType.Warning),
+                              With({r: LSV07DateiHochladen.Run("Tickets", Text(ctxTk.ID), "anhang", {contentBytes: tdAnhHDatei.Media, name: tdAnhHDatei.FileName})},
+                                If(r.ok = "ja", Notify("Hochgeladen.", NotificationType.Success); Reset(tdAnhHDatei); UpdateContext({ctxTk: LookUp(Tickets, ID = ctxTk.ID)}), Notify(Coalesce(r.fehler, "Hochladen fehlgeschlagen."), NotificationType.Error))))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+            - tdBearbK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "tickets.status_change")) || !IsBlank(LookUp(colRechte, Recht = "tickets.assign")) || !IsBlank(LookUp(colRechte, Recht = "tickets.delete")))
+                  Height: =14 + 14 + If(tdBearbT.Visible, tdBearbT.Height + 8, 0) + If(tdStatusZ.Visible, tdStatusZ.Height + 8, 0) + If(tdWerZ.Visible, tdWerZ.Height + 8, 0) + If(tdLoeschen.Visible, tdLoeschen.Height + 8, 0) - 8
+                Children:
+                - tdBearbT:
+                    Control: Label
+                    Properties:
+                      Text: ="Bearbeitung"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - tdStatusZ:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "tickets.status_change")))
+                      Height: =0 + 0 + Max(If(tdStatus.Visible, tdStatus.Height, 0), If(tdStatusOk.Visible, tdStatusOk.Height, 0))
+                    Children:
+                    - tdStatus:
+                        Control: DropDown
+                        Properties:
+                          Items: =["offen", "in_arbeit", "wartet", "erledigt", "geschlossen"]
+                          Default: =ctxTk.Status.Value
+                          Width: =160
+                          Height: =36
+                    - tdStatusOk:
+                        Control: Button
+                        Properties:
+                          Text: ="Status setzen"
+                          OnSelect: |-
+                            =With({s: tdStatus.Selected.Value}, UpdateContext({ctxTk: Patch(Tickets, ctxTk, {Status: {Value: s}, GeschlossenAm: If(s in ["erledigt", "geschlossen"], Now(), Blank()), Verlauf: ctxTk.Verlauf & Char(10) & Text(Now(), "dd.mm.yyyy hh:mm") & " · " & User().FullName & ": " & "Status → " & s})});
+                              LSV07Protokoll.Run("ticket.status", "Tickets", "Tickets", Text(ctxTk.ID), ctxTk.Title, s))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =130
+                - tdWerZ:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "tickets.assign")))
+                      Height: =0 + 0 + Max(If(tdWer.Visible, tdWer.Height, 0), If(tdWerOk.Visible, tdWerOk.Height, 0))
+                    Children:
+                    - tdWer:
+                        Control: ComboBox
+                        Properties:
+                          Items: '=Office365Users.SearchUser({searchTerm: tdWer.SearchText, top: 15})'
+                          DisplayFields: =["DisplayName", "Mail"]
+                          SearchFields: =["DisplayName", "Mail"]
+                          SelectMultiple: =false
+                          IsSearchable: =true
+                          InputTextPlaceholder: ="Zuweisen an …"
+                          Width: =260
+                          Height: =36
+                    - tdWerOk:
+                        Control: Button
+                        Properties:
+                          Text: ="Zuweisen"
+                          OnSelect: |-
+                            =If(IsBlank(tdWer.Selected), Notify("Bitte eine Person wählen.", NotificationType.Warning),
+                              UpdateContext({ctxTk: Patch(Tickets, ctxTk, {ZugewiesenAn: {Claims: "i:0#.f|membership|" & Lower(tdWer.Selected.Mail), DisplayName: "", Email: tdWer.Selected.Mail, Department: "", JobTitle: "", Picture: ""}, Verlauf: ctxTk.Verlauf & Char(10) & Text(Now(), "dd.mm.yyyy hh:mm") & " · " & User().FullName & ": " & "zugewiesen an " & tdWer.Selected.DisplayName})});
+                              LSV07Protokoll.Run("ticket.zuweisen", "Tickets", "Tickets", Text(ctxTk.ID), ctxTk.Title, tdWer.Selected.DisplayName);
+                              If(!IsBlank(tdWer.Selected.Mail) && LookUp(gKonfig, Schluessel = "mail_tickets_zuweisung").Wert <> "0", IfError(Office365Outlook.SendEmailV2(tdWer.Selected.Mail, "Ticket " & ctxTk.Nummer & " wurde Ihnen zugewiesen", Substitute(EncodeHTML(ctxTk.Title & Char(10) & Char(10) & ctxTk.Beschreibung), Char(10), "<br>")), Notify("Mail konnte nicht gesendet werden.", NotificationType.Warning))))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =110
+                - tdLoeschen:
+                    Control: Button
+                    Properties:
+                      Text: =If(ctxTkLoesch, "Wirklich löschen?", "Ticket löschen")
+                      OnSelect: '=If(!ctxTkLoesch, UpdateContext({ctxTkLoesch: true}), LSV07Protokoll.Run("ticket.loeschen", "Tickets", "Tickets", Text(ctxTk.ID), ctxTk.Title, ""); Remove(Tickets, ctxTk); Back())'
+                      Fill: =Farbe.Rot
+                      Color: =Farbe.Weiss
+                      BorderColor: =Farbe.Rot
+                      BorderThickness: =1
+                      Height: =36
+                      Size: =13
+                      RadiusTopLeft: =6
+                      RadiusTopRight: =6
+                      RadiusBottomLeft: =6
+                      RadiusBottomRight: =6
+                      HoverFill: =ColorFade(Farbe.Rot, -10%)
+                      PaddingLeft: =12
+                      PaddingRight: =12
+                      Width: =170
+                      Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "tickets.delete")))
+    - scrTicketMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrTicketMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrTicketMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Bestzeiten", Bildschirm: scrBestzeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))}, {Text: "Akte", Bildschirm: scrAkte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.akte.read")))}, {Text: "Abzeichen", Bildschirm: scrAbzeichen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read")))}, {Text: "Schwimmer-Dokumente", Bildschirm: scrSchwimmerDokumente, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.upload")))}, {Text: "Trainingspläne", Bildschirm: scrTrainingsplaene, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.trainingsplan.read")))}, {Text: "Abrechnung", Bildschirm: scrAbrechnung, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.read")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.create")))}, {Text: "Abrechnung – Verwaltung", Bildschirm: scrAbrVerwaltung, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.read")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.kasse.read")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}, {Text: "Tickets", Bildschirm: scrTickets, Sichtbar: true}, {Text: "Atteste", Bildschirm: scrAtteste, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "attest.read")) || !IsBlank(LookUp(colRechte, Recht = "attest.edit")))}, {Text: "Trainer", Bildschirm: scrTrainer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "trainer.stammdaten.read_all")) || !IsBlank(LookUp(colRechte, Recht = "trainer.verwaltung.create")))}, {Text: "Rechte", Bildschirm: scrRechte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.update")))}, {Text: "Rechte-Vorlagen", Bildschirm: scrRechteVorlagen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.update")))}, {Text: "Protokoll", Bildschirm: scrProtokoll, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.log.read")))}, {Text: "Mein Profil", Bildschirm: scrProfil, Sichtbar: true}, {Text: "Datenschutz", Bildschirm: scrDatenschutz, Sichtbar: gIstVorstand}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrTicketMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)
