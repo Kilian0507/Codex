@@ -1,0 +1,2317 @@
+{
+ "name": "38225ad3-7cf5-5597-a686-d453c78f87bf",
+ "id": "/providers/Microsoft.Flow/flows/38225ad3-7cf5-5597-a686-d453c78f87bf",
+ "type": "Microsoft.Flow/flows",
+ "properties": {
+  "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+  "displayName": "LSV07Attest",
+  "definition": {
+   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+   "contentVersion": "1.0.0.0",
+   "parameters": {
+    "$connections": {
+     "defaultValue": {},
+     "type": "Object"
+    },
+    "$authentication": {
+     "defaultValue": {},
+     "type": "SecureObject"
+    }
+   },
+   "triggers": {
+    "manual": {
+     "type": "Request",
+     "kind": "PowerAppV2",
+     "inputs": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "title": "aktion",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "aktion",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_1": {
+         "title": "personid",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "personid",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_2": {
+         "title": "datum",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "datum",
+         "x-ms-content-hint": "TEXT"
+        }
+       },
+       "required": [
+        "text",
+        "text_1",
+        "text_2"
+       ]
+      }
+     }
+    }
+   },
+   "actions": {
+    "site": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "site",
+        "type": "string",
+        "value": "https://IHR-TENANT.sharepoint.com/sites/lsv07intern"
+       }
+      ]
+     },
+     "runAfter": {}
+    },
+    "mail": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "mail",
+        "type": "string",
+        "value": "@{toLower(triggerOutputs()['headers']['x-ms-user-email'])}"
+       }
+      ]
+     },
+     "runAfter": {
+      "site": [
+       "Succeeded"
+      ]
+     }
+    },
+    "name": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "name",
+        "type": "string",
+        "value": "@{triggerOutputs()['headers']['x-ms-user-name']}"
+       }
+      ]
+     },
+     "runAfter": {
+      "mail": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Rechte_holen": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/lists/getbytitle('Rechte')/items?$select=Title,Konto/EMail&$expand=Konto&$top=500&$filter=Konto/EMail eq '@{replace(variables('mail'), '''', '''''')}'",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "name": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Rechte": {
+     "type": "Select",
+     "inputs": {
+      "from": "@body('Rechte_holen')?['value']",
+      "select": "@item()?['Title']"
+     },
+     "runAfter": {
+      "Rechte_holen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Vorstand_holen": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/sitegroups/getbyname('LSV07 Vorstand')/users?$select=Email",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "Rechte": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Vorstand_filtern": {
+     "type": "Query",
+     "inputs": {
+      "from": "@body('Vorstand_holen')?['value']",
+      "where": "@equals(toLower(item()?['Email']), variables('mail'))"
+     },
+     "runAfter": {
+      "Vorstand_holen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "istVorstand": {
+     "type": "Compose",
+     "inputs": "@greater(length(body('Vorstand_filtern')), 0)",
+     "runAfter": {
+      "Vorstand_filtern": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Ich_holen": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/lists/getbytitle('Personen')/items?$select=ID,Konto/EMail&$expand=Konto&$top=1&$filter=Konto/EMail eq '@{replace(variables('mail'), '''', '''''')}'",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "istVorstand": [
+       "Succeeded"
+      ]
+     }
+    },
+    "ichId": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "ichId",
+        "type": "integer",
+        "value": "@if(empty(body('Ich_holen')?['value']), 0, first(body('Ich_holen')?['value'])?['ID'])"
+       }
+      ]
+     },
+     "runAfter": {
+      "Ich_holen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Meine_Gruppen_holen": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/lists/getbytitle('PersonGruppe')/items?$select=GruppeId&$top=500&$filter=PersonId eq @{variables('ichId')} and Rolle eq 'Trainer'",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "ichId": [
+       "Succeeded"
+      ]
+     }
+    },
+    "meineGruppen": {
+     "type": "Select",
+     "inputs": {
+      "from": "@body('Meine_Gruppen_holen')?['value']",
+      "select": "@item()?['GruppeId']"
+     },
+     "runAfter": {
+      "Meine_Gruppen_holen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "erlaubt": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "erlaubt",
+        "type": "array",
+        "value": "@createArray()"
+       }
+      ]
+     },
+     "runAfter": {
+      "meineGruppen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Personen_pruefen": {
+     "type": "Foreach",
+     "foreach": "@split(triggerBody()['text_1'], ',')",
+     "actions": {
+      "Gruppen_der_Person": {
+       "type": "OpenApiConnection",
+       "inputs": {
+        "host": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+         "connectionName": "shared_sharepointonline",
+         "operationId": "HttpRequest"
+        },
+        "parameters": {
+         "dataset": "@variables('site')",
+         "parameters/method": "GET",
+         "parameters/uri": "_api/web/lists/getbytitle('PersonGruppe')/items?$select=GruppeId&$top=50&$filter=PersonId eq @{int(item())}",
+         "parameters/headers": {
+          "Accept": "application/json;odata=nometadata",
+          "Content-Type": "application/json;odata=nometadata"
+         }
+        },
+        "authentication": "@parameters('$authentication')"
+       },
+       "runAfter": {}
+      },
+      "Treffer": {
+       "type": "Query",
+       "inputs": {
+        "from": "@body('Gruppen_der_Person')?['value']",
+        "where": "@contains(body('meineGruppen'), item()?['GruppeId'])"
+       },
+       "runAfter": {
+        "Gruppen_der_Person": [
+         "Succeeded"
+        ]
+       }
+      },
+      "Wenn_erlaubt": {
+       "type": "If",
+       "expression": {
+        "or": [
+         {
+          "equals": [
+           "@outputs('istVorstand')",
+           true
+          ]
+         },
+         {
+          "equals": [
+           "@contains(body('Rechte'), 'schwimmen.mannschaft.read_all')",
+           true
+          ]
+         },
+         {
+          "greater": [
+           "@length(body('Treffer'))",
+           0
+          ]
+         }
+        ]
+       },
+       "actions": {
+        "Merken": {
+         "type": "AppendToArrayVariable",
+         "inputs": {
+          "name": "erlaubt",
+          "value": "@int(items('Personen_pruefen'))"
+         },
+         "runAfter": {}
+        }
+       },
+       "else": {
+        "actions": {}
+       },
+       "runAfter": {
+        "Treffer": [
+         "Succeeded"
+        ]
+       }
+      }
+     },
+     "runtimeConfiguration": {
+      "concurrency": {
+       "repetitions": 1
+      }
+     },
+     "runAfter": {
+      "erlaubt": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Je_Aktion": {
+     "type": "Switch",
+     "expression": "@triggerBody()['text']",
+     "cases": {
+      "Fall_lesen": {
+       "case": "lesen",
+       "actions": {
+        "Recht_lesen": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'attest.read'), contains(body('Rechte'), 'attest.edit'), contains(body('Rechte'), 'schwimmen.meldung.edit'), contains(body('Rechte'), 'schwimmen.akte.read'))",
+           true
+          ]
+         },
+         "actions": {
+          "Attest_lesen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "GET",
+             "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items?$select=ID,GueltigBis&$top=1&$filter=PersonId eq @{int(triggerBody()['text_1'])}",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             }
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {}
+          },
+          "Konto_attest_lesen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Attest_lesen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_attest_lesen": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "attest_lesen",
+            "KontoId": "@body('Konto_attest_lesen')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Personen",
+            "ZielTyp": "Atteste",
+            "ZielID": "@{triggerBody()['text_1']}",
+            "ZielName": "",
+            "Details": "",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_attest_lesen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_attest_lesen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_attest_lesen')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_attest_lesen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_lesen": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "gueltigbis": "@{if(empty(body('Attest_lesen')?['value']), '', formatDateTime(first(body('Attest_lesen')?['value'])?['GueltigBis'], 'yyyy-MM-dd'))}",
+             "fehler": "",
+             "liste": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "gueltigbis": {
+               "title": "gueltigbis",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "liste": {
+               "title": "liste",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_attest_lesen": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Konto_abgelehnt_lesen": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/ensureuser",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {}
+           },
+           "Eintrag_abgelehnt_lesen": {
+            "type": "Compose",
+            "inputs": {
+             "Title": "abgelehnt_lesen",
+             "KontoId": "@body('Konto_abgelehnt_lesen')?['Id']",
+             "KontoName": "@variables('name')",
+             "Bereich": "Personen",
+             "ZielTyp": "Atteste",
+             "ZielID": "@{triggerBody()['text_1']}",
+             "ZielName": "",
+             "Details": "ohne Recht",
+             "Erfolg": "@false",
+             "Zeitpunkt": "@utcNow()"
+            },
+            "runAfter": {
+             "Konto_abgelehnt_lesen": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Protokoll_abgelehnt_lesen": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{outputs('Eintrag_abgelehnt_lesen')}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {
+             "Eintrag_abgelehnt_lesen": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Antwort_nein_lesen": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "gueltigbis": "",
+              "fehler": "Dafür fehlt das Recht.",
+              "liste": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "gueltigbis": {
+                "title": "gueltigbis",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "liste": {
+                "title": "liste",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {
+             "Protokoll_abgelehnt_lesen": [
+              "Succeeded"
+             ]
+            }
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_setzen": {
+       "case": "setzen",
+       "actions": {
+        "Recht_setzen": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'attest.edit'))",
+           true
+          ]
+         },
+         "actions": {
+          "Attest_alt": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "GET",
+             "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items?$select=ID,GueltigBis&$top=1&$filter=PersonId eq @{int(triggerBody()['text_1'])}",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             }
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {}
+          },
+          "Neu_oder_aendern": {
+           "type": "If",
+           "expression": {
+            "greater": [
+             "@length(body('Attest_alt')?['value'])",
+             0
+            ]
+           },
+           "actions": {
+            "Aendern": {
+             "type": "OpenApiConnection",
+             "inputs": {
+              "host": {
+               "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+               "connectionName": "shared_sharepointonline",
+               "operationId": "HttpRequest"
+              },
+              "parameters": {
+               "dataset": "@variables('site')",
+               "parameters/method": "POST",
+               "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items(@{first(body('Attest_alt')?['value'])?['ID']})",
+               "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata",
+                "X-HTTP-Method": "MERGE",
+                "IF-MATCH": "*"
+               },
+               "parameters/body": "@{json(concat('{\"GueltigBis\":\"', triggerBody()['text_2'], 'T12:00:00Z\",\"ErinnertAm\":null}'))}"
+              },
+              "authentication": "@parameters('$authentication')"
+             },
+             "runAfter": {}
+            }
+           },
+           "else": {
+            "actions": {
+             "Anlegen": {
+              "type": "OpenApiConnection",
+              "inputs": {
+               "host": {
+                "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+                "connectionName": "shared_sharepointonline",
+                "operationId": "HttpRequest"
+               },
+               "parameters": {
+                "dataset": "@variables('site')",
+                "parameters/method": "POST",
+                "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items",
+                "parameters/headers": {
+                 "Accept": "application/json;odata=nometadata",
+                 "Content-Type": "application/json;odata=nometadata"
+                },
+                "parameters/body": "@{json(concat('{\"Title\":\"\",\"PersonId\":', triggerBody()['text_1'], ',\"GueltigBis\":\"', triggerBody()['text_2'], 'T12:00:00Z\"}'))}"
+               },
+               "authentication": "@parameters('$authentication')"
+              },
+              "runAfter": {}
+             }
+            }
+           },
+           "runAfter": {
+            "Attest_alt": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Konto_attest_setzen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Neu_oder_aendern": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_attest_setzen": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "attest_setzen",
+            "KontoId": "@body('Konto_attest_setzen')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Personen",
+            "ZielTyp": "Atteste",
+            "ZielID": "@{triggerBody()['text_1']}",
+            "ZielName": "",
+            "Details": "@{triggerBody()['text_2']}",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_attest_setzen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_attest_setzen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_attest_setzen')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_attest_setzen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_setzen": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "gueltigbis": "@{triggerBody()['text_2']}",
+             "fehler": "",
+             "liste": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "gueltigbis": {
+               "title": "gueltigbis",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "liste": {
+               "title": "liste",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_attest_setzen": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Konto_abgelehnt_setzen": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/ensureuser",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {}
+           },
+           "Eintrag_abgelehnt_setzen": {
+            "type": "Compose",
+            "inputs": {
+             "Title": "abgelehnt_setzen",
+             "KontoId": "@body('Konto_abgelehnt_setzen')?['Id']",
+             "KontoName": "@variables('name')",
+             "Bereich": "Personen",
+             "ZielTyp": "Atteste",
+             "ZielID": "@{triggerBody()['text_1']}",
+             "ZielName": "",
+             "Details": "ohne Recht",
+             "Erfolg": "@false",
+             "Zeitpunkt": "@utcNow()"
+            },
+            "runAfter": {
+             "Konto_abgelehnt_setzen": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Protokoll_abgelehnt_setzen": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{outputs('Eintrag_abgelehnt_setzen')}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {
+             "Eintrag_abgelehnt_setzen": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Antwort_nein_setzen": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "gueltigbis": "",
+              "fehler": "Dafür fehlt das Recht.",
+              "liste": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "gueltigbis": {
+                "title": "gueltigbis",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "liste": {
+                "title": "liste",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {
+             "Protokoll_abgelehnt_setzen": [
+              "Succeeded"
+             ]
+            }
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_loeschen": {
+       "case": "loeschen",
+       "actions": {
+        "Recht_loeschen": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'attest.edit'))",
+           true
+          ]
+         },
+         "actions": {
+          "Attest_weg": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "GET",
+             "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items?$select=ID,GueltigBis&$top=1&$filter=PersonId eq @{int(triggerBody()['text_1'])}",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             }
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {}
+          },
+          "Wenn_da": {
+           "type": "If",
+           "expression": {
+            "greater": [
+             "@length(body('Attest_weg')?['value'])",
+             0
+            ]
+           },
+           "actions": {
+            "Loeschen": {
+             "type": "OpenApiConnection",
+             "inputs": {
+              "host": {
+               "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+               "connectionName": "shared_sharepointonline",
+               "operationId": "HttpRequest"
+              },
+              "parameters": {
+               "dataset": "@variables('site')",
+               "parameters/method": "POST",
+               "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items(@{first(body('Attest_weg')?['value'])?['ID']})",
+               "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata",
+                "X-HTTP-Method": "DELETE",
+                "IF-MATCH": "*"
+               }
+              },
+              "authentication": "@parameters('$authentication')"
+             },
+             "runAfter": {}
+            }
+           },
+           "else": {
+            "actions": {}
+           },
+           "runAfter": {
+            "Attest_weg": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Konto_attest_loeschen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Wenn_da": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_attest_loeschen": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "attest_loeschen",
+            "KontoId": "@body('Konto_attest_loeschen')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Personen",
+            "ZielTyp": "Atteste",
+            "ZielID": "@{triggerBody()['text_1']}",
+            "ZielName": "",
+            "Details": "",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_attest_loeschen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_attest_loeschen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_attest_loeschen')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_attest_loeschen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_loeschen": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "gueltigbis": "",
+             "fehler": "",
+             "liste": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "gueltigbis": {
+               "title": "gueltigbis",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "liste": {
+               "title": "liste",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_attest_loeschen": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Konto_abgelehnt_loeschen": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/ensureuser",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {}
+           },
+           "Eintrag_abgelehnt_loeschen": {
+            "type": "Compose",
+            "inputs": {
+             "Title": "abgelehnt_loeschen",
+             "KontoId": "@body('Konto_abgelehnt_loeschen')?['Id']",
+             "KontoName": "@variables('name')",
+             "Bereich": "Personen",
+             "ZielTyp": "Atteste",
+             "ZielID": "@{triggerBody()['text_1']}",
+             "ZielName": "",
+             "Details": "ohne Recht",
+             "Erfolg": "@false",
+             "Zeitpunkt": "@utcNow()"
+            },
+            "runAfter": {
+             "Konto_abgelehnt_loeschen": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Protokoll_abgelehnt_loeschen": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{outputs('Eintrag_abgelehnt_loeschen')}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {
+             "Eintrag_abgelehnt_loeschen": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Antwort_nein_loeschen": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "gueltigbis": "",
+              "fehler": "Dafür fehlt das Recht.",
+              "liste": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "gueltigbis": {
+                "title": "gueltigbis",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "liste": {
+                "title": "liste",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {
+             "Protokoll_abgelehnt_loeschen": [
+              "Succeeded"
+             ]
+            }
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_liste": {
+       "case": "liste",
+       "actions": {
+        "Recht_liste": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'attest.read'), contains(body('Rechte'), 'attest.edit'), contains(body('Rechte'), 'schwimmen.meldung.edit'), contains(body('Rechte'), 'schwimmen.akte.read'))",
+           true
+          ]
+         },
+         "actions": {
+          "liste": {
+           "type": "InitializeVariable",
+           "inputs": {
+            "variables": [
+             {
+              "name": "liste",
+              "type": "array",
+              "value": "@createArray()"
+             }
+            ]
+           },
+           "runAfter": {}
+          },
+          "Je_Person": {
+           "type": "Foreach",
+           "foreach": "@variables('erlaubt')",
+           "actions": {
+            "Attest_der_Person": {
+             "type": "OpenApiConnection",
+             "inputs": {
+              "host": {
+               "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+               "connectionName": "shared_sharepointonline",
+               "operationId": "HttpRequest"
+              },
+              "parameters": {
+               "dataset": "@variables('site')",
+               "parameters/method": "GET",
+               "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items?$select=ID,GueltigBis&$top=1&$filter=PersonId eq @{item()}",
+               "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+               }
+              },
+              "authentication": "@parameters('$authentication')"
+             },
+             "runAfter": {}
+            },
+            "Wenn_vorhanden": {
+             "type": "If",
+             "expression": {
+              "greater": [
+               "@length(body('Attest_der_Person')?['value'])",
+               0
+              ]
+             },
+             "actions": {
+              "Aufnehmen": {
+               "type": "AppendToArrayVariable",
+               "inputs": {
+                "name": "liste",
+                "value": "@json(concat('{\"p\":', string(items('Je_Person')), ',\"bis\":\"', formatDateTime(first(body('Attest_der_Person')?['value'])?['GueltigBis'], 'yyyy-MM-dd'), '\"}'))"
+               },
+               "runAfter": {}
+              }
+             },
+             "else": {
+              "actions": {}
+             },
+             "runAfter": {
+              "Attest_der_Person": [
+               "Succeeded"
+              ]
+             }
+            }
+           },
+           "runtimeConfiguration": {
+            "concurrency": {
+             "repetitions": 1
+            }
+           },
+           "runAfter": {
+            "liste": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Konto_attest_liste": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Je_Person": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_attest_liste": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "attest_liste",
+            "KontoId": "@body('Konto_attest_liste')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Personen",
+            "ZielTyp": "Atteste",
+            "ZielID": "",
+            "ZielName": "",
+            "Details": "@{length(variables('erlaubt'))} Personen",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_attest_liste": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_attest_liste": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_attest_liste')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_attest_liste": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_liste": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "gueltigbis": "",
+             "fehler": "",
+             "liste": "@{string(variables('liste'))}"
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "gueltigbis": {
+               "title": "gueltigbis",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "liste": {
+               "title": "liste",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_attest_liste": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Konto_abgelehnt_liste": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/ensureuser",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {}
+           },
+           "Eintrag_abgelehnt_liste": {
+            "type": "Compose",
+            "inputs": {
+             "Title": "abgelehnt_liste",
+             "KontoId": "@body('Konto_abgelehnt_liste')?['Id']",
+             "KontoName": "@variables('name')",
+             "Bereich": "Personen",
+             "ZielTyp": "Atteste",
+             "ZielID": "@{triggerBody()['text_1']}",
+             "ZielName": "",
+             "Details": "ohne Recht",
+             "Erfolg": "@false",
+             "Zeitpunkt": "@utcNow()"
+            },
+            "runAfter": {
+             "Konto_abgelehnt_liste": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Protokoll_abgelehnt_liste": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{outputs('Eintrag_abgelehnt_liste')}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {
+             "Eintrag_abgelehnt_liste": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Antwort_nein_liste": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "gueltigbis": "",
+              "fehler": "Dafür fehlt das Recht.",
+              "liste": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "gueltigbis": {
+                "title": "gueltigbis",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "liste": {
+                "title": "liste",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {
+             "Protokoll_abgelehnt_liste": [
+              "Succeeded"
+             ]
+            }
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_gueltig": {
+       "case": "gueltig",
+       "actions": {
+        "Recht_gueltig": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'attest.read'), contains(body('Rechte'), 'attest.edit'), contains(body('Rechte'), 'schwimmen.meldung.edit'), contains(body('Rechte'), 'schwimmen.akte.read'))",
+           true
+          ]
+         },
+         "actions": {
+          "gueltige": {
+           "type": "InitializeVariable",
+           "inputs": {
+            "variables": [
+             {
+              "name": "gueltige",
+              "type": "array",
+              "value": "@createArray()"
+             }
+            ]
+           },
+           "runAfter": {}
+          },
+          "Je_Person_g": {
+           "type": "Foreach",
+           "foreach": "@variables('erlaubt')",
+           "actions": {
+            "Attest_g": {
+             "type": "OpenApiConnection",
+             "inputs": {
+              "host": {
+               "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+               "connectionName": "shared_sharepointonline",
+               "operationId": "HttpRequest"
+              },
+              "parameters": {
+               "dataset": "@variables('site')",
+               "parameters/method": "GET",
+               "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items?$select=ID,GueltigBis&$top=1&$filter=PersonId eq @{item()}",
+               "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+               }
+              },
+              "authentication": "@parameters('$authentication')"
+             },
+             "runAfter": {}
+            },
+            "Wenn_gueltig": {
+             "type": "If",
+             "expression": {
+              "and": [
+               {
+                "greater": [
+                 "@length(body('Attest_g')?['value'])",
+                 0
+                ]
+               },
+               {
+                "greaterOrEquals": [
+                 "@formatDateTime(first(body('Attest_g')?['value'])?['GueltigBis'], 'yyyy-MM-dd')",
+                 "@triggerBody()['text_2']"
+                ]
+               }
+              ]
+             },
+             "actions": {
+              "Gueltig_merken": {
+               "type": "AppendToArrayVariable",
+               "inputs": {
+                "name": "gueltige",
+                "value": "@items('Je_Person_g')"
+               },
+               "runAfter": {}
+              }
+             },
+             "else": {
+              "actions": {}
+             },
+             "runAfter": {
+              "Attest_g": [
+               "Succeeded"
+              ]
+             }
+            }
+           },
+           "runtimeConfiguration": {
+            "concurrency": {
+             "repetitions": 1
+            }
+           },
+           "runAfter": {
+            "gueltige": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_gueltig": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "gueltigbis": "",
+             "fehler": "",
+             "liste": "@{string(variables('gueltige'))}"
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "gueltigbis": {
+               "title": "gueltigbis",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "liste": {
+               "title": "liste",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Je_Person_g": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Konto_abgelehnt_gueltig": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/ensureuser",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {}
+           },
+           "Eintrag_abgelehnt_gueltig": {
+            "type": "Compose",
+            "inputs": {
+             "Title": "abgelehnt_gueltig",
+             "KontoId": "@body('Konto_abgelehnt_gueltig')?['Id']",
+             "KontoName": "@variables('name')",
+             "Bereich": "Personen",
+             "ZielTyp": "Atteste",
+             "ZielID": "@{triggerBody()['text_1']}",
+             "ZielName": "",
+             "Details": "ohne Recht",
+             "Erfolg": "@false",
+             "Zeitpunkt": "@utcNow()"
+            },
+            "runAfter": {
+             "Konto_abgelehnt_gueltig": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Protokoll_abgelehnt_gueltig": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{outputs('Eintrag_abgelehnt_gueltig')}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {
+             "Eintrag_abgelehnt_gueltig": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Antwort_nein_gueltig": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "gueltigbis": "",
+              "fehler": "Dafür fehlt das Recht.",
+              "liste": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "gueltigbis": {
+                "title": "gueltigbis",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "liste": {
+                "title": "liste",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {
+             "Protokoll_abgelehnt_gueltig": [
+              "Succeeded"
+             ]
+            }
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_erinnern": {
+       "case": "erinnern",
+       "actions": {
+        "Recht_erinnern": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'attest.mail'), contains(body('Rechte'), 'admin.attest.mail'))",
+           true
+          ]
+         },
+         "actions": {
+          "Je_Person_e": {
+           "type": "Foreach",
+           "foreach": "@variables('erlaubt')",
+           "actions": {
+            "Attest_e": {
+             "type": "OpenApiConnection",
+             "inputs": {
+              "host": {
+               "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+               "connectionName": "shared_sharepointonline",
+               "operationId": "HttpRequest"
+              },
+              "parameters": {
+               "dataset": "@variables('site')",
+               "parameters/method": "GET",
+               "parameters/uri": "_api/web/lists/getbytitle('Atteste')/items?$select=ID,GueltigBis&$top=1&$filter=PersonId eq @{item()}",
+               "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+               }
+              },
+              "authentication": "@parameters('$authentication')"
+             },
+             "runAfter": {}
+            },
+            "Person_e": {
+             "type": "OpenApiConnection",
+             "inputs": {
+              "host": {
+               "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+               "connectionName": "shared_sharepointonline",
+               "operationId": "HttpRequest"
+              },
+              "parameters": {
+               "dataset": "@variables('site')",
+               "parameters/method": "GET",
+               "parameters/uri": "_api/web/lists/getbytitle('Personen')/items?$select=Title,Vorname,Nachname&$filter=ID eq @{items('Je_Person_e')}",
+               "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+               }
+              },
+              "authentication": "@parameters('$authentication')"
+             },
+             "runAfter": {
+              "Attest_e": [
+               "Succeeded"
+              ]
+             }
+            },
+            "Kontakt_e": {
+             "type": "OpenApiConnection",
+             "inputs": {
+              "host": {
+               "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+               "connectionName": "shared_sharepointonline",
+               "operationId": "HttpRequest"
+              },
+              "parameters": {
+               "dataset": "@variables('site')",
+               "parameters/method": "GET",
+               "parameters/uri": "_api/web/lists/getbytitle('Kontakte')/items?$select=Title,EMail&$orderby=Sortierung&$top=5&$filter=PersonId eq @{items('Je_Person_e')} and EMail ne null",
+               "parameters/headers": {
+                "Accept": "application/json;odata=nometadata",
+                "Content-Type": "application/json;odata=nometadata"
+               }
+              },
+              "authentication": "@parameters('$authentication')"
+             },
+             "runAfter": {
+              "Person_e": [
+               "Succeeded"
+              ]
+             }
+            },
+            "Wenn_Mail": {
+             "type": "If",
+             "expression": {
+              "greater": [
+               "@length(body('Kontakt_e')?['value'])",
+               0
+              ]
+             },
+             "actions": {
+              "Mail_e": {
+               "type": "OpenApiConnection",
+               "inputs": {
+                "host": {
+                 "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+                 "connectionName": "shared_office365",
+                 "operationId": "SendEmailV2"
+                },
+                "parameters": {
+                 "emailMessage/To": "@{first(body('Kontakt_e')?['value'])?['EMail']}",
+                 "emailMessage/Subject": "Attest – @{first(body('Person_e')?['value'])?['Vorname']} @{first(body('Person_e')?['value'])?['Nachname']}",
+                 "emailMessage/Body": "<p>Hallo @{first(body('Kontakt_e')?['value'])?['Title']},</p><p>das Schwimmattest von @{first(body('Person_e')?['value'])?['Vorname']} @{first(body('Person_e')?['value'])?['Nachname']} @{if(empty(body('Attest_e')?['value']), 'liegt dem Verein nicht vor', concat('läuft am ', formatDateTime(first(body('Attest_e')?['value'])?['GueltigBis'], 'dd.MM.yyyy'), ' ab'))}.</p><p>Bitte reichen Sie rechtzeitig ein neues Attest beim Verein ein.</p><p>LSV07</p>",
+                 "emailMessage/Importance": "Normal"
+                },
+                "authentication": "@parameters('$authentication')"
+               },
+               "runAfter": {}
+              }
+             },
+             "else": {
+              "actions": {}
+             },
+             "runAfter": {
+              "Kontakt_e": [
+               "Succeeded"
+              ]
+             }
+            }
+           },
+           "runtimeConfiguration": {
+            "concurrency": {
+             "repetitions": 1
+            }
+           },
+           "runAfter": {}
+          },
+          "Konto_attest_erinnern": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Je_Person_e": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_attest_erinnern": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "attest_erinnern",
+            "KontoId": "@body('Konto_attest_erinnern')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Personen",
+            "ZielTyp": "Atteste",
+            "ZielID": "",
+            "ZielName": "",
+            "Details": "@{length(variables('erlaubt'))} Personen",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_attest_erinnern": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_attest_erinnern": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_attest_erinnern')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_attest_erinnern": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_erinnern": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "gueltigbis": "",
+             "fehler": "",
+             "liste": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "gueltigbis": {
+               "title": "gueltigbis",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "liste": {
+               "title": "liste",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_attest_erinnern": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Konto_abgelehnt_erinnern": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/ensureuser",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {}
+           },
+           "Eintrag_abgelehnt_erinnern": {
+            "type": "Compose",
+            "inputs": {
+             "Title": "abgelehnt_erinnern",
+             "KontoId": "@body('Konto_abgelehnt_erinnern')?['Id']",
+             "KontoName": "@variables('name')",
+             "Bereich": "Personen",
+             "ZielTyp": "Atteste",
+             "ZielID": "@{triggerBody()['text_1']}",
+             "ZielName": "",
+             "Details": "ohne Recht",
+             "Erfolg": "@false",
+             "Zeitpunkt": "@utcNow()"
+            },
+            "runAfter": {
+             "Konto_abgelehnt_erinnern": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Protokoll_abgelehnt_erinnern": {
+            "type": "OpenApiConnection",
+            "inputs": {
+             "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+              "connectionName": "shared_sharepointonline",
+              "operationId": "HttpRequest"
+             },
+             "parameters": {
+              "dataset": "@variables('site')",
+              "parameters/method": "POST",
+              "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+              "parameters/headers": {
+               "Accept": "application/json;odata=nometadata",
+               "Content-Type": "application/json;odata=nometadata"
+              },
+              "parameters/body": "@{outputs('Eintrag_abgelehnt_erinnern')}"
+             },
+             "authentication": "@parameters('$authentication')"
+            },
+            "runAfter": {
+             "Eintrag_abgelehnt_erinnern": [
+              "Succeeded"
+             ]
+            }
+           },
+           "Antwort_nein_erinnern": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "gueltigbis": "",
+              "fehler": "Dafür fehlt das Recht.",
+              "liste": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "gueltigbis": {
+                "title": "gueltigbis",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "liste": {
+                "title": "liste",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {
+             "Protokoll_abgelehnt_erinnern": [
+              "Succeeded"
+             ]
+            }
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      }
+     },
+     "default": {
+      "actions": {
+       "Antwort_unbekannt": {
+        "type": "Response",
+        "kind": "PowerApp",
+        "inputs": {
+         "statusCode": 200,
+         "body": {
+          "ok": "nein",
+          "gueltigbis": "",
+          "fehler": "Unbekannte Aktion.",
+          "liste": ""
+         },
+         "schema": {
+          "type": "object",
+          "properties": {
+           "ok": {
+            "title": "ok",
+            "x-ms-dynamically-added": true,
+            "type": "string"
+           },
+           "gueltigbis": {
+            "title": "gueltigbis",
+            "x-ms-dynamically-added": true,
+            "type": "string"
+           },
+           "fehler": {
+            "title": "fehler",
+            "x-ms-dynamically-added": true,
+            "type": "string"
+           },
+           "liste": {
+            "title": "liste",
+            "x-ms-dynamically-added": true,
+            "type": "string"
+           }
+          }
+         }
+        },
+        "runAfter": {}
+       }
+      }
+     },
+     "runAfter": {
+      "Personen_pruefen": [
+       "Succeeded"
+      ]
+     }
+    }
+   }
+  },
+  "connectionReferences": {
+   "shared_office365": {
+    "connectionName": "shared_office365",
+    "source": "Embedded",
+    "id": "/providers/Microsoft.PowerApps/apis/shared_office365",
+    "tier": "NotSpecified"
+   },
+   "shared_sharepointonline": {
+    "connectionName": "shared_sharepointonline",
+    "source": "Embedded",
+    "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+    "tier": "NotSpecified"
+   }
+  },
+  "flowFailureAlertSubscribed": false,
+  "isManaged": false
+ }
+}

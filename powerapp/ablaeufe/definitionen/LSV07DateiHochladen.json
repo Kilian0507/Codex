@@ -1,0 +1,1430 @@
+{
+ "name": "93987be9-7b38-5a46-a4d3-4903be07b010",
+ "id": "/providers/Microsoft.Flow/flows/93987be9-7b38-5a46-a4d3-4903be07b010",
+ "type": "Microsoft.Flow/flows",
+ "properties": {
+  "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+  "displayName": "LSV07DateiHochladen",
+  "definition": {
+   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+   "contentVersion": "1.0.0.0",
+   "parameters": {
+    "$connections": {
+     "defaultValue": {},
+     "type": "Object"
+    },
+    "$authentication": {
+     "defaultValue": {},
+     "type": "SecureObject"
+    }
+   },
+   "triggers": {
+    "manual": {
+     "type": "Request",
+     "kind": "PowerAppV2",
+     "inputs": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "title": "ziel",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "ziel",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_1": {
+         "title": "verweis",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "verweis",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_2": {
+         "title": "typ",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "typ",
+         "x-ms-content-hint": "TEXT"
+        },
+        "file": {
+         "title": "datei",
+         "type": "object",
+         "x-ms-dynamically-added": true,
+         "description": "Datei",
+         "x-ms-content-hint": "FILE",
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "contentBytes": {
+           "type": "string",
+           "format": "byte"
+          }
+         }
+        }
+       },
+       "required": [
+        "text",
+        "text_1",
+        "text_2",
+        "file"
+       ]
+      }
+     }
+    }
+   },
+   "actions": {
+    "site": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "site",
+        "type": "string",
+        "value": "https://IHR-TENANT.sharepoint.com/sites/lsv07intern"
+       }
+      ]
+     },
+     "runAfter": {}
+    },
+    "mail": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "mail",
+        "type": "string",
+        "value": "@{toLower(triggerOutputs()['headers']['x-ms-user-email'])}"
+       }
+      ]
+     },
+     "runAfter": {
+      "site": [
+       "Succeeded"
+      ]
+     }
+    },
+    "name": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "name",
+        "type": "string",
+        "value": "@{triggerOutputs()['headers']['x-ms-user-name']}"
+       }
+      ]
+     },
+     "runAfter": {
+      "mail": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Rechte_holen": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/lists/getbytitle('Rechte')/items?$select=Title,Konto/EMail&$expand=Konto&$top=500&$filter=Konto/EMail eq '@{replace(variables('mail'), '''', '''''')}'",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "name": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Rechte": {
+     "type": "Select",
+     "inputs": {
+      "from": "@body('Rechte_holen')?['value']",
+      "select": "@item()?['Title']"
+     },
+     "runAfter": {
+      "Rechte_holen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Vorstand_holen": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/sitegroups/getbyname('LSV07 Vorstand')/users?$select=Email",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "Rechte": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Vorstand_filtern": {
+     "type": "Query",
+     "inputs": {
+      "from": "@body('Vorstand_holen')?['value']",
+      "where": "@equals(toLower(item()?['Email']), variables('mail'))"
+     },
+     "runAfter": {
+      "Vorstand_holen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "istVorstand": {
+     "type": "Compose",
+     "inputs": "@greater(length(body('Vorstand_filtern')), 0)",
+     "runAfter": {
+      "Vorstand_filtern": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Groesse": {
+     "type": "If",
+     "expression": {
+      "greater": [
+       "@length(string(triggerBody()?['file']?['contentBytes']))",
+       28000000
+      ]
+     },
+     "actions": {
+      "Zu_gross": {
+       "type": "Response",
+       "kind": "PowerApp",
+       "inputs": {
+        "statusCode": 200,
+        "body": {
+         "ok": "nein",
+         "fehler": "Die Datei ist zu groß (höchstens 20 MB).",
+         "id": ""
+        },
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "title": "ok",
+           "x-ms-dynamically-added": true,
+           "type": "string"
+          },
+          "fehler": {
+           "title": "fehler",
+           "x-ms-dynamically-added": true,
+           "type": "string"
+          },
+          "id": {
+           "title": "id",
+           "x-ms-dynamically-added": true,
+           "type": "string"
+          }
+         }
+        }
+       },
+       "runAfter": {}
+      },
+      "Ende": {
+       "type": "Terminate",
+       "inputs": {
+        "runStatus": "Succeeded"
+       },
+       "runAfter": {
+        "Zu_gross": [
+         "Succeeded"
+        ]
+       }
+      }
+     },
+     "else": {
+      "actions": {}
+     },
+     "runAfter": {
+      "istVorstand": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Je_Ziel": {
+     "type": "Switch",
+     "expression": "@triggerBody()['text']",
+     "cases": {
+      "Fall_WettkampfDokumente": {
+       "case": "WettkampfDokumente",
+       "actions": {
+        "Recht_WettkampfDokumente": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'schwimmen.wettkampf.update'), contains(body('Rechte'), 'schwimmen.wettkampf.create'))",
+           true
+          ]
+         },
+         "actions": {
+          "Name_WettkampfDokumente": {
+           "type": "Compose",
+           "inputs": "@{concat(formatDateTime(utcNow(), 'yyyyMMdd-HHmmss'), '-', replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_'))}",
+           "runAfter": {}
+          },
+          "Hochladen_WettkampfDokumente": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/getfolderbyserverrelativeurl('WettkampfDokumente')/files/add(url='@{outputs('Name_WettkampfDokumente')}',overwrite=false)?$expand=ListItemAllFields",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@base64ToBinary(triggerBody()?['file']?['contentBytes'])"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Name_WettkampfDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Felder_WettkampfDokumente": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('WettkampfDokumente')/items(@{body('Hochladen_WettkampfDokumente')?['ListItemAllFields']?['ID']})",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata",
+              "X-HTTP-Method": "MERGE",
+              "IF-MATCH": "*"
+             },
+             "parameters/body": "@{json(concat('{\"WettkampfId\":', triggerBody()['text_1'], ',\"TypId\":null,\"Typ\":\"', triggerBody()['text_2'], '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Hochladen_WettkampfDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Konto_datei_WettkampfDokumente": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Felder_WettkampfDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_datei_WettkampfDokumente": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "datei_WettkampfDokumente",
+            "KontoId": "@body('Konto_datei_WettkampfDokumente')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Dateien",
+            "ZielTyp": "WettkampfDokumente",
+            "ZielID": "@{triggerBody()['text_1']}",
+            "ZielName": "@{replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_')}",
+            "Details": "",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_datei_WettkampfDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_datei_WettkampfDokumente": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_datei_WettkampfDokumente')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_datei_WettkampfDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_WettkampfDokumente": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "fehler": "",
+             "id": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "id": {
+               "title": "id",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_datei_WettkampfDokumente": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Antwort_nein_WettkampfDokumente": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "fehler": "Dafür fehlt das Recht.",
+              "id": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "id": {
+                "title": "id",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {}
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_SchwimmerDokumente": {
+       "case": "SchwimmerDokumente",
+       "actions": {
+        "Recht_SchwimmerDokumente": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'schwimmen.datei.upload'))",
+           true
+          ]
+         },
+         "actions": {
+          "Name_SchwimmerDokumente": {
+           "type": "Compose",
+           "inputs": "@{concat(formatDateTime(utcNow(), 'yyyyMMdd-HHmmss'), '-', replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_'))}",
+           "runAfter": {}
+          },
+          "Hochladen_SchwimmerDokumente": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/getfolderbyserverrelativeurl('SchwimmerDokumente')/files/add(url='@{outputs('Name_SchwimmerDokumente')}',overwrite=false)?$expand=ListItemAllFields",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@base64ToBinary(triggerBody()?['file']?['contentBytes'])"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Name_SchwimmerDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Felder_SchwimmerDokumente": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('SchwimmerDokumente')/items(@{body('Hochladen_SchwimmerDokumente')?['ListItemAllFields']?['ID']})",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata",
+              "X-HTTP-Method": "MERGE",
+              "IF-MATCH": "*"
+             },
+             "parameters/body": "@{json(concat('{\"PersonId\":', triggerBody()['text_1'], ',\"Art\":\"', replace(triggerBody()['text_2'], '\"', ''), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Hochladen_SchwimmerDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Konto_datei_SchwimmerDokumente": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Felder_SchwimmerDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_datei_SchwimmerDokumente": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "datei_SchwimmerDokumente",
+            "KontoId": "@body('Konto_datei_SchwimmerDokumente')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Dateien",
+            "ZielTyp": "SchwimmerDokumente",
+            "ZielID": "@{triggerBody()['text_1']}",
+            "ZielName": "@{replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_')}",
+            "Details": "",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_datei_SchwimmerDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_datei_SchwimmerDokumente": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_datei_SchwimmerDokumente')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_datei_SchwimmerDokumente": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_SchwimmerDokumente": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "fehler": "",
+             "id": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "id": {
+               "title": "id",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_datei_SchwimmerDokumente": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Antwort_nein_SchwimmerDokumente": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "fehler": "Dafür fehlt das Recht.",
+              "id": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "id": {
+                "title": "id",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {}
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_TPDateien": {
+       "case": "TPDateien",
+       "actions": {
+        "Recht_TPDateien": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'schwimmen.trainingsplan.read'))",
+           true
+          ]
+         },
+         "actions": {
+          "Name_TPDateien": {
+           "type": "Compose",
+           "inputs": "@{concat(formatDateTime(utcNow(), 'yyyyMMdd-HHmmss'), '-', replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_'))}",
+           "runAfter": {}
+          },
+          "Hochladen_TPDateien": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/getfolderbyserverrelativeurl('TPDateien')/files/add(url='@{outputs('Name_TPDateien')}',overwrite=false)?$expand=ListItemAllFields",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@base64ToBinary(triggerBody()?['file']?['contentBytes'])"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Name_TPDateien": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Felder_TPDateien": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('TPDateien')/items(@{body('Hochladen_TPDateien')?['ListItemAllFields']?['ID']})",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata",
+              "X-HTTP-Method": "MERGE",
+              "IF-MATCH": "*"
+             },
+             "parameters/body": "@{json(concat('{\"PlanId\":', triggerBody()['text_1'], '}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Hochladen_TPDateien": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Konto_datei_TPDateien": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Felder_TPDateien": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_datei_TPDateien": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "datei_TPDateien",
+            "KontoId": "@body('Konto_datei_TPDateien')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Dateien",
+            "ZielTyp": "TPDateien",
+            "ZielID": "@{triggerBody()['text_1']}",
+            "ZielName": "@{replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_')}",
+            "Details": "",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_datei_TPDateien": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_datei_TPDateien": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_datei_TPDateien')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_datei_TPDateien": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_TPDateien": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "fehler": "",
+             "id": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "id": {
+               "title": "id",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_datei_TPDateien": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Antwort_nein_TPDateien": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "fehler": "Dafür fehlt das Recht.",
+              "id": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "id": {
+                "title": "id",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {}
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_Tickets": {
+       "case": "Tickets",
+       "actions": {
+        "Recht_Tickets": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@true",
+           true
+          ]
+         },
+         "actions": {
+          "Anhang": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Tickets')/items(@{int(triggerBody()['text_1'])})/AttachmentFiles/add(FileName='replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_')')",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@base64ToBinary(triggerBody()?['file']?['contentBytes'])"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {}
+          },
+          "Konto_datei_Tickets": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Anhang": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_datei_Tickets": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "datei_Tickets",
+            "KontoId": "@body('Konto_datei_Tickets')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Dateien",
+            "ZielTyp": "Tickets",
+            "ZielID": "@{triggerBody()['text_1']}",
+            "ZielName": "@{replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_')}",
+            "Details": "",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_datei_Tickets": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_datei_Tickets": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_datei_Tickets')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_datei_Tickets": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_Tickets": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "fehler": "",
+             "id": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "id": {
+               "title": "id",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_datei_Tickets": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Antwort_nein_Tickets": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "fehler": "Dafür fehlt das Recht.",
+              "id": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "id": {
+                "title": "id",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {}
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      },
+      "Fall_Abzeichen": {
+       "case": "Abzeichen",
+       "actions": {
+        "Recht_Abzeichen": {
+         "type": "If",
+         "expression": {
+          "equals": [
+           "@or(outputs('istVorstand'), contains(body('Rechte'), 'schwimmen.abzeichen.verwalten'))",
+           true
+          ]
+         },
+         "actions": {
+          "Liste_Abzeichen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "GET",
+             "parameters/uri": "_api/web/lists/getbytitle('Abzeichen')?$select=Id",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             }
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {}
+          },
+          "Bildname": {
+           "type": "Compose",
+           "inputs": "@{concat(guid(), '-', replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_'))}",
+           "runAfter": {
+            "Liste_Abzeichen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Bild_ablegen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/getfolderbyserverrelativeurl('SiteAssets')/files/add(url='@{outputs('Bildname')}',overwrite=true)",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@base64ToBinary(triggerBody()?['file']?['contentBytes'])"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Bildname": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Bild_setzen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Abzeichen')/items(@{int(triggerBody()['text_1'])})",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata",
+              "X-HTTP-Method": "MERGE",
+              "IF-MATCH": "*"
+             },
+             "parameters/body": "@{json(concat('{\"Bild\":', string(string(json(concat('{\"serverRelativeUrl\":\"', body('Bild_ablegen')?['ServerRelativeUrl'], '\",\"fileName\":\"', outputs('Bildname'), '\"}')))), '}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Bild_ablegen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Konto_datei_Abzeichen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/ensureuser",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Bild_setzen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Eintrag_datei_Abzeichen": {
+           "type": "Compose",
+           "inputs": {
+            "Title": "datei_Abzeichen",
+            "KontoId": "@body('Konto_datei_Abzeichen')?['Id']",
+            "KontoName": "@variables('name')",
+            "Bereich": "Dateien",
+            "ZielTyp": "Abzeichen",
+            "ZielID": "@{triggerBody()['text_1']}",
+            "ZielName": "@{replace(replace(replace(triggerBody()?['file']?['name'], '/', '_'), '\\\\', '_'), '#', '_')}",
+            "Details": "",
+            "Erfolg": "@true",
+            "Zeitpunkt": "@utcNow()"
+           },
+           "runAfter": {
+            "Konto_datei_Abzeichen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Protokoll_datei_Abzeichen": {
+           "type": "OpenApiConnection",
+           "inputs": {
+            "host": {
+             "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+             "connectionName": "shared_sharepointonline",
+             "operationId": "HttpRequest"
+            },
+            "parameters": {
+             "dataset": "@variables('site')",
+             "parameters/method": "POST",
+             "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+             "parameters/headers": {
+              "Accept": "application/json;odata=nometadata",
+              "Content-Type": "application/json;odata=nometadata"
+             },
+             "parameters/body": "@{outputs('Eintrag_datei_Abzeichen')}"
+            },
+            "authentication": "@parameters('$authentication')"
+           },
+           "runAfter": {
+            "Eintrag_datei_Abzeichen": [
+             "Succeeded"
+            ]
+           }
+          },
+          "Antwort_Abzeichen": {
+           "type": "Response",
+           "kind": "PowerApp",
+           "inputs": {
+            "statusCode": 200,
+            "body": {
+             "ok": "ja",
+             "fehler": "",
+             "id": ""
+            },
+            "schema": {
+             "type": "object",
+             "properties": {
+              "ok": {
+               "title": "ok",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "fehler": {
+               "title": "fehler",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              },
+              "id": {
+               "title": "id",
+               "x-ms-dynamically-added": true,
+               "type": "string"
+              }
+             }
+            }
+           },
+           "runAfter": {
+            "Protokoll_datei_Abzeichen": [
+             "Succeeded"
+            ]
+           }
+          }
+         },
+         "else": {
+          "actions": {
+           "Antwort_nein_Abzeichen": {
+            "type": "Response",
+            "kind": "PowerApp",
+            "inputs": {
+             "statusCode": 200,
+             "body": {
+              "ok": "nein",
+              "fehler": "Dafür fehlt das Recht.",
+              "id": ""
+             },
+             "schema": {
+              "type": "object",
+              "properties": {
+               "ok": {
+                "title": "ok",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "fehler": {
+                "title": "fehler",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               },
+               "id": {
+                "title": "id",
+                "x-ms-dynamically-added": true,
+                "type": "string"
+               }
+              }
+             }
+            },
+            "runAfter": {}
+           }
+          }
+         },
+         "runAfter": {}
+        }
+       }
+      }
+     },
+     "default": {
+      "actions": {
+       "Antwort_unbekannt": {
+        "type": "Response",
+        "kind": "PowerApp",
+        "inputs": {
+         "statusCode": 200,
+         "body": {
+          "ok": "nein",
+          "fehler": "Unbekanntes Ziel.",
+          "id": ""
+         },
+         "schema": {
+          "type": "object",
+          "properties": {
+           "ok": {
+            "title": "ok",
+            "x-ms-dynamically-added": true,
+            "type": "string"
+           },
+           "fehler": {
+            "title": "fehler",
+            "x-ms-dynamically-added": true,
+            "type": "string"
+           },
+           "id": {
+            "title": "id",
+            "x-ms-dynamically-added": true,
+            "type": "string"
+           }
+          }
+         }
+        },
+        "runAfter": {}
+       }
+      }
+     },
+     "runAfter": {
+      "Groesse": [
+       "Succeeded"
+      ]
+     }
+    }
+   }
+  },
+  "connectionReferences": {
+   "shared_sharepointonline": {
+    "connectionName": "shared_sharepointonline",
+    "source": "Embedded",
+    "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+    "tier": "NotSpecified"
+   }
+  },
+  "flowFailureAlertSubscribed": false,
+  "isManaged": false
+ }
+}

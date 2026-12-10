@@ -1,0 +1,242 @@
+{
+ "name": "33b59669-ff07-5630-bfa3-562dbcc83c9b",
+ "id": "/providers/Microsoft.Flow/flows/33b59669-ff07-5630-bfa3-562dbcc83c9b",
+ "type": "Microsoft.Flow/flows",
+ "properties": {
+  "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+  "displayName": "LSV07Protokoll",
+  "definition": {
+   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+   "contentVersion": "1.0.0.0",
+   "parameters": {
+    "$connections": {
+     "defaultValue": {},
+     "type": "Object"
+    },
+    "$authentication": {
+     "defaultValue": {},
+     "type": "SecureObject"
+    }
+   },
+   "triggers": {
+    "manual": {
+     "type": "Request",
+     "kind": "PowerAppV2",
+     "inputs": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "title": "aktion",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "aktion",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_1": {
+         "title": "bereich",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "bereich",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_2": {
+         "title": "zieltyp",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "zieltyp",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_3": {
+         "title": "zielid",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "zielid",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_4": {
+         "title": "zielname",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "zielname",
+         "x-ms-content-hint": "TEXT"
+        },
+        "text_5": {
+         "title": "details",
+         "type": "string",
+         "x-ms-dynamically-added": true,
+         "description": "details",
+         "x-ms-content-hint": "TEXT"
+        }
+       },
+       "required": [
+        "text",
+        "text_1",
+        "text_2",
+        "text_3",
+        "text_4",
+        "text_5"
+       ]
+      }
+     }
+    }
+   },
+   "actions": {
+    "site": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "site",
+        "type": "string",
+        "value": "https://IHR-TENANT.sharepoint.com/sites/lsv07intern"
+       }
+      ]
+     },
+     "runAfter": {}
+    },
+    "mail": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "mail",
+        "type": "string",
+        "value": "@{toLower(triggerOutputs()['headers']['x-ms-user-email'])}"
+       }
+      ]
+     },
+     "runAfter": {
+      "site": [
+       "Succeeded"
+      ]
+     }
+    },
+    "name": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "name",
+        "type": "string",
+        "value": "@{triggerOutputs()['headers']['x-ms-user-name']}"
+       }
+      ]
+     },
+     "runAfter": {
+      "mail": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Konto_app": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "POST",
+       "parameters/uri": "_api/web/ensureuser",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       },
+       "parameters/body": "@{json(concat('{\"logonName\":\"i:0#.f|membership|', variables('mail'), '\"}'))}"
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "name": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Eintrag_app": {
+     "type": "Compose",
+     "inputs": {
+      "Title": "@{triggerBody()['text']}",
+      "KontoId": "@body('Konto_app')?['Id']",
+      "KontoName": "@variables('name')",
+      "Bereich": "@{triggerBody()['text_1']}",
+      "ZielTyp": "@{triggerBody()['text_2']}",
+      "ZielID": "@{triggerBody()['text_3']}",
+      "ZielName": "@{triggerBody()['text_4']}",
+      "Details": "@{triggerBody()['text_5']}",
+      "Erfolg": true,
+      "Zeitpunkt": "@utcNow()"
+     },
+     "runAfter": {
+      "Konto_app": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Protokoll_app": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "POST",
+       "parameters/uri": "_api/web/lists/getbytitle('Protokoll')/items",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       },
+       "parameters/body": "@{outputs('Eintrag_app')}"
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "Eintrag_app": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Antwort": {
+     "type": "Response",
+     "kind": "PowerApp",
+     "inputs": {
+      "statusCode": 200,
+      "body": {
+       "ok": "ja"
+      },
+      "schema": {
+       "type": "object",
+       "properties": {
+        "ok": {
+         "title": "ok",
+         "x-ms-dynamically-added": true,
+         "type": "string"
+        }
+       }
+      }
+     },
+     "runAfter": {
+      "Protokoll_app": [
+       "Succeeded"
+      ]
+     }
+    }
+   }
+  },
+  "connectionReferences": {
+   "shared_sharepointonline": {
+    "connectionName": "shared_sharepointonline",
+    "source": "Embedded",
+    "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+    "tier": "NotSpecified"
+   }
+  },
+  "flowFailureAlertSubscribed": false,
+  "isManaged": false
+ }
+}

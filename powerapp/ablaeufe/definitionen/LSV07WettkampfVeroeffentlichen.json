@@ -1,0 +1,440 @@
+{
+ "name": "1018770e-a8d4-55aa-99ff-6d63860acb3a",
+ "id": "/providers/Microsoft.Flow/flows/1018770e-a8d4-55aa-99ff-6d63860acb3a",
+ "type": "Microsoft.Flow/flows",
+ "properties": {
+  "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+  "displayName": "LSV07WettkampfVeroeffentlichen",
+  "definition": {
+   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+   "contentVersion": "1.0.0.0",
+   "parameters": {
+    "$connections": {
+     "defaultValue": {},
+     "type": "Object"
+    },
+    "$authentication": {
+     "defaultValue": {},
+     "type": "SecureObject"
+    }
+   },
+   "triggers": {
+    "Wiederholung": {
+     "type": "Recurrence",
+     "recurrence": {
+      "frequency": "Hour",
+      "interval": 1,
+      "timeZone": "W. Europe Standard Time"
+     }
+    }
+   },
+   "actions": {
+    "site": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "site",
+        "type": "string",
+        "value": "https://IHR-TENANT.sharepoint.com/sites/lsv07intern"
+       }
+      ]
+     },
+     "runAfter": {}
+    },
+    "oeffentlich": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "oeffentlich",
+        "type": "string",
+        "value": "https://IHR-TENANT.sharepoint.com/sites/lsv07oeffentlich"
+       }
+      ]
+     },
+     "runAfter": {
+      "site": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Freigegeben": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/lists/getbytitle('Wettkaempfe')/items?$select=ID,Title,Ort,Von,Bis,Meldeschluss,Modified,Gruppen/Title&$expand=Gruppen&$top=500&$filter=Freigegeben eq 1 and Bis ge '@{formatDateTime(addDays(utcNow(), -400), 'yyyy-MM-dd')}T00:00:00Z'",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "oeffentlich": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Ids": {
+     "type": "Select",
+     "inputs": {
+      "from": "@body('Freigegeben')?['value']",
+      "select": "@string(item()?['ID'])"
+     },
+     "runAfter": {
+      "Freigegeben": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Vorhanden": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('oeffentlich')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/lists/getbytitle('Wettkaempfe')/items?$select=ID,QuelleID&$top=1000",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "Ids": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Je_Alt": {
+     "type": "Foreach",
+     "foreach": "@body('Vorhanden')?['value']",
+     "actions": {
+      "Wenn_weg": {
+       "type": "If",
+       "expression": {
+        "not": {
+         "contains": [
+          "@body('Ids')",
+          "@items('Je_Alt')?['QuelleID']"
+         ]
+        }
+       },
+       "actions": {
+        "Loeschen": {
+         "type": "OpenApiConnection",
+         "inputs": {
+          "host": {
+           "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+           "connectionName": "shared_sharepointonline",
+           "operationId": "HttpRequest"
+          },
+          "parameters": {
+           "dataset": "@variables('oeffentlich')",
+           "parameters/method": "POST",
+           "parameters/uri": "_api/web/lists/getbytitle('Wettkaempfe')/items(@{items('Je_Alt')?['ID']})",
+           "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata",
+            "X-HTTP-Method": "DELETE",
+            "IF-MATCH": "*"
+           }
+          },
+          "authentication": "@parameters('$authentication')"
+         },
+         "runAfter": {}
+        }
+       },
+       "else": {
+        "actions": {}
+       },
+       "runAfter": {}
+      }
+     },
+     "runtimeConfiguration": {
+      "concurrency": {
+       "repetitions": 1
+      }
+     },
+     "runAfter": {
+      "Vorhanden": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Je_Wk": {
+     "type": "Foreach",
+     "foreach": "@body('Freigegeben')?['value']",
+     "actions": {
+      "Links": {
+       "type": "OpenApiConnection",
+       "inputs": {
+        "host": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+         "connectionName": "shared_sharepointonline",
+         "operationId": "HttpRequest"
+        },
+        "parameters": {
+         "dataset": "@variables('site')",
+         "parameters/method": "GET",
+         "parameters/uri": "_api/web/lists/getbytitle('WettkampfLinks')/items?$select=Title,Adresse&$orderby=Sortierung&$filter=WettkampfId eq @{items('Je_Wk')?['ID']}",
+         "parameters/headers": {
+          "Accept": "application/json;odata=nometadata",
+          "Content-Type": "application/json;odata=nometadata"
+         }
+        },
+        "authentication": "@parameters('$authentication')"
+       },
+       "runAfter": {}
+      },
+      "Doks": {
+       "type": "OpenApiConnection",
+       "inputs": {
+        "host": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+         "connectionName": "shared_sharepointonline",
+         "operationId": "HttpRequest"
+        },
+        "parameters": {
+         "dataset": "@variables('site')",
+         "parameters/method": "GET",
+         "parameters/uri": "_api/web/lists/getbytitle('WettkampfDokumente')/items?$select=Typ,FileLeafRef,FileRef&$filter=WettkampfId eq @{items('Je_Wk')?['ID']}",
+         "parameters/headers": {
+          "Accept": "application/json;odata=nometadata",
+          "Content-Type": "application/json;odata=nometadata"
+         }
+        },
+        "authentication": "@parameters('$authentication')"
+       },
+       "runAfter": {
+        "Links": [
+         "Succeeded"
+        ]
+       }
+      },
+      "Mannschaften": {
+       "type": "Select",
+       "inputs": {
+        "from": "@items('Je_Wk')?['Gruppen']",
+        "select": "@item()?['Title']"
+       },
+       "runAfter": {
+        "Doks": [
+         "Succeeded"
+        ]
+       }
+      },
+      "Daten": {
+       "type": "Compose",
+       "inputs": {
+        "Title": "@{items('Je_Wk')?['Title']}",
+        "QuelleID": "@{string(items('Je_Wk')?['ID'])}",
+        "Ort": "@{items('Je_Wk')?['Ort']}",
+        "Von": "@{items('Je_Wk')?['Von']}",
+        "Bis": "@{items('Je_Wk')?['Bis']}",
+        "Meldeschluss": "@{items('Je_Wk')?['Meldeschluss']}",
+        "Mannschaften": "@{join(body('Mannschaften'), ', ')}",
+        "Links": "@{string(body('Links')?['value'])}",
+        "Dokumente": "@{string(body('Doks')?['value'])}"
+       },
+       "runAfter": {
+        "Mannschaften": [
+         "Succeeded"
+        ]
+       }
+      },
+      "Da": {
+       "type": "OpenApiConnection",
+       "inputs": {
+        "host": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+         "connectionName": "shared_sharepointonline",
+         "operationId": "HttpRequest"
+        },
+        "parameters": {
+         "dataset": "@variables('oeffentlich')",
+         "parameters/method": "GET",
+         "parameters/uri": "_api/web/lists/getbytitle('Wettkaempfe')/items?$select=ID&$top=1&$filter=QuelleID eq '@{items('Je_Wk')?['ID']}'",
+         "parameters/headers": {
+          "Accept": "application/json;odata=nometadata",
+          "Content-Type": "application/json;odata=nometadata"
+         }
+        },
+        "authentication": "@parameters('$authentication')"
+       },
+       "runAfter": {
+        "Daten": [
+         "Succeeded"
+        ]
+       }
+      },
+      "Neu_oder_aendern": {
+       "type": "If",
+       "expression": {
+        "greater": [
+         "@length(body('Da')?['value'])",
+         0
+        ]
+       },
+       "actions": {
+        "Aendern": {
+         "type": "OpenApiConnection",
+         "inputs": {
+          "host": {
+           "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+           "connectionName": "shared_sharepointonline",
+           "operationId": "HttpRequest"
+          },
+          "parameters": {
+           "dataset": "@variables('oeffentlich')",
+           "parameters/method": "POST",
+           "parameters/uri": "_api/web/lists/getbytitle('Wettkaempfe')/items(@{first(body('Da')?['value'])?['ID']})",
+           "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata",
+            "X-HTTP-Method": "MERGE",
+            "IF-MATCH": "*"
+           },
+           "parameters/body": "@{outputs('Daten')}"
+          },
+          "authentication": "@parameters('$authentication')"
+         },
+         "runAfter": {}
+        }
+       },
+       "else": {
+        "actions": {
+         "Anlegen": {
+          "type": "OpenApiConnection",
+          "inputs": {
+           "host": {
+            "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+            "connectionName": "shared_sharepointonline",
+            "operationId": "HttpRequest"
+           },
+           "parameters": {
+            "dataset": "@variables('oeffentlich')",
+            "parameters/method": "POST",
+            "parameters/uri": "_api/web/lists/getbytitle('Wettkaempfe')/items",
+            "parameters/headers": {
+             "Accept": "application/json;odata=nometadata",
+             "Content-Type": "application/json;odata=nometadata"
+            },
+            "parameters/body": "@{outputs('Daten')}"
+           },
+           "authentication": "@parameters('$authentication')"
+          },
+          "runAfter": {}
+         }
+        }
+       },
+       "runAfter": {
+        "Da": [
+         "Succeeded"
+        ]
+       }
+      },
+      "Je_Dok": {
+       "type": "Foreach",
+       "foreach": "@body('Doks')?['value']",
+       "actions": {
+        "Dateiinhalt": {
+         "type": "OpenApiConnection",
+         "inputs": {
+          "host": {
+           "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+           "connectionName": "shared_sharepointonline",
+           "operationId": "HttpRequest"
+          },
+          "parameters": {
+           "dataset": "@variables('site')",
+           "parameters/method": "GET",
+           "parameters/uri": "_api/web/GetFileByServerRelativeUrl('@{items('Je_Dok')?['FileRef']}')/$value",
+           "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata"
+           }
+          },
+          "authentication": "@parameters('$authentication')"
+         },
+         "runAfter": {}
+        },
+        "Ablegen": {
+         "type": "OpenApiConnection",
+         "inputs": {
+          "host": {
+           "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+           "connectionName": "shared_sharepointonline",
+           "operationId": "HttpRequest"
+          },
+          "parameters": {
+           "dataset": "@variables('oeffentlich')",
+           "parameters/method": "POST",
+           "parameters/uri": "_api/web/lists/getbytitle('Dokumente')/RootFolder/Files/add(url='wk@{items('Je_Wk')?['ID']}-@{items('Je_Dok')?['FileLeafRef']}',overwrite=true)",
+           "parameters/headers": {
+            "Accept": "application/json;odata=nometadata",
+            "Content-Type": "application/json;odata=nometadata"
+           },
+           "parameters/body": "@body('Dateiinhalt')"
+          },
+          "authentication": "@parameters('$authentication')"
+         },
+         "runAfter": {
+          "Dateiinhalt": [
+           "Succeeded"
+          ]
+         }
+        }
+       },
+       "runtimeConfiguration": {
+        "concurrency": {
+         "repetitions": 1
+        }
+       },
+       "runAfter": {
+        "Neu_oder_aendern": [
+         "Succeeded"
+        ]
+       }
+      }
+     },
+     "runtimeConfiguration": {
+      "concurrency": {
+       "repetitions": 1
+      }
+     },
+     "runAfter": {
+      "Je_Alt": [
+       "Succeeded"
+      ]
+     }
+    }
+   }
+  },
+  "connectionReferences": {
+   "shared_sharepointonline": {
+    "connectionName": "shared_sharepointonline",
+    "source": "Embedded",
+    "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+    "tier": "NotSpecified"
+   }
+  },
+  "flowFailureAlertSubscribed": false,
+  "isManaged": false
+ }
+}

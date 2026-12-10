@@ -1,0 +1,209 @@
+{
+ "name": "1b8045fb-3dc6-5539-b51d-8bc5b3c98675",
+ "id": "/providers/Microsoft.Flow/flows/1b8045fb-3dc6-5539-b51d-8bc5b3c98675",
+ "type": "Microsoft.Flow/flows",
+ "properties": {
+  "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+  "displayName": "LSV07MeineRechte",
+  "definition": {
+   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+   "contentVersion": "1.0.0.0",
+   "parameters": {
+    "$connections": {
+     "defaultValue": {},
+     "type": "Object"
+    },
+    "$authentication": {
+     "defaultValue": {},
+     "type": "SecureObject"
+    }
+   },
+   "triggers": {
+    "manual": {
+     "type": "Request",
+     "kind": "PowerAppV2",
+     "inputs": {
+      "schema": {
+       "type": "object",
+       "properties": {},
+       "required": []
+      }
+     }
+    }
+   },
+   "actions": {
+    "site": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "site",
+        "type": "string",
+        "value": "https://IHR-TENANT.sharepoint.com/sites/lsv07intern"
+       }
+      ]
+     },
+     "runAfter": {}
+    },
+    "mail": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "mail",
+        "type": "string",
+        "value": "@{toLower(triggerOutputs()['headers']['x-ms-user-email'])}"
+       }
+      ]
+     },
+     "runAfter": {
+      "site": [
+       "Succeeded"
+      ]
+     }
+    },
+    "name": {
+     "type": "InitializeVariable",
+     "inputs": {
+      "variables": [
+       {
+        "name": "name",
+        "type": "string",
+        "value": "@{triggerOutputs()['headers']['x-ms-user-name']}"
+       }
+      ]
+     },
+     "runAfter": {
+      "mail": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Rechte_holen": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/lists/getbytitle('Rechte')/items?$select=Title,Konto/EMail&$expand=Konto&$top=500&$filter=Konto/EMail eq '@{replace(variables('mail'), '''', '''''')}'",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "name": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Rechte": {
+     "type": "Select",
+     "inputs": {
+      "from": "@body('Rechte_holen')?['value']",
+      "select": "@item()?['Title']"
+     },
+     "runAfter": {
+      "Rechte_holen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Vorstand_holen": {
+     "type": "OpenApiConnection",
+     "inputs": {
+      "host": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+       "connectionName": "shared_sharepointonline",
+       "operationId": "HttpRequest"
+      },
+      "parameters": {
+       "dataset": "@variables('site')",
+       "parameters/method": "GET",
+       "parameters/uri": "_api/web/sitegroups/getbyname('LSV07 Vorstand')/users?$select=Email",
+       "parameters/headers": {
+        "Accept": "application/json;odata=nometadata",
+        "Content-Type": "application/json;odata=nometadata"
+       }
+      },
+      "authentication": "@parameters('$authentication')"
+     },
+     "runAfter": {
+      "Rechte": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Vorstand_filtern": {
+     "type": "Query",
+     "inputs": {
+      "from": "@body('Vorstand_holen')?['value']",
+      "where": "@equals(toLower(item()?['Email']), variables('mail'))"
+     },
+     "runAfter": {
+      "Vorstand_holen": [
+       "Succeeded"
+      ]
+     }
+    },
+    "istVorstand": {
+     "type": "Compose",
+     "inputs": "@greater(length(body('Vorstand_filtern')), 0)",
+     "runAfter": {
+      "Vorstand_filtern": [
+       "Succeeded"
+      ]
+     }
+    },
+    "Antwort": {
+     "type": "Response",
+     "kind": "PowerApp",
+     "inputs": {
+      "statusCode": 200,
+      "body": {
+       "vorstand": "@{if(outputs('istVorstand'), 'ja', 'nein')}",
+       "rechte": "@{string(body('Rechte'))}"
+      },
+      "schema": {
+       "type": "object",
+       "properties": {
+        "vorstand": {
+         "title": "vorstand",
+         "x-ms-dynamically-added": true,
+         "type": "string"
+        },
+        "rechte": {
+         "title": "rechte",
+         "x-ms-dynamically-added": true,
+         "type": "string"
+        }
+       }
+      }
+     },
+     "runAfter": {
+      "istVorstand": [
+       "Succeeded"
+      ]
+     }
+    }
+   }
+  },
+  "connectionReferences": {
+   "shared_sharepointonline": {
+    "connectionName": "shared_sharepointonline",
+    "source": "Embedded",
+    "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+    "tier": "NotSpecified"
+   }
+  },
+  "flowFailureAlertSubscribed": false,
+  "isManaged": false
+ }
+}
