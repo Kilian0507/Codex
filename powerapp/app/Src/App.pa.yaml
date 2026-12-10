@@ -1,0 +1,21 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+App:
+  Properties:
+    Formulas: |-
+      =Farbe = {Primaer: RGBA(14, 94, 170, 1), PrimaerHell: RGBA(224, 237, 250, 1), Grund: RGBA(244, 246, 249, 1), Karte: RGBA(255, 255, 255, 1), Text: RGBA(30, 33, 38, 1), TextGrau: RGBA(96, 104, 114, 1), Linie: RGBA(222, 226, 232, 1), Gruen: RGBA(16, 124, 65, 1), GruenHell: RGBA(223, 246, 233, 1), Rot: RGBA(196, 43, 28, 1), RotHell: RGBA(253, 231, 228, 1), Gelb: RGBA(158, 106, 0, 1), GelbHell: RGBA(255, 244, 206, 1), Weiss: RGBA(255, 255, 255, 1), Transparent: RGBA(0, 0, 0, 0)};
+    OnStart: |-
+      =Set(gMenue, false);
+      Set(gIch, LookUp(Personen, Konto.Email = User().Email));
+      With({r: LSV07MeineRechte.Run()},
+        Set(gIstVorstand, r.vorstand = "ja");
+        ClearCollect(colRechte, ForAll(Table(ParseJSON(Coalesce(r.rechte, "[]"))), {Recht: Text(ThisRecord.Value)}))
+      );
+      ClearCollect(colMeineGruppen, ForAll(Filter(PersonGruppe, Person.Id = gIch.ID, Rolle.Value = "Trainer"), {GruppeId: Gruppe.Id}));
+      ClearCollect(colGruppen, Sort(Filter(Gruppen, Aktiv = true), Sortierung, SortOrder.Ascending));
+      Set(gEinst, LookUp(Einstellungen, 'Created By'.Email = User().Email));
+      ClearCollect(colGelesen, ForAll(Filter(BenachrichtigungGelesen, 'Created By'.Email = User().Email), {BId: Benachrichtigung.Id}));
+      Set(gUngelesen, CountRows(Filter(Benachrichtigungen, !(ID in colGelesen.BId))));
+      Set(gKonfig, ForAll(Konfiguration, {Schluessel: Title, Wert: Wert}))
+    StartScreen: =scrStart
+    Theme: =PowerAppsTheme
+    BackEnabled: =true

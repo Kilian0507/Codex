@@ -1,0 +1,450 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrGruppen:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: '=UpdateContext({ctxscrGruppenSel: Blank(), ctxscrGruppenEdit: false})'
+    Children:
+    - scrGruppenRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrGruppenKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrGruppenMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrGruppenTitel:
+                Control: Label
+                Properties:
+                  Text: ="Mannschaften und Gruppen"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrGruppenGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrGruppenGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrGruppenWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrGruppenInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - scrGruppenListeK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(scrGruppenListeKopf.Visible, scrGruppenListeKopf.Height + 8, 0) + If(scrGruppenSuche.Visible, scrGruppenSuche.Height + 8, 0) + If(scrGruppenListe.Visible, scrGruppenListe.Height + 8, 0) + If(scrGruppenErkl.Visible, scrGruppenErkl.Height + 8, 0) - 8
+                Children:
+                - scrGruppenListeKopf:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Height: =0 + 0 + Max(If(scrGruppenListeT.Visible, scrGruppenListeT.Height, 0), If(scrGruppenNeu.Visible, scrGruppenNeu.Height, 0))
+                    Children:
+                    - scrGruppenListeT:
+                        Control: Label
+                        Properties:
+                          Text: ="Mannschaften und Gruppen"
+                          Size: =16
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          AutoHeight: =true
+                          FillPortions: =1
+                          LayoutMinWidth: =120
+                    - scrGruppenNeu:
+                        Control: Button
+                        Properties:
+                          Text: ="+ Neu"
+                          OnSelect: '=UpdateContext({ctxscrGruppenSel: Blank(), ctxscrGruppenEdit: true}); Reset(scrGruppenFTitle); Reset(scrGruppenFSparte); Reset(scrGruppenFSortierung); Reset(scrGruppenFAktiv)'
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))
+                          Width: =90
+                - scrGruppenSuche:
+                    Control: TextInput
+                    Properties:
+                      Default: =""
+                      HintText: ="Suchen …"
+                      Height: =36
+                      Width: =Parent.Width - 32
+                - scrGruppenListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Filter(Sort(Gruppen, Sortierung, SortOrder.Ascending), IsBlank(scrGruppenSuche.Text) || scrGruppenSuche.Text in ThisRecord.Title || scrGruppenSuche.Text in ThisRecord.Sparte.Value & If(ThisRecord.Aktiv, "", " · inaktiv"))
+                      TemplateSize: =54
+                      TemplatePadding: =0
+                      Height: =Min(Max(CountRows(Self.AllItems), 1), 10) * 54
+                      Width: =Parent.Width - 32
+                      OnSelect: '=UpdateContext({ctxscrGruppenSel: ThisItem, ctxscrGruppenEdit: true})'
+                      TemplateFill: =If(ThisItem.ID = ctxscrGruppenSel.ID, Farbe.PrimaerHell, Farbe.Karte)
+                    Children:
+                    - scrGruppenZ1:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Title
+                          Size: =14
+                          Color: =Farbe.Text
+                          FontWeight: =FontWeight.Semibold
+                          X: =12
+                          Y: =6
+                          Width: =Parent.TemplateWidth - 24
+                          Height: =22
+                          OnSelect: =Select(Parent)
+                    - scrGruppenZ2:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Sparte.Value & If(ThisItem.Aktiv, "", " · inaktiv")
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          X: =12
+                          Y: =28
+                          Width: =Parent.TemplateWidth - 24
+                          Height: =20
+                          OnSelect: =Select(Parent)
+                    - scrGruppenZLinie:
+                        Control: Rectangle
+                        Properties:
+                          Fill: =Farbe.Linie
+                          Height: =1
+                          Width: =Parent.TemplateWidth
+                          Y: =Parent.TemplateHeight - 1
+                - scrGruppenErkl:
+                    Control: Label
+                    Properties:
+                      Text: ="Löschen nur, wenn keine Daten mehr daran hängen — sonst besser „inaktiv“ setzen."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+            - scrGruppenEditK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =ctxscrGruppenEdit
+                  Height: =14 + 14 + If(scrGruppenEditT.Visible, scrGruppenEditT.Height + 8, 0) + If(scrGruppenFTitleL.Visible, scrGruppenFTitleL.Height + 8, 0) + If(scrGruppenFTitle.Visible, scrGruppenFTitle.Height + 8, 0) + If(scrGruppenFSparteL.Visible, scrGruppenFSparteL.Height + 8, 0) + If(scrGruppenFSparte.Visible, scrGruppenFSparte.Height + 8, 0) + If(scrGruppenFSortierungL.Visible, scrGruppenFSortierungL.Height + 8, 0) + If(scrGruppenFSortierung.Visible, scrGruppenFSortierung.Height + 8, 0) + If(scrGruppenFSortierungH.Visible, scrGruppenFSortierungH.Height + 8, 0) + If(scrGruppenFAktivL.Visible, scrGruppenFAktivL.Height + 8, 0) + If(scrGruppenFAktiv.Visible, scrGruppenFAktiv.Height + 8, 0) + If(scrGruppenKnoepfe.Visible, scrGruppenKnoepfe.Height + 8, 0) - 8
+                Children:
+                - scrGruppenEditT:
+                    Control: Label
+                    Properties:
+                      Text: =If(IsBlank(ctxscrGruppenSel), "Neu", "Bearbeiten")
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - scrGruppenFTitleL:
+                    Control: Label
+                    Properties:
+                      Text: ="Name" & " *"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =Parent.Width - 32
+                - scrGruppenFTitle:
+                    Control: TextInput
+                    Properties:
+                      Default: =If(IsBlank(ctxscrGruppenSel), "", ctxscrGruppenSel.Title)
+                      Mode: =TextMode.SingleLine
+                      Height: =36
+                      Width: =Min(Parent.Width - 32, 420)
+                - scrGruppenFSparteL:
+                    Control: Label
+                    Properties:
+                      Text: ="Sparte" & " *"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =Parent.Width - 32
+                - scrGruppenFSparte:
+                    Control: ComboBox
+                    Properties:
+                      Items: =Choices(Gruppen.Sparte)
+                      DisplayFields: =["Value"]
+                      SearchFields: =["Value"]
+                      SelectMultiple: =false
+                      IsSearchable: =false
+                      DefaultSelectedItems: '=If(IsBlank(ctxscrGruppenSel) || IsBlank(ctxscrGruppenSel.Sparte), Blank(), Table({Value: ctxscrGruppenSel.Sparte.Value}))'
+                      Height: =36
+                      Width: =Min(Parent.Width - 32, 420)
+                - scrGruppenFSortierungL:
+                    Control: Label
+                    Properties:
+                      Text: ="Sortierung"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =Parent.Width - 32
+                - scrGruppenFSortierung:
+                    Control: TextInput
+                    Properties:
+                      Default: =If(IsBlank(ctxscrGruppenSel) || IsBlank(ctxscrGruppenSel.Sortierung), "", Text(ctxscrGruppenSel.Sortierung))
+                      Format: =TextFormat.Number
+                      Height: =36
+                      Width: =Min(Parent.Width - 32, 420)
+                - scrGruppenFSortierungH:
+                    Control: Label
+                    Properties:
+                      Text: ="Kleinere Zahl = weiter oben."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                - scrGruppenFAktivL:
+                    Control: Label
+                    Properties:
+                      Text: ="Aktiv"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =Parent.Width - 32
+                - scrGruppenFAktiv:
+                    Control: Toggle
+                    Properties:
+                      Default: =If(IsBlank(ctxscrGruppenSel), true, ctxscrGruppenSel.Aktiv)
+                      Height: =32
+                      Width: =120
+                - scrGruppenKnoepfe:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Height: =0 + 0 + Max(If(scrGruppenSpeichern.Visible, scrGruppenSpeichern.Height, 0), If(scrGruppenAbbrechen.Visible, scrGruppenAbbrechen.Height, 0), If(scrGruppenLoeschen.Visible, scrGruppenLoeschen.Height, 0))
+                    Children:
+                    - scrGruppenSpeichern:
+                        Control: Button
+                        Properties:
+                          Text: ="Speichern"
+                          OnSelect: |-
+                            =With({fehlt: Concat(Filter(Table({v: If(IsBlank(scrGruppenFTitle.Text), "Name", "")}, {v: If(IsBlank(scrGruppenFSparte.Selected), "Sparte", "")}), !IsBlank(v)), v, ", ")}, If(!IsBlank(fehlt), Notify("Bitte ausfüllen: " & fehlt, NotificationType.Warning),
+                              With({e: If(IsBlank(ctxscrGruppenSel), Patch(Gruppen, Defaults(Gruppen), {Title: scrGruppenFTitle.Text, Sparte: If(IsBlank(scrGruppenFSparte.Selected), Blank(), {Value: scrGruppenFSparte.Selected.Value}), Sortierung: If(IsBlank(scrGruppenFSortierung.Text), Blank(), Value(scrGruppenFSortierung.Text)), Aktiv: scrGruppenFAktiv.Value}), Patch(Gruppen, ctxscrGruppenSel, {Title: scrGruppenFTitle.Text, Sparte: If(IsBlank(scrGruppenFSparte.Selected), Blank(), {Value: scrGruppenFSparte.Selected.Value}), Sortierung: If(IsBlank(scrGruppenFSortierung.Text), Blank(), Value(scrGruppenFSortierung.Text)), Aktiv: scrGruppenFAktiv.Value}))},
+                                If(IsError(e), Notify("Speichern fehlgeschlagen: " & FirstError.Message, NotificationType.Error),
+                                  UpdateContext({ctxscrGruppenSel: e}); Notify("Gespeichert.", NotificationType.Success);
+                                  LSV07Protokoll.Run("gruppen.speichern", "Verein", "Gruppen", Text(e.ID), Coalesce(e.Title, ""), "");
+                                  ClearCollect(colGruppen, Sort(Filter(Gruppen, Aktiv = true), Sortierung, SortOrder.Ascending))))))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          DisplayMode: =If((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update"))), DisplayMode.Edit, DisplayMode.Disabled)
+                          Width: =120
+                    - scrGruppenAbbrechen:
+                        Control: Button
+                        Properties:
+                          Text: ="Schließen"
+                          OnSelect: '=UpdateContext({ctxscrGruppenSel: Blank(), ctxscrGruppenEdit: false})'
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =110
+                    - scrGruppenLoeschen:
+                        Control: Button
+                        Properties:
+                          Text: ="Löschen"
+                          OnSelect: '=If(!IsBlank(ctxscrGruppenSel), Remove(Gruppen, ctxscrGruppenSel); If(IsEmpty(Errors(Gruppen)), LSV07Protokoll.Run("gruppen.loeschen", "Verein", "Gruppen", Text(ctxscrGruppenSel.ID), Coalesce(ctxscrGruppenSel.Title, ""), ""); UpdateContext({ctxscrGruppenSel: Blank(), ctxscrGruppenEdit: false}); Notify("Gelöscht.", NotificationType.Success), Notify("Löschen fehlgeschlagen: " & First(Errors(Gruppen)).Message, NotificationType.Error)))'
+                          Fill: =Farbe.Rot
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Rot
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Rot, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Visible: =!IsBlank(ctxscrGruppenSel) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update"))) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.delete")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.delete")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.delete")))
+                          Width: =100
+    - scrGruppenMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrGruppenMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrGruppenMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrGruppenMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)

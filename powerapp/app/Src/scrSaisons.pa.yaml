@@ -1,0 +1,434 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrSaisons:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: '=UpdateContext({ctxscrSaisonsSel: Blank(), ctxscrSaisonsEdit: false})'
+    Children:
+    - scrSaisonsRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrSaisonsKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrSaisonsMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrSaisonsTitel:
+                Control: Label
+                Properties:
+                  Text: ="Saisons"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrSaisonsGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrSaisonsGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrSaisonsWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrSaisonsInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - scrSaisonsListeK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(scrSaisonsListeKopf.Visible, scrSaisonsListeKopf.Height + 8, 0) + If(scrSaisonsSuche.Visible, scrSaisonsSuche.Height + 8, 0) + If(scrSaisonsListe.Visible, scrSaisonsListe.Height + 8, 0) - 8
+                Children:
+                - scrSaisonsListeKopf:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Height: =0 + 0 + Max(If(scrSaisonsListeT.Visible, scrSaisonsListeT.Height, 0), If(scrSaisonsNeu.Visible, scrSaisonsNeu.Height, 0))
+                    Children:
+                    - scrSaisonsListeT:
+                        Control: Label
+                        Properties:
+                          Text: ="Saisons"
+                          Size: =16
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          AutoHeight: =true
+                          FillPortions: =1
+                          LayoutMinWidth: =120
+                    - scrSaisonsNeu:
+                        Control: Button
+                        Properties:
+                          Text: ="+ Neu"
+                          OnSelect: '=UpdateContext({ctxscrSaisonsSel: Blank(), ctxscrSaisonsEdit: true}); Reset(scrSaisonsFTitle); Reset(scrSaisonsFStart); Reset(scrSaisonsFEnde); Reset(scrSaisonsFAktiv)'
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))
+                          Width: =90
+                - scrSaisonsSuche:
+                    Control: TextInput
+                    Properties:
+                      Default: =""
+                      HintText: ="Suchen …"
+                      Height: =36
+                      Width: =Parent.Width - 32
+                - scrSaisonsListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Filter(Sort(Saisons, Start, SortOrder.Descending), IsBlank(scrSaisonsSuche.Text) || scrSaisonsSuche.Text in ThisRecord.Title || scrSaisonsSuche.Text in Text(ThisRecord.Start, "dd.mm.yyyy") & " – " & Text(ThisRecord.Ende, "dd.mm.yyyy") & If(ThisRecord.Aktiv, " · aktiv", ""))
+                      TemplateSize: =54
+                      TemplatePadding: =0
+                      Height: =Min(Max(CountRows(Self.AllItems), 1), 10) * 54
+                      Width: =Parent.Width - 32
+                      OnSelect: '=UpdateContext({ctxscrSaisonsSel: ThisItem, ctxscrSaisonsEdit: true})'
+                      TemplateFill: =If(ThisItem.ID = ctxscrSaisonsSel.ID, Farbe.PrimaerHell, Farbe.Karte)
+                    Children:
+                    - scrSaisonsZ1:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Title
+                          Size: =14
+                          Color: =Farbe.Text
+                          FontWeight: =FontWeight.Semibold
+                          X: =12
+                          Y: =6
+                          Width: =Parent.TemplateWidth - 24
+                          Height: =22
+                          OnSelect: =Select(Parent)
+                    - scrSaisonsZ2:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.Start, "dd.mm.yyyy") & " – " & Text(ThisItem.Ende, "dd.mm.yyyy") & If(ThisItem.Aktiv, " · aktiv", "")
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          X: =12
+                          Y: =28
+                          Width: =Parent.TemplateWidth - 24
+                          Height: =20
+                          OnSelect: =Select(Parent)
+                    - scrSaisonsZLinie:
+                        Control: Rectangle
+                        Properties:
+                          Fill: =Farbe.Linie
+                          Height: =1
+                          Width: =Parent.TemplateWidth
+                          Y: =Parent.TemplateHeight - 1
+            - scrSaisonsEditK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =ctxscrSaisonsEdit
+                  Height: =14 + 14 + If(scrSaisonsEditT.Visible, scrSaisonsEditT.Height + 8, 0) + If(scrSaisonsFTitleL.Visible, scrSaisonsFTitleL.Height + 8, 0) + If(scrSaisonsFTitle.Visible, scrSaisonsFTitle.Height + 8, 0) + If(scrSaisonsFTitleH.Visible, scrSaisonsFTitleH.Height + 8, 0) + If(scrSaisonsFStartL.Visible, scrSaisonsFStartL.Height + 8, 0) + If(scrSaisonsFStart.Visible, scrSaisonsFStart.Height + 8, 0) + If(scrSaisonsFEndeL.Visible, scrSaisonsFEndeL.Height + 8, 0) + If(scrSaisonsFEnde.Visible, scrSaisonsFEnde.Height + 8, 0) + If(scrSaisonsFAktivL.Visible, scrSaisonsFAktivL.Height + 8, 0) + If(scrSaisonsFAktiv.Visible, scrSaisonsFAktiv.Height + 8, 0) + If(scrSaisonsKnoepfe.Visible, scrSaisonsKnoepfe.Height + 8, 0) - 8
+                Children:
+                - scrSaisonsEditT:
+                    Control: Label
+                    Properties:
+                      Text: =If(IsBlank(ctxscrSaisonsSel), "Neu", "Bearbeiten")
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - scrSaisonsFTitleL:
+                    Control: Label
+                    Properties:
+                      Text: ="Name" & " *"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =Parent.Width - 32
+                - scrSaisonsFTitle:
+                    Control: TextInput
+                    Properties:
+                      Default: =If(IsBlank(ctxscrSaisonsSel), "", ctxscrSaisonsSel.Title)
+                      Mode: =TextMode.SingleLine
+                      Height: =36
+                      Width: =Min(Parent.Width - 32, 420)
+                - scrSaisonsFTitleH:
+                    Control: Label
+                    Properties:
+                      Text: ="z. B. „2025/26“"
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                - scrSaisonsFStartL:
+                    Control: Label
+                    Properties:
+                      Text: ="Beginn" & " *"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =Parent.Width - 32
+                - scrSaisonsFStart:
+                    Control: DatePicker
+                    Properties:
+                      DefaultDate: =If(IsBlank(ctxscrSaisonsSel), Blank(), ctxscrSaisonsSel.Start)
+                      Height: =36
+                      Format: =DateTimeFormat.ShortDate
+                      Width: =Min(Parent.Width - 32, 420)
+                - scrSaisonsFEndeL:
+                    Control: Label
+                    Properties:
+                      Text: ="Ende"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =Parent.Width - 32
+                - scrSaisonsFEnde:
+                    Control: DatePicker
+                    Properties:
+                      DefaultDate: =If(IsBlank(ctxscrSaisonsSel), Blank(), ctxscrSaisonsSel.Ende)
+                      Height: =36
+                      Format: =DateTimeFormat.ShortDate
+                      Width: =Min(Parent.Width - 32, 420)
+                - scrSaisonsFAktivL:
+                    Control: Label
+                    Properties:
+                      Text: ="Aktiv (für neue Trainingszeiten)"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =Parent.Width - 32
+                - scrSaisonsFAktiv:
+                    Control: Toggle
+                    Properties:
+                      Default: =If(IsBlank(ctxscrSaisonsSel), false, ctxscrSaisonsSel.Aktiv)
+                      Height: =32
+                      Width: =120
+                - scrSaisonsKnoepfe:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Height: =0 + 0 + Max(If(scrSaisonsSpeichern.Visible, scrSaisonsSpeichern.Height, 0), If(scrSaisonsAbbrechen.Visible, scrSaisonsAbbrechen.Height, 0), If(scrSaisonsLoeschen.Visible, scrSaisonsLoeschen.Height, 0))
+                    Children:
+                    - scrSaisonsSpeichern:
+                        Control: Button
+                        Properties:
+                          Text: ="Speichern"
+                          OnSelect: |-
+                            =With({fehlt: Concat(Filter(Table({v: If(IsBlank(scrSaisonsFTitle.Text), "Name", "")}, {v: If(IsBlank(scrSaisonsFStart.SelectedDate), "Beginn", "")}), !IsBlank(v)), v, ", ")}, If(!IsBlank(fehlt), Notify("Bitte ausfüllen: " & fehlt, NotificationType.Warning),
+                              With({e: If(IsBlank(ctxscrSaisonsSel), Patch(Saisons, Defaults(Saisons), {Title: scrSaisonsFTitle.Text, Start: scrSaisonsFStart.SelectedDate, Ende: scrSaisonsFEnde.SelectedDate, Aktiv: scrSaisonsFAktiv.Value}), Patch(Saisons, ctxscrSaisonsSel, {Title: scrSaisonsFTitle.Text, Start: scrSaisonsFStart.SelectedDate, Ende: scrSaisonsFEnde.SelectedDate, Aktiv: scrSaisonsFAktiv.Value}))},
+                                If(IsError(e), Notify("Speichern fehlgeschlagen: " & FirstError.Message, NotificationType.Error),
+                                  UpdateContext({ctxscrSaisonsSel: e}); Notify("Gespeichert.", NotificationType.Success);
+                                  LSV07Protokoll.Run("saisons.speichern", "Verein", "Saisons", Text(e.ID), Coalesce(e.Title, ""), "")))))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          DisplayMode: =If((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage"))), DisplayMode.Edit, DisplayMode.Disabled)
+                          Width: =120
+                    - scrSaisonsAbbrechen:
+                        Control: Button
+                        Properties:
+                          Text: ="Schließen"
+                          OnSelect: '=UpdateContext({ctxscrSaisonsSel: Blank(), ctxscrSaisonsEdit: false})'
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =110
+                    - scrSaisonsLoeschen:
+                        Control: Button
+                        Properties:
+                          Text: ="Löschen"
+                          OnSelect: '=If(!IsBlank(ctxscrSaisonsSel), Remove(Saisons, ctxscrSaisonsSel); If(IsEmpty(Errors(Saisons)), LSV07Protokoll.Run("saisons.loeschen", "Verein", "Saisons", Text(ctxscrSaisonsSel.ID), Coalesce(ctxscrSaisonsSel.Title, ""), ""); UpdateContext({ctxscrSaisonsSel: Blank(), ctxscrSaisonsEdit: false}); Notify("Gelöscht.", NotificationType.Success), Notify("Löschen fehlgeschlagen: " & First(Errors(Saisons)).Message, NotificationType.Error)))'
+                          Fill: =Farbe.Rot
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Rot
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Rot, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Visible: =!IsBlank(ctxscrSaisonsSel) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage"))) && true
+                          Width: =100
+    - scrSaisonsMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrSaisonsMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrSaisonsMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrSaisonsMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)
