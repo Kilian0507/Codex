@@ -520,6 +520,147 @@ def veroeffentlichen():
     return a
 
 
+# ── 10. Einrichten (statt Browser-Konsole) ───────────────────────────────────
+# Legt auf LSV07 Intern dasselbe an wie „1. Einrichten“ im Browser-Skript: Gruppen, alle Listen mit
+# Spalten und Indizes, Rechte je Liste, „nur eigene Einträge“. Wiederholbar: Vorhandenes bleibt.
+# Spalten-XML wie schemaXml() in einrichten/lsv07-einrichten.src.js; Verweise bekommen die
+# Listen-ID erst beim Lauf (Platzhalter __ZIEL__).
+def _xml_esc(s):
+    return str(s).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+
+
+def spalten_xml(s):
+    o, n = s.get('opt') or {}, s['intern']
+    a = f'DisplayName="{n}" Name="{n}" StaticName="{n}"' + (' Required="TRUE"' if o.get('pflicht') else '')
+    t = s['typ']
+    if t == 'text': return f'<Field Type="Text" {a} MaxLength="255"/>'
+    if t == 'note': return f'<Field Type="Note" {a} NumLines="6" RichText="FALSE" UnlimitedLengthInDocumentLibrary="TRUE"' + (' AppendOnly="TRUE"' if o.get('anhaengen') else '') + '/>'
+    if t == 'zahl': return f'<Field Type="Number" {a}/>'
+    if t == 'waehrung': return f'<Field Type="Currency" {a} LCID="1031" Decimals="2"/>'
+    if t == 'janein': return f'<Field Type="Boolean" {a}><Default>0</Default></Field>'
+    if t == 'datum': return f'<Field Type="DateTime" {a} Format="DateOnly"/>'
+    if t == 'zeitpunkt': return f'<Field Type="DateTime" {a} Format="DateTime"/>'
+    if t == 'wahl':
+        return f'<Field Type="{"MultiChoice" if o.get("mehrfach") else "Choice"}" {a} Format="Dropdown"><CHOICES>' + ''.join(f'<CHOICE>{_xml_esc(w)}</CHOICE>' for w in o['werte']) + '</CHOICES></Field>'
+    if t == 'lookup':
+        return f'<Field Type="{"LookupMulti" if o.get("mehrfach") else "Lookup"}" {a} List="{{__ZIEL__}}" ShowField="Title"' + (' Mult="TRUE"' if o.get('mehrfach') else '') + '/>'
+    if t == 'person': return f'<Field Type="User" {a} UserSelectionMode="PeopleOnly" UserSelectionScope="0"/>'
+    if t == 'url': return f'<Field Type="URL" {a} Format="Hyperlink"/>'
+    if t == 'bild': return f'<Field Type="Thumbnail" {a}/>'
+    raise ValueError('Unbekannter Spaltentyp ' + t)
+
+
+def einrichten_daten():
+    schema = json.load(open(os.path.join(HIER, '..', 'schema', 'listen.json'), encoding='utf-8'))
+    pfad = {l['name']: ('/' if l['bibliothek'] else '/Lists/') + l['name'] for l in schema['listen']}
+    aus = []
+    for l in schema['listen']:
+        einst = {'Description': l['titel'] + ' — ' + l['zweck'], 'EnableVersioning': True, 'MajorVersionLimit': 50}
+        if not l['bibliothek']: einst['EnableAttachments'] = l['name'] == 'Tickets'
+        if l['rechte'] == 'eigene': einst['ReadSecurity'] = 2; einst['WriteSecurity'] = 2
+        aus.append({
+            'name': l['name'], 'pfad': pfad[l['name']], 'bib': l['bibliothek'], 'rechte': l['rechte'],
+            'neu': {'Title': l['name'], 'BaseTemplate': 101 if l['bibliothek'] else 100, 'Description': l['zweck'], 'AllowContentTypes': True, 'ContentTypesEnabled': False},
+            'einst': einst,
+            'felder': [{'n': s['intern'], 'x': spalten_xml(s), 'z': pfad[s['opt']['liste']] if s['typ'] == 'lookup' else ''} for s in l['spalten']],
+            'idx': l['indizes'],
+        })
+    assert '@' not in json.dumps(aus, ensure_ascii=False), 'Schema enthält @ — würde als Ausdruck gelesen'
+    return aus
+
+
+OEFF_LISTE = {'name': 'Wettkaempfe', 'titel': 'Wettkämpfe (öffentlich)', 'zweck': 'Freigegebene Wettkämpfe für die Website — ohne Personendaten.',
+              'spalten': [('QuelleID', 'text'), ('Ort', 'text'), ('Von', 'datum'), ('Bis', 'datum'), ('Meldeschluss', 'zeitpunkt'),
+                          ('Mannschaften', 'note'), ('Links', 'note'), ('Dokumente', 'note')], 'indizes': ['QuelleID']}
+
+
+@ablauf
+def einrichten():
+    a = Ablauf('LSV07Einrichten', 'Einmal von Hand starten: legt auf LSV07 Intern Gruppen, alle Listen mit Spalten und Indizes und die Rechte an (wie „1. Einrichten“ im Browser-Skript). Wiederholbar.')
+    a.trigger = {'manual': {'type': 'Request', 'kind': 'Button', 'inputs': {'schema': {'type': 'object', 'properties': {}, 'required': []}}}}
+    L = "items('Je_Liste')"
+    gl = lambda p, rest='', abfrage='': "_api/web/GetList(@u)" + rest + "?@u='@{variables('webRel')}" + p + "'" + ('&' + abfrage if abfrage else '')
+    merge = {'X-HTTP-Method': 'MERGE', 'IF-MATCH': '*'}
+
+    def oeff(m, uri, body=None, kopf=None):
+        x = http(m, uri, body, kopf); x['inputs']['parameters']['dataset'] = "@variables('oeffentlich')"; return x
+    ogl = lambda rest='', abfrage='': "_api/web/GetList(@u)" + rest + "?@u='@{variables('oeffRel')}/Lists/Wettkaempfe'" + ('&' + abfrage if abfrage else '')
+
+    def gruppe(kurz, titel, beschr):
+        return [
+            (f'{kurz}_suchen', http('GET', f"_api/web/sitegroups?$select=Id,Title&$filter=Title eq '{titel}'")),
+            (f'{kurz}_fehlt', wenn({'equals': [f"@length(body('{kurz}_suchen')?['value'])", 0]},
+                                   [(f'{kurz}_anlegen', http('POST', '_api/web/sitegroups', json.dumps({'Title': titel, 'Description': beschr}, ensure_ascii=False)))])),
+            (f'{kurz}_holen', http('GET', f"_api/web/sitegroups?$select=Id,Title&$filter=Title eq '{titel}'")),
+        ]
+
+    a.setze([
+        ('site', var('site', 'string', SITE)),
+        ('webRel', var('webRel', 'string', "@{uriPath(variables('site'))}")),
+        ('oeffentlich', var('oeffentlich', 'string', OEFFENTLICH)),
+        ('oeffRel', var('oeffRel', 'string', "@{uriPath(variables('oeffentlich'))}")),
+        ('Schema', compose(einrichten_daten())),
+        *gruppe('Vorstand', 'LSV07 Vorstand', 'Vorstand: sieht und bearbeitet alles, auch Vertrauliches.'),
+        *gruppe('Trainer', 'LSV07 Trainer', 'Trainerinnen und Trainer: Zugriff über die Power App.'),
+        ('Besitzer', http('GET', '_api/web/associatedownergroup?$select=Id')),
+        ('Rolle_lesen', http('GET', '_api/web/roledefinitions/getbytype(2)?$select=Id')),
+        ('Rolle_beitragen', http('GET', '_api/web/roledefinitions/getbytype(3)?$select=Id')),
+        ('Rolle_voll', http('GET', '_api/web/roledefinitions/getbytype(5)?$select=Id')),
+        ('Ids', compose({'vorstand': "@first(body('Vorstand_holen')?['value'])?['Id']", 'trainer': "@first(body('Trainer_holen')?['value'])?['Id']",
+                         'besitzer': "@body('Besitzer')?['Id']", 'lesen': "@body('Rolle_lesen')?['Id']",
+                         'beitragen': "@body('Rolle_beitragen')?['Id']", 'voll': "@body('Rolle_voll')?['Id']"})),
+        ('Alle_Listen', http('GET', '_api/web/lists?$select=Id,Title&$top=5000')),
+        ('Je_Liste', schleife("@outputs('Schema')", [
+            ('Liste_da', query("@body('Alle_Listen')?['value']", f"@equals(item()?['Title'], {L}?['name'])")),
+            ('Liste_fehlt', wenn({'equals': ["@length(body('Liste_da'))", 0]},
+                                 [('Liste_anlegen', http('POST', '_api/web/lists', f"@{{{L}?['neu']}}"))])),
+            ('Liste_einstellen', http('POST', gl(f"@{{{L}?['pfad']}}"), f"@{{{L}?['einst']}}", merge)),
+            ('Titel_frei', wenn({'equals': [f"@{L}?['bib']", False]},
+                                [('Titel_nicht_pflicht', http('POST', gl(f"@{{{L}?['pfad']}}", "/fields/getbyinternalnameortitle('Title')"), '{"Required": false}', merge))])),
+            ('Felder', http('GET', gl(f"@{{{L}?['pfad']}}", '/fields', '$select=InternalName&$top=500'))),
+            ('Feldnamen', select("@body('Felder')?['value']", "@item()?['InternalName']")),
+            ('Je_Feld', schleife(f"@{L}?['felder']", [
+                ('Feld_fehlt', wenn({'not': {'contains': ["@body('Feldnamen')", "@items('Je_Feld')?['n']"]}}, [
+                    ('Verweis', wenn({'equals': ["@items('Je_Feld')?['z']", '']},
+                                     [('Feld_Rumpf', compose({'parameters': {'SchemaXml': "@items('Je_Feld')?['x']", 'Options': 24}})),
+                                      ('Feld_anlegen', http('POST', gl(f"@{{{L}?['pfad']}}", '/fields/CreateFieldAsXml'), "@{outputs('Feld_Rumpf')}"))],
+                                     [('Zielliste', http('GET', "_api/web/GetList(@u)?@u='@{variables('webRel')}@{items('Je_Feld')?['z']}'&$select=Id")),
+                                      ('Verweis_Rumpf', compose({'parameters': {'SchemaXml': "@replace(items('Je_Feld')?['x'], '__ZIEL__', body('Zielliste')?['Id'])", 'Options': 24}})),
+                                      ('Verweis_anlegen', http('POST', gl(f"@{{{L}?['pfad']}}", '/fields/CreateFieldAsXml'), "@{outputs('Verweis_Rumpf')}"))])),
+                ])),
+            ])),
+            ('Je_Index', schleife(f"@{L}?['idx']", [
+                ('Index_setzen', http('POST', gl(f"@{{{L}?['pfad']}}", "/fields/getbyinternalnameortitle('@{items('Je_Index')}')"), '{"Indexed": true}', merge)),
+            ])),
+            ('Vererbung_trennen', http('POST', gl(f"@{{{L}?['pfad']}}", '/breakroleinheritance(copyRoleAssignments=false,clearSubscopes=true)'))),
+            ('Besitzer_voll', http('POST', gl(f"@{{{L}?['pfad']}}", "/roleassignments/addroleassignment(principalid=@{outputs('Ids')?['besitzer']},roledefid=@{outputs('Ids')?['voll']})"))),
+            ('Vorstand_voll', http('POST', gl(f"@{{{L}?['pfad']}}", "/roleassignments/addroleassignment(principalid=@{outputs('Ids')?['vorstand']},roledefid=@{outputs('Ids')?['voll']})"))),
+            ('Trainer_Recht', wenn({'equals': [f"@{L}?['rechte']", 'vorstand']},
+                                   # Vertraulich: Trainer haben keinen Zugriff (auch nicht aus einem früheren Lauf)
+                                   [('Trainer_da', http('GET', gl(f"@{{{L}?['pfad']}}", '/roleassignments', "$select=PrincipalId&$filter=PrincipalId eq @{outputs('Ids')?['trainer']}"))),
+                                    ('Trainer_entfernen', wenn({'greater': ["@length(body('Trainer_da')?['value'])", 0]},
+                                                               [('Trainer_raus', http('POST', gl(f"@{{{L}?['pfad']}}", "/roleassignments/getbyprincipalid(@{outputs('Ids')?['trainer']})"), None, {'X-HTTP-Method': 'DELETE', 'IF-MATCH': '*'}))]))],
+                                   [('Trainer_zuweisen', http('POST', gl(f"@{{{L}?['pfad']}}", "/roleassignments/addroleassignment(principalid=@{outputs('Ids')?['trainer']},roledefid=@{if(equals(" + L + "?['rechte'], 'lesen'), outputs('Ids')?['lesen'], outputs('Ids')?['beitragen'])})")))])),
+        ])),
+        # Site „LSV07 Öffentlich“: nur die Liste „Wettkaempfe“ ohne Personendaten (wie „Öffentliche Site“ im Browser-Skript)
+        ('Oe_Listen', oeff('GET', "_api/web/lists?$select=Id,Title&$filter=Title eq 'Wettkaempfe'")),
+        ('Oe_fehlt', wenn({'equals': ["@length(body('Oe_Listen')?['value'])", 0]},
+                          [('Oe_anlegen', oeff('POST', '_api/web/lists', json.dumps({'Title': OEFF_LISTE['name'], 'BaseTemplate': 100, 'Description': OEFF_LISTE['zweck']}, ensure_ascii=False)))])),
+        ('Oe_einstellen', oeff('POST', ogl(), json.dumps({'Description': OEFF_LISTE['titel'] + ' — ' + OEFF_LISTE['zweck'], 'EnableAttachments': False}, ensure_ascii=False), merge)),
+        ('Oe_Felder', oeff('GET', ogl('/fields', '$select=InternalName&$top=500'))),
+        ('Oe_Feldnamen', select("@body('Oe_Felder')?['value']", "@item()?['InternalName']")),
+        ('Oe_Je_Feld', schleife([{'n': n, 'x': spalten_xml({'intern': n, 'typ': t, 'opt': {}})} for n, t in OEFF_LISTE['spalten']], [
+            ('Oe_Feld_fehlt', wenn({'not': {'contains': ["@body('Oe_Feldnamen')", "@items('Oe_Je_Feld')?['n']"]}}, [
+                ('Oe_Feld_Rumpf', compose({'parameters': {'SchemaXml': "@items('Oe_Je_Feld')?['x']", 'Options': 24}})),
+                ('Oe_Feld_anlegen', oeff('POST', ogl('/fields/CreateFieldAsXml'), "@{outputs('Oe_Feld_Rumpf')}")),
+            ])),
+        ])),
+        ('Oe_Index', oeff('POST', ogl("/fields/getbyinternalnameortitle('QuelleID')"), '{"Indexed": true}', merge)),
+        ('Fertig', compose("@concat('Fertig: ', string(length(outputs('Schema'))), ' Listen auf LSV07 Intern und die Liste Wettkaempfe auf LSV07 Öffentlich eingerichtet. Jetzt die Gruppen LSV07 Vorstand und LSV07 Trainer füllen.')")),
+    ])
+    return a
+
+
 # ── Paket schreiben ──────────────────────────────────────────────────────────
 def definition(a):
     refs = {}
@@ -608,7 +749,7 @@ def pruefen(a):
 
 FUNKTIONEN = set('''toLower toUpper triggerOutputs triggerBody body outputs variables items item first last empty length concat replace json string int
 formatDateTime utcNow addDays add if equals greater greaterOrEquals less not and or contains createArray union join split coalesce guid base64ToBinary
-dayOfWeek convertFromUtc parameters xpath xml select'''.split())
+dayOfWeek convertFromUtc parameters xpath xml select uriPath'''.split())
 
 
 def ausdruecke_pruefen(a):

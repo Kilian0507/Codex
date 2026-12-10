@@ -110,6 +110,7 @@ Alle gehören dem Dienstkonto und lesen den Aufrufer aus dem Kopf der Anfrage
 | LSV07AnwesenheitMahnung | täglich 10 Uhr | Trainings von gestern ohne Anwesenheit und ohne Ausfall: Mail an die Trainer |
 | LSV07WettkampfMails | täglich 7 Uhr | „Bitte freigeben“, Erinnerung Meldeergebnis (3 Tage vorher), Protokoll (1 Tag danach) |
 | LSV07WettkampfVeroeffentlichen | stündlich | Freigegebene Wettkämpfe ohne Personendaten auf die Site „LSV07 Öffentlich“ |
+| LSV07Einrichten | von Hand, einmalig | Listen, Spalten, Indizes, Gruppen und Rechte auf beiden Sites (wie „1. Einrichten“ im Browser-Skript) |
 
 Nicht als Ablauf, sondern direkt in der App:
 

@@ -32,19 +32,27 @@ tun muss. Die Einzelheiten zu Listen und Import stehen in
 
 ## Schritt 2 — Listen anlegen und Gruppen füllen
 
-1. Auf **LSV07 Intern** das Browser-Skript ausführen → **1. Einrichten**
-   (`einrichten/ANLEITUNG.md` Abschnitt 2). Es legt 51 Listen und
-   Bibliotheken, die Gruppen „LSV07 Vorstand“ und „LSV07 Trainer“ und die
-   Berechtigungen an.
-2. Gruppen füllen:
+Ohne Konsole: der Ablauf **LSV07Einrichten** (`ablaeufe/pakete/LSV07Einrichten.zip`).
+
+1. Als **Dienstkonto** in Power Automate: **Meine Flows → Importieren →
+   Paket importieren (Legacy)** → ZIP → „Als neu erstellen“, SharePoint-
+   Verbindung des Dienstkontos → **Importieren**.
+2. **Bearbeiten:** Variable **site** = Adresse von LSV07 Intern, Variable
+   **oeffentlich** = Adresse von LSV07 Öffentlich → Speichern.
+3. **Ausführen.** Er legt 51 Listen samt Spalten, Indizes, die Gruppen
+   „LSV07 Vorstand“ und „LSV07 Trainer“ und die Rechte an, auf der
+   öffentlichen Site die Liste „Wettkaempfe“. Wiederholbar.
+4. Gruppen füllen:
    * **LSV07 Vorstand:** Vorsitz und alle, die Abrechnungen, Tickets,
      Kontakte, Atteste, Rechte oder das Protokoll anderer sehen sollen —
      also auch **Schwimmwart, Kassenwart und alle, die Tickets
      bearbeiten**. Die Rechte in der App reichen dafür nicht, weil
      SharePoint „nur eigene Einträge“ selbst durchsetzt.
    * **LSV07 Trainer:** alle Trainerinnen und Trainer.
-3. Auf **LSV07 Öffentlich** das Skript ausführen → **Öffentliche Site**.
-   Es legt nur die Liste „Wettkaempfe“ an (ohne Personendaten).
+
+Alternative ohne Ablauf: Browser-Skript „1. Einrichten“ bzw. „Öffentliche
+Site“ (`einrichten/ANLEITUNG.md`). Beide legen genau dasselbe an
+(`test/einrichten_ablauf_test.js`).
 
 ## Schritt 3 — Alte Daten einspielen
 
@@ -57,10 +65,10 @@ Der Import lässt sich wiederholen (schon Eingespieltes wird übersprungen).
 Kurz vor der Umstellung (Schritt 8) einfach noch einmal ausführen, dann
 kommen auch die Änderungen der letzten Tage mit.
 
-## Schritt 4 — Abläufe (Power Automate) einspielen
+## Schritt 4 — Übrige Abläufe (Power Automate) einspielen
 
-Als **Dienstkonto** in Power Automate anmelden. Für jede der 9 Dateien in
-`ablaeufe/pakete/`:
+Als **Dienstkonto** in Power Automate anmelden. Für jede der übrigen 9
+Dateien in `ablaeufe/pakete/` (LSV07Einrichten ist schon da):
 
 1. **Meine Flows → Importieren → Paket importieren (Legacy)** → ZIP wählen.
 2. Bei „Einrichtung“ **Als neu erstellen** wählen; bei den Verbindungen

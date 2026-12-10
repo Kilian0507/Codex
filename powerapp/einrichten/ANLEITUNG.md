@@ -25,6 +25,10 @@ SharePoint-Site.
 
 ## 2. Einrichten (Listen und Rechte)
 
+Einfacher: der Ablauf **LSV07Einrichten** in Power Automate (siehe
+`../ANLEITUNG.md`, Schritt 2) legt dasselbe an — ohne Konsole. Das Skript
+brauchst du dann nur noch für den Import (Abschnitt 3).
+
 1. Die Site im Browser öffnen, am besten mit Edge oder Chrome.
 2. **F12** drücken → Reiter **Konsole**.
 3. Die Datei `lsv07-einrichten.js` öffnen, alles markieren, kopieren und in
