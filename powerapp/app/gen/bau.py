@@ -15,9 +15,9 @@ from modell import LISTEN, alle_spalten
 from stil import MENUE
 
 # Bereiche (Reihenfolge = Menü-Reihenfolge)
-import bs_start, bs_personen, bs_training, bs_verein
+import bs_start, bs_personen, bs_training, bs_mb, bs_verein
 
-BEREICHE = [bs_start, bs_training, bs_personen, bs_verein]
+BEREICHE = [bs_start, bs_training, bs_mb, bs_personen, bs_verein]
 
 ZIEL = os.path.join(HIER, '..', 'Src')
 PRUEF = os.path.join(HIER, '..', 'pruefung')
@@ -42,6 +42,30 @@ def variablen(formeln):
         # Felder in Datensatz-Literalen {a: …, b: …} (UpdateContext, With, Navigate, ForAll …)
         v.update(re.findall(r'[{,]\s*([A-Za-z_]\w*)\s*:', f))
     return v
+
+
+def selbstbezug(formeln):
+    """Sammlungen, die sich beim Füllen selbst als Quelle nennen, lehnt Power Apps ab — hier als Fehler melden."""
+    fehler = []
+    for f in formeln:
+        txt = f['formel']
+        for m in re.finditer(r'\b(ClearCollect|Collect|RemoveIf|UpdateIf)\(\s*(col\w+)\s*,', txt):
+            name, i, tiefe = m.group(2), m.end(), 1
+            while i < len(txt) and tiefe:
+                tiefe += {'(': 1, ')': -1}.get(txt[i], 0); i += 1
+            rest = txt[m.end():i - 1]
+            if m.group(1) in ('ClearCollect', 'Collect') and re.search(r'\b' + name + r'\b', rest):
+                fehler.append(f"SELBSTBEZUG {f['ort']}: {m.group(1)}({name}, … {name} …)")
+        # ForAll über eine Sammlung, die im Rumpf verändert wird
+        for m in re.finditer(r'ForAll\(\s*(?:Filter\(|Sort\()?\s*(col\w+)', txt):
+            name, i, tiefe = m.group(1), m.end(), 1
+            start = txt.index('(', m.start()) + 1; i = start
+            while i < len(txt) and tiefe:
+                tiefe += {'(': 1, ')': -1}.get(txt[i], 0); i += 1
+            rumpf = txt[start:i - 1]
+            if re.search(r'\b(Collect|ClearCollect|Patch|Remove|RemoveIf|UpdateIf|Clear)\(\s*' + name + r'\b', rumpf):
+                fehler.append(f"SELBSTBEZUG {f['ort']}: ForAll über {name} verändert {name}")
+    return fehler
 
 
 def main():
@@ -87,6 +111,11 @@ def main():
     json.dump({'namen': alle, 'funktionen': sorted(set(namen.FUNKTIONEN))},
               open(os.path.join(PRUEF, 'namen.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
     print(f'{len(bildschirme)} Bildschirme, {len(pa.NAMEN)} Namen, {len(pa.FORMELN)} Formeln')
+    fehler = selbstbezug(pa.FORMELN)
+    for f in fehler:
+        print(f)
+    if fehler:
+        sys.exit(1)
 
 
 def _formeln_einsetzen(text):
@@ -104,7 +133,7 @@ def _formeln_einsetzen(text):
 # Eigenschaften von Steuerelementen und Objekten, die in Formeln hinter einem Punkt stehen dürfen
 STEUER_EIGENSCHAFTEN = '''Text Value Selected SelectedItems SelectedDate SelectedText SearchText Default AllItems Visible Height Width X Y Fill Color
 TemplateWidth TemplateHeight ActiveScreen Size Checked Media FileName Image AllItemsCount IsSelected Pressed Id Email DisplayName Claims Mail
-FullName Picture Department JobTitle Message Kind Count Result Value Vorstand Rechte WrapCount'''.split()
+FullName Picture Department JobTitle Message Kind Count Result Value Vorstand Rechte WrapCount TemplateHeight SelectedItems'''.split()
 
 # Felder von Ergebnissen, die keine Liste kennt (Fehler, Benutzer, Abläufe)
 DATENSATZ_FELDER = '''Message Kind Source Observed Details HttpResponse HttpStatusCode Mail DisplayName FullName Email vorstand rechte ok fehler

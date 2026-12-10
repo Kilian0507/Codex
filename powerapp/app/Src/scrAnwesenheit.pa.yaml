@@ -229,11 +229,12 @@ Screens:
                               Set(gAusfall, LookUp(Trainingsausfall, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate));
                               ClearCollect(colAnwAus, ForAll(Filter(AnwesenheitAusschluss, Trainingszeit.Id = anZeit.Selected.ID), {PId: Person.Id}));
                               ClearCollect(colEint, ForAll(Filter(AnwesenheitEintrag, Anwesenheit.Id = Coalesce(gAnwS.ID, -1)), {EId: ID, PId: Person.Id, Rolle: Rolle.Value, Status: Status.Value}));
-                              ClearCollect(colAnwRoh,
+                              ClearCollect(colAnwFest,
                                 ForAll(Filter(colPG, GId = anGruppe.Selected.ID && Rolle = "Sportler"), {PId: PId, Rolle: "Sportler", Springer: false}),
                                 ForAll(Filter(colPG, GId = anGruppe.Selected.ID && Rolle = "Trainer" && !(PId in colAnwAus.PId)), {PId: PId, Rolle: "Trainer", Springer: false}));
-                              Collect(colAnwRoh, ForAll(Filter(Springer, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate) As s, {PId: s.Person.Id, Rolle: "Trainer", Springer: true}));
-                              Collect(colAnwRoh, ForAll(Filter(colEint, !(PId in colAnwRoh.PId)) As e, {PId: e.PId, Rolle: e.Rolle, Springer: false}));
+                              ClearCollect(colAnwSpr, ForAll(Filter(Springer, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate) As s, {PId: s.Person.Id, Rolle: "Trainer", Springer: true}));
+                              ClearCollect(colAnwRoh, colAnwFest, Filter(colAnwSpr, !(PId in colAnwFest.PId)),
+                                ForAll(Filter(colEint, !(PId in colAnwFest.PId) && !(PId in colAnwSpr.PId)) As e, {PId: e.PId, Rolle: e.Rolle, Springer: false}));
                               ClearCollect(colAnwListe, ForAll(Distinct(colAnwRoh, PId) As u,
                                 With({a: LookUp(colAnwRoh, PId = u.Value), p: LookUp(Personen, ID = u.Value), e: LookUp(colEint, PId = u.Value)},
                                   {PId: u.Value, Name: p.Title, Aktiv: p.Aktiv, Rolle: a.Rolle, Springer: a.Springer, Status: Coalesce(e.Status, ""), EId: e.EId})));
@@ -266,11 +267,12 @@ Screens:
                               Set(gAusfall, LookUp(Trainingsausfall, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate));
                               ClearCollect(colAnwAus, ForAll(Filter(AnwesenheitAusschluss, Trainingszeit.Id = anZeit.Selected.ID), {PId: Person.Id}));
                               ClearCollect(colEint, ForAll(Filter(AnwesenheitEintrag, Anwesenheit.Id = Coalesce(gAnwS.ID, -1)), {EId: ID, PId: Person.Id, Rolle: Rolle.Value, Status: Status.Value}));
-                              ClearCollect(colAnwRoh,
+                              ClearCollect(colAnwFest,
                                 ForAll(Filter(colPG, GId = anGruppe.Selected.ID && Rolle = "Sportler"), {PId: PId, Rolle: "Sportler", Springer: false}),
                                 ForAll(Filter(colPG, GId = anGruppe.Selected.ID && Rolle = "Trainer" && !(PId in colAnwAus.PId)), {PId: PId, Rolle: "Trainer", Springer: false}));
-                              Collect(colAnwRoh, ForAll(Filter(Springer, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate) As s, {PId: s.Person.Id, Rolle: "Trainer", Springer: true}));
-                              Collect(colAnwRoh, ForAll(Filter(colEint, !(PId in colAnwRoh.PId)) As e, {PId: e.PId, Rolle: e.Rolle, Springer: false}));
+                              ClearCollect(colAnwSpr, ForAll(Filter(Springer, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate) As s, {PId: s.Person.Id, Rolle: "Trainer", Springer: true}));
+                              ClearCollect(colAnwRoh, colAnwFest, Filter(colAnwSpr, !(PId in colAnwFest.PId)),
+                                ForAll(Filter(colEint, !(PId in colAnwFest.PId) && !(PId in colAnwSpr.PId)) As e, {PId: e.PId, Rolle: e.Rolle, Springer: false}));
                               ClearCollect(colAnwListe, ForAll(Distinct(colAnwRoh, PId) As u,
                                 With({a: LookUp(colAnwRoh, PId = u.Value), p: LookUp(Personen, ID = u.Value), e: LookUp(colEint, PId = u.Value)},
                                   {PId: u.Value, Name: p.Title, Aktiv: p.Aktiv, Rolle: a.Rolle, Springer: a.Springer, Status: Coalesce(e.Status, ""), EId: e.EId})));
@@ -519,11 +521,12 @@ Screens:
               Set(gAusfall, LookUp(Trainingsausfall, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate));
               ClearCollect(colAnwAus, ForAll(Filter(AnwesenheitAusschluss, Trainingszeit.Id = anZeit.Selected.ID), {PId: Person.Id}));
               ClearCollect(colEint, ForAll(Filter(AnwesenheitEintrag, Anwesenheit.Id = Coalesce(gAnwS.ID, -1)), {EId: ID, PId: Person.Id, Rolle: Rolle.Value, Status: Status.Value}));
-              ClearCollect(colAnwRoh,
+              ClearCollect(colAnwFest,
                 ForAll(Filter(colPG, GId = anGruppe.Selected.ID && Rolle = "Sportler"), {PId: PId, Rolle: "Sportler", Springer: false}),
                 ForAll(Filter(colPG, GId = anGruppe.Selected.ID && Rolle = "Trainer" && !(PId in colAnwAus.PId)), {PId: PId, Rolle: "Trainer", Springer: false}));
-              Collect(colAnwRoh, ForAll(Filter(Springer, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate) As s, {PId: s.Person.Id, Rolle: "Trainer", Springer: true}));
-              Collect(colAnwRoh, ForAll(Filter(colEint, !(PId in colAnwRoh.PId)) As e, {PId: e.PId, Rolle: e.Rolle, Springer: false}));
+              ClearCollect(colAnwSpr, ForAll(Filter(Springer, Trainingszeit.Id = anZeit.Selected.ID && Datum = anDatum.SelectedDate) As s, {PId: s.Person.Id, Rolle: "Trainer", Springer: true}));
+              ClearCollect(colAnwRoh, colAnwFest, Filter(colAnwSpr, !(PId in colAnwFest.PId)),
+                ForAll(Filter(colEint, !(PId in colAnwFest.PId) && !(PId in colAnwSpr.PId)) As e, {PId: e.PId, Rolle: e.Rolle, Springer: false}));
               ClearCollect(colAnwListe, ForAll(Distinct(colAnwRoh, PId) As u,
                 With({a: LookUp(colAnwRoh, PId = u.Value), p: LookUp(Personen, ID = u.Value), e: LookUp(colEint, PId = u.Value)},
                   {PId: u.Value, Name: p.Title, Aktiv: p.Aktiv, Rolle: a.Rolle, Springer: a.Springer, Status: Coalesce(e.Status, ""), EId: e.EId})));
@@ -549,7 +552,7 @@ Screens:
             Control: Gallery
             Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
             Properties:
-              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
               X: =0
               Y: =56
               Width: =Min(300, Parent.Width - 40)

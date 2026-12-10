@@ -48,6 +48,7 @@ Hide View Link Share Send Leave Up Down Export Import'''.split(),
     'DirectionalLayout': [],
     'ErrorKind': 'Validation Conflict NotFound'.split(),
     'PDFPaperSize': 'A4'.split(),
+    'JSONFormat': 'Compact IndentFour IncludeBinaryData IgnoreBinaryData'.split(),
     'Theme': [], 'PowerAppsTheme': [],
 }
 

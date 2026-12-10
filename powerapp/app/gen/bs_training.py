@@ -56,11 +56,12 @@ LADEN = f'''If(IsBlank({G}) || IsBlank({Z}), Set(gAnwS, Blank()); Clear(colAnwLi
   Set(gAusfall, LookUp(Trainingsausfall, Trainingszeit.Id = {Z}.ID && Datum = {D}));
   ClearCollect(colAnwAus, ForAll(Filter(AnwesenheitAusschluss, Trainingszeit.Id = {Z}.ID), {{PId: Person.Id}}));
   ClearCollect(colEint, ForAll(Filter(AnwesenheitEintrag, Anwesenheit.Id = Coalesce(gAnwS.ID, -1)), {{EId: ID, PId: Person.Id, Rolle: Rolle.Value, Status: Status.Value}}));
-  ClearCollect(colAnwRoh,
+  ClearCollect(colAnwFest,
     ForAll(Filter(colPG, GId = {G}.ID && Rolle = "Sportler"), {{PId: PId, Rolle: "Sportler", Springer: false}}),
     ForAll(Filter(colPG, GId = {G}.ID && Rolle = "Trainer" && !(PId in colAnwAus.PId)), {{PId: PId, Rolle: "Trainer", Springer: false}}));
-  Collect(colAnwRoh, ForAll(Filter(Springer, Trainingszeit.Id = {Z}.ID && Datum = {D}) As s, {{PId: s.Person.Id, Rolle: "Trainer", Springer: true}}));
-  Collect(colAnwRoh, ForAll(Filter(colEint, !(PId in colAnwRoh.PId)) As e, {{PId: e.PId, Rolle: e.Rolle, Springer: false}}));
+  ClearCollect(colAnwSpr, ForAll(Filter(Springer, Trainingszeit.Id = {Z}.ID && Datum = {D}) As s, {{PId: s.Person.Id, Rolle: "Trainer", Springer: true}}));
+  ClearCollect(colAnwRoh, colAnwFest, Filter(colAnwSpr, !(PId in colAnwFest.PId)),
+    ForAll(Filter(colEint, !(PId in colAnwFest.PId) && !(PId in colAnwSpr.PId)) As e, {{PId: e.PId, Rolle: e.Rolle, Springer: false}}));
   ClearCollect(colAnwListe, ForAll(Distinct(colAnwRoh, PId) As u,
     With({{a: LookUp(colAnwRoh, PId = u.Value), p: LookUp(Personen, ID = u.Value), e: LookUp(colEint, PId = u.Value)}},
       {{PId: u.Value, Name: p.Title, Aktiv: p.Aktiv, Rolle: a.Rolle, Springer: a.Springer, Status: Coalesce(e.Status, ""), EId: e.EId}})));

@@ -13,6 +13,8 @@ EditorState:
     - scrAnwesenheit
     - scrSpringer
     - scrTrainingszeiten
+    - scrMannschaftsbuch
+    - scrMBStatistik
     - scrPersonen
     - scrPerson
     - scrPersonenImport
