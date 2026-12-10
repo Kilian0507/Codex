@@ -155,142 +155,13 @@ $(function(){$('.i-laedt').each(function(){this._vorlage=true;});});
    „kümmert sich selbst" — dort wird aber meist nur ein Knopf
    zurückgesetzt, und genau das verschluckte dann die Fehlermeldung.
    Ebenso wurde eine abgerissene Verbindung (Status 0) nie gemeldet. */
-/* Browser-Speicher — nur im OneDrive-Betrieb (Server: LSV07I_OD_Browser).
-   Eine reine Lese-Antwort kommt mit einem Kennzeichen (Kopfzeile
-   X-LSV07I-Stand). Der Browser merkt sich Antwort und Kennzeichen und
-   schickt das Kennzeichen beim nächsten gleichen Aufruf mit; hat sich
-   nichts geändert, antwortet der Server nur „unverändert" und die
-   gemerkte Antwort wird benutzt — für jeden Aufrufer unsichtbar.
-
-   Gespeichert wird in IndexedDB, AES-GCM-verschlüsselt. Der Schlüssel
-   kommt mit der Seite, hängt an der Login-Sitzung und wird hier nie
-   abgelegt: Ohne Anmeldung ist das Gespeicherte unlesbar. Beim Abmelden
-   wird alles gelöscht; was sich nicht mehr entschlüsseln lässt (andere
-   Sitzung, anderer Nutzer), ebenso. Ein Eintrag gilt höchstens 15 Minuten
-   (so lange nimmt der Server ein Kennzeichen an). */
-var odSpeicher=(function(){
-  var DB='lsv07i-speicher', ST='e', MAX_MS=15*60*1000, MAX_EINTRAG=2000000, MAX_SUMME=20000000;
-  var roh=(window.LSV07I&&LSV07I.od_schluessel)||'';
-  var verbindung=null;
-  function dbLoeschen(fertig){
-    var f=fertig||function(){}, erledigt=false;
-    function einmal(){if(!erledigt){erledigt=true;f();}}
-    try{ if(verbindung){verbindung.close();verbindung=null;} }catch(e){}
-    try{ var q=indexedDB.deleteDatabase(DB); q.onsuccess=q.onerror=q.onblocked=einmal; }catch(e){ einmal(); return; }
-    setTimeout(einmal,1500);
-  }
-  var aus={an:false,istBereit:function(){return true;},bereit:function(f){f();},holen:function(){return null;},ablegen:function(){},weg:function(){},leeren:dbLoeschen};
-  if(!roh||!window.indexedDB||!window.crypto||!crypto.subtle||!window.TextEncoder||!window.Map){
-    if(window.indexedDB&&!roh)dbLoeschen();   // kein OneDrive-Betrieb (mehr): nichts liegen lassen
-    return aus;
-  }
-  var mem=new Map(), summe=0, enc=new TextEncoder(), dec=new TextDecoder();
-  /* Bis das Gespeicherte entschlüsselt ist (meist wenige ms), warten neue
-     Anfragen — höchstens 400 ms, dann gehen sie ohne Speicher los. */
-  var istBereit=false, warten=[];
-  function fertig(){ if(istBereit)return; istBereit=true; var w=warten; warten=[]; w.forEach(function(f){try{f();}catch(e){}}); }
-  setTimeout(fertig,400);
-  function bytes(b64){
-    var t=b64.replace(/-/g,'+').replace(/_/g,'/'); t+='='.repeat((4-t.length%4)%4);
-    var s=atob(t), u=new Uint8Array(s.length); for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i); return u;
-  }
-  function hex(buf){return Array.prototype.map.call(new Uint8Array(buf),function(b){return ('0'+b.toString(16)).slice(-2);}).join('');}
-  function req(r){return new Promise(function(ok,nein){r.onsuccess=function(){ok(r.result);};r.onerror=function(){nein(r.error);};});}
-  var schluessel=crypto.subtle.importKey('raw',bytes(roh),'HKDF',false,['deriveKey']).then(function(k){
-    function ab(info,alg,nutz){return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:enc.encode('lsv07i-speicher'),info:enc.encode(info)},k,alg,false,nutz);}
-    return Promise.all([ab('aes',{name:'AES-GCM',length:256},['encrypt','decrypt']),ab('id',{name:'HMAC',hash:'SHA-256',length:256},['sign'])]);
-  });
-  var db=new Promise(function(ok,nein){
-    var q=indexedDB.open(DB,1);
-    q.onupgradeneeded=function(){q.result.createObjectStore(ST);};
-    q.onsuccess=function(){verbindung=q.result;ok(q.result);};
-    q.onerror=function(){nein(q.error);};
-  });
-  function store(modus){return db.then(function(d){return d.transaction(ST,modus).objectStore(ST);});}
-  function idVon(k){return schluessel.then(function(s){return crypto.subtle.sign('HMAC',s[1],enc.encode(k));}).then(hex);}
-  function merken(k,e){
-    var alt=mem.get(k); if(alt)summe-=alt.b.length;
-    mem.set(k,e); summe+=e.b.length;
-    while(summe>MAX_SUMME&&mem.size){ var erster=mem.keys().next().value; weg(erster); }
-  }
-  function weg(k){
-    var e=mem.get(k); if(!e)return; mem.delete(k); summe-=e.b.length;
-    idVon(k).then(function(id){return store('readwrite').then(function(st){st.delete(id);});}).catch(function(){});
-  }
-  /* Beim Laden der Seite: alles entschlüsseln, was noch gilt; den Rest löschen. */
-  Promise.all([schluessel,store('readonly')]).then(function(a){
-    var aes=a[0][0], st=a[1], ids=[], werte=[];
-    return new Promise(function(ok){
-      var c=st.openCursor();
-      c.onsuccess=function(){var cur=c.result; if(!cur){ok();return;} ids.push(cur.key); werte.push(cur.value); cur.continue();};
-      c.onerror=function(){ok();};
-    }).then(function(){
-      return Promise.all(ids.map(function(id,i){
-        var v=werte[i];
-        return crypto.subtle.decrypt({name:'AES-GCM',iv:v.iv,additionalData:enc.encode(id)},aes,v.ct).then(function(klar){
-          var e=JSON.parse(dec.decode(klar));
-          if(!e||typeof e.k!=='string'||Date.now()-e.z>MAX_MS)throw 0;
-          if(!mem.has(e.k))merken(e.k,{t:e.t,b:e.b,z:e.z});
-        }).catch(function(){ return store('readwrite').then(function(s){s.delete(id);}); });
-      }));
-    });
-  }).catch(function(){ dbLoeschen(); }).then(fertig,fertig);
-  return {
-    an:true,
-    istBereit:function(){return istBereit;},
-    bereit:function(f){ if(istBereit)f(); else warten.push(f); },
-    holen:function(k){
-      var e=mem.get(k); if(!e)return null;
-      if(Date.now()-e.z>MAX_MS-30000){weg(k);return null;}
-      return e;
-    },
-    ablegen:function(k,t,b){
-      if(typeof b!=='string'||typeof t!=='string'||b.length>MAX_EINTRAG)return;
-      var e={t:t,b:b,z:Date.now()}; merken(k,e);
-      var iv=crypto.getRandomValues(new Uint8Array(12));
-      Promise.all([schluessel,idVon(k)]).then(function(a){
-        return crypto.subtle.encrypt({name:'AES-GCM',iv:iv,additionalData:enc.encode(a[1])},a[0][0],enc.encode(JSON.stringify({k:k,t:t,b:b,z:e.z})))
-          .then(function(ct){return store('readwrite').then(function(st){st.put({iv:iv,ct:ct},a[1]);});});
-      }).catch(function(){});
-    },
-    weg:weg,
-    leeren:function(fertig){mem.clear();summe=0;dbLoeschen(fertig);}
-  };
-})();
-function stabilJson(o){
-  if(o===null||typeof o!=='object')return String(JSON.stringify(o));
-  if(Array.isArray(o))return '['+o.map(stabilJson).join(',')+']';
-  return '{'+Object.keys(o).sort().map(function(k){return JSON.stringify(k)+':'+stabilJson(o[k]);}).join(',')+'}';
-}
-/* Abmelden: vorher den Browser-Speicher löschen. */
-$(document).on('click','#lsv07i-logout, a[href*="wp-login.php?action=logout"]',function(e){
-  var ziel=this.href; if(!ziel||!window.indexedDB)return;
-  e.preventDefault();
-  odSpeicher.leeren(function(){window.location.href=ziel;});
-});
-
 function ajax(action,data,optionen){
   var still=!!(optionen&&optionen.still);
-  if(!odSpeicher.istBereit()){
-    /* Kurz warten, bis der Browser-Speicher bereit ist. Zurück kommt ein
-       Versprechen mit denselben Argumenten wie sonst (done/fail/always,
-       $.when). */
-    var d=$.Deferred(), innen=null, abbruch=false, pr=d.promise();
-    odSpeicher.bereit(function(){
-      if(abbruch){d.reject({status:0,statusText:'abort',readyState:0},'abort','abort');return;}
-      innen=ajax(action,data,optionen);
-      innen.then(function(){d.resolveWith(this,arguments);},function(){d.rejectWith(this,arguments);});
-    });
-    pr.abort=function(){abbruch=true;if(innen)innen.abort();return pr;};
-    return pr;
-  }
-  var odK=null, odE=null;
-  if(odSpeicher.an){ odK=action+'\n'+stabilJson(data||{}); odE=odSpeicher.holen(odK); }
   startLoader();
   var xhr=$.ajax({
     url:LSV07I.ajax_url,
     type:'POST',
-    data:{action:action,nonce:LSV07I.nonce,...(data||{}),...(odE?{od_tag:odE.t}:{})},
+    data:{action:action,nonce:LSV07I.nonce,...(data||{})},
     traditional:true,
     /* Ausdrücklich JSON, egal was der Server im Kopf behauptet: Schreibt
        ein anderes Plugin eine Notiz VOR die Antwort, sind die Kopfzeilen
@@ -300,22 +171,8 @@ function ajax(action,data,optionen){
     dataType:'json',
     // Rettet die Antwort, wenn ihr fremde Ausgabe vorausläuft (siehe
     // jsonRetten). Ist die Antwort sauber, bleibt sie unverändert.
-    dataFilter:function(daten){
-      var t=jsonRetten(daten)||daten;
-      // „unverändert": die gemerkte Antwort — für den Aufrufer wie frisch geladen
-      if(odE&&typeof t==='string'&&t.indexOf('"od_unveraendert":true')>0){
-        try{ if(JSON.parse(t).od_unveraendert===true)return odE.b; }catch(e){}
-      }
-      return t;
-    }
+    dataFilter:function(daten){return jsonRetten(daten)||daten;}
   }).always(stopLoader);
-  if(odK)xhr.done(function(r,s,x){
-    try{
-      if(r&&r.success===false){odSpeicher.weg(odK);return;}
-      var tag=x&&x.getResponseHeader?x.getResponseHeader('X-LSV07I-Stand'):null;
-      if(tag&&r&&r.success===true&&!r.od_unveraendert)odSpeicher.ablegen(odK,tag,jsonRetten(x.responseText)||x.responseText);
-    }catch(e){}
-  });
 
   if(still)return xhr;
 
@@ -2046,7 +1903,6 @@ $(document).on('click','.i-tab',function(){
   // Admin: Benachrichtigungen
   if(panelId==='i-p-adm-ben'){loadBenAdmin();}
   if(panelId==='i-p-adm-stammdaten'){loadAdmStammdaten();}
-  if(panelId==='i-p-adm-onedrive'){odStatus();}
   if(panelId==='i-p-adm-log'){$('#log-laden').trigger('click');}
   if(panelId==='i-p-adm-saison'){loadSaisons();}
   if(panelId==='i-p-adm-sl'){loadAdmSl();}
@@ -17228,127 +17084,6 @@ function tpPdfErzeugen(d,logo){
   doc.save('Trainingsplan_'+String(d.titel||'plan').replace(/[^a-z0-9äöüß]+/gi,'_')+'.pdf');
   toast('Trainingsplan als PDF erstellt.');
 }
-
-/* ══ SPEICHERORT (seit 9.28.0): Umzug nach OneDrive und zurück ══════════
-   Jeder Schritt ist eine eigene Anfrage; der Server kennt den Stand
-   (Option lsv07i_od_umzug) und lässt nur die richtige Reihenfolge zu:
-   verbinden → kopieren → prüfen → umschalten → (leeren). Passwörter und
-   Geheimnis stehen nur in den Feldern und werden danach geleert. */
-var OD_UM={laeuft:false,st:null};
-function odZahl(n){ return (+n||0).toLocaleString('de-DE'); }
-function odErg(sel,art,html){ $(sel).prop('hidden',false).html('<div class="i-notice '+(art==='ok'?'i-notice-g':(art==='warn'?'':'i-notice-r'))+'">'+html+'</div>'); }
-function odStatus(){
-  ajax('lsv07i_od_status').done(function(r){
-    if(!r||!r.success){ $('#od-stand').html('<span class="i-muted">'+esc(absageText(r))+'</span>'); return; }
-    var d=r.data, k=d.konfig||{}, st=d.stand||{}, od=d.modus==='onedrive';
-    OD_UM.st=d;
-    var h='<dl class="od-dl"><dt>Die Daten liegen</dt><dd>'+(od?'<strong>in OneDrive</strong>'+(k.site_name?' (Site „'+esc(k.site_name)+'“, Ordner „'+esc(k.ordner||'')+'“)':''):'<strong>in der Datenbank dieses Webservers</strong>')+'</dd>'
-      +'<dt>Verbindung</dt><dd>'+(d.eingerichtet?'eingerichtet'+(k.host?' — '+esc(k.host)+esc(k.pfad||''):''):'noch nicht eingerichtet')+'</dd>'
-      +'<dt>Auf dem Webserver</dt><dd>'+odZahl(d.lokal.zeilen)+' Zeilen, '+odZahl(d.lokal.dateien)+' Dateien'+(od&&(d.lokal.zeilen||d.lokal.dateien)?' <span class="i-muted">(alte Kopie — kann geleert werden)</span>':'')+'</dd></dl>';
-    if(d.wartung){
-      h+='<div class="i-notice i-notice-r od-hinweis"><strong>Wartungsmodus ist an</strong> — der interne Bereich ist für alle anderen gesperrt.'
-        +(st.phase==='kopieren'?' Das Kopieren wurde unterbrochen.':'')+'</div>'
-        +(st.phase==='kopieren'?'<button type="button" class="i-btn i-btn-g od-weiter">Kopieren fortsetzen</button> ':'')
-        +'<button type="button" class="i-btn i-btn-r od-wartung-aus">'+(st.phase==='kopieren'?'Abbrechen und Wartung beenden':'Wartung beenden')+'</button>';
-    }
-    $('#od-stand').html(h);
-    $('#od-tenant').val(k.tenant||''); $('#od-client').val(k.client_id||''); $('#od-host').val(k.host||''); $('#od-pfad').val(k.pfad||''); $('#od-ordner').val(k.ordner||'LSV07-Intern');
-    $('#od-geheim').val('').attr('placeholder',d.geheimnis?'gespeichert — leer lassen, um es zu behalten':'');
-    $('#od-geheim-hint').text(d.geheimnis?'(gespeichert, wird nie angezeigt)':'');
-    $('#od-karte-umzug').prop('hidden',od||!d.eingerichtet);
-    $('#od-karte-leeren').prop('hidden',!od||!(d.lokal.zeilen||d.lokal.dateien));
-    $('#od-karte-zurueck').prop('hidden',!od);
-    var ph=st.phase||'';
-    $('#od-pruefen').prop('disabled',!(ph==='kopiert'||ph==='geprueft'));
-    $('#od-umschalten').prop('disabled',ph!=='geprueft');
-  });
-}
-function odKopieren(weiter){
-  if(OD_UM.laeuft)return;
-  OD_UM.laeuft=true;
-  var $f=$('#od-fortschritt').prop('hidden',false), $b=$('#od-kopieren,#od-pruefen,#od-umschalten').prop('disabled',true);
-  $('#od-umzug-erg').prop('hidden',true).empty();
-  function zeig(d){ var g=(d.gesamt_t+d.gesamt_d)||1, n=d.kopiert_t+d.kopiert_d, pz=Math.round(100*n/g);
-    $f.find('span').css('width',Math.max(pz,4)+'%').text(pz+' % · '+d.kopiert_t+'/'+d.gesamt_t+' Tabellen, '+d.kopiert_d+'/'+d.gesamt_d+' Dateien'); }
-  (function schritt(w){
-    ajax('lsv07i_od_kopieren',w?{weiter:1}:{}).done(function(r){
-      if(!r||!r.success){ OD_UM.laeuft=false; $('#od-kopieren').prop('disabled',false); odErg('#od-umzug-erg','fehler',esc(absageText(r))+' — „Kopieren fortsetzen“ macht an derselben Stelle weiter.'); odStatus(); return; }
-      zeig(r.data);
-      if(!r.data.fertig){ schritt(true); return; }
-      OD_UM.laeuft=false; $('#od-kopieren').prop('disabled',false);
-      odErg('#od-umzug-erg','ok','Kopiert: '+r.data.kopiert_t+' Tabellen, '+r.data.kopiert_d+' Dateien. Jetzt die Kopie prüfen.');
-      odStatus();
-    }).fail(function(x){ OD_UM.laeuft=false; $('#od-kopieren').prop('disabled',false); odErg('#od-umzug-erg','fehler',esc(errMsg(x))+' — „Kopieren fortsetzen“ macht an derselben Stelle weiter.'); odStatus(); });
-  })(!!weiter);
-}
-$(document).on('click','.od-weiter',function(){ odKopieren(true); });
-$(document).on('click','.od-wartung-aus',function(){
-  if(!confirm('Wartung beenden? Ein unterbrochenes Kopieren wird damit abgebrochen; der Speicherort bleibt die Datenbank.'))return;
-  ajax('lsv07i_od_wartung_aus').done(function(r){ if(r&&r.success){ toast('Wartung beendet.'); odStatus(); } });
-});
-$('#od-verbinden').on('click',function(){
-  var f={tenant:$.trim($('#od-tenant').val()),client_id:$.trim($('#od-client').val()),geheimnis:$('#od-geheim').val(),host:$.trim($('#od-host').val()),pfad:$.trim($('#od-pfad').val()),ordner:$.trim($('#od-ordner').val()),wp_passwort:$('#od-wp1').val()};
-  if(!f.tenant){ feldFehler('Bitte die Tenant-ID eintragen.','#od-tenant'); return; }
-  if(!f.client_id){ feldFehler('Bitte die Client-ID eintragen.','#od-client'); return; }
-  if(!f.geheimnis&&!(OD_UM.st&&OD_UM.st.geheimnis)){ feldFehler('Bitte den geheimen Clientschlüssel eintragen.','#od-geheim'); return; }
-  if(!f.host){ feldFehler('Bitte die SharePoint-Adresse eintragen, z. B. verein.sharepoint.com.','#od-host'); return; }
-  if(!f.pfad){ feldFehler('Bitte den Site-Pfad eintragen, z. B. /sites/intern.','#od-pfad'); return; }
-  if(!f.wp_passwort){ feldFehler('Bitte dein WordPress-Passwort eingeben.','#od-wp1'); return; }
-  var $b=$(this).prop('disabled',true).text('Wird getestet…');
-  $('#od-verbinden-erg').prop('hidden',true).empty();
-  ajax('lsv07i_od_verbinden',f).done(function(r){
-    $('#od-geheim,#od-wp1').val('');
-    if(r&&r.success){ odErg('#od-verbinden-erg','ok','Verbunden mit der Site „'+esc(r.data.site)+'“. Anmelden, Schreiben, Lesen und Löschen klappen; die Datenbank dieses Servers ist geeignet.'); odStatus(); }
-    else odErg('#od-verbinden-erg','fehler',esc(absageText(r)));
-  }).fail(function(x){ odErg('#od-verbinden-erg','fehler',esc(errMsg(x))); })
-    .always(function(){ $('#od-geheim,#od-wp1').val(''); $b.prop('disabled',false).text('Verbinden und testen'); });
-});
-$('#od-kopieren').on('click',function(){
-  if(!confirm('Jetzt kopieren? Der interne Bereich ist dabei im Wartungsmodus und für alle anderen gesperrt.'))return;
-  odKopieren(false);
-});
-$('#od-pruefen').on('click',function(){
-  var $b=$(this).prop('disabled',true).text('Wird geprüft…');
-  ajax('lsv07i_od_pruefen').done(function(r){
-    if(r&&r.success)odErg('#od-umzug-erg','ok','Kopie geprüft: alle '+r.data.tabellen+' Tabellen gleich, alle '+r.data.dateien+' Dateien vorhanden (Stichprobe im Inhalt gleich). Jetzt kann umgeschaltet werden.');
-    else odErg('#od-umzug-erg','fehler',esc(absageText(r)));
-  }).fail(function(x){ odErg('#od-umzug-erg','fehler',esc(errMsg(x))); })
-    .always(function(){ $b.text('b) Kopie prüfen'); odStatus(); });
-});
-$('#od-umschalten').on('click',function(){
-  var wp=$('#od-wp2').val(); if(!wp){ feldFehler('Bitte dein WordPress-Passwort eingeben.','#od-wp2'); return; }
-  if(!confirm('Auf OneDrive umschalten? Ab dann wird nur noch in OneDrive gelesen und gespeichert.'))return;
-  var $b=$(this).prop('disabled',true);
-  ajax('lsv07i_od_umschalten',{wp_passwort:wp}).done(function(r){
-    $('#od-wp2').val('');
-    if(r&&r.success){ toast('Umgeschaltet — die Daten liegen jetzt in OneDrive.'); odErg('#od-umzug-erg','ok','Umgeschaltet. Bitte die Seite neu laden. Danach kann die alte Kopie auf dem Webserver geleert werden.'); }
-    else odErg('#od-umzug-erg','fehler',esc(absageText(r)));
-  }).fail(function(x){ odErg('#od-umzug-erg','fehler',esc(errMsg(x))); })
-    .always(function(){ $('#od-wp2').val(''); odStatus(); });
-});
-$('#od-leeren').on('click',function(){
-  var w=$.trim($('#od-leeren-wort').val()), wp=$('#od-wp3').val();
-  if(w!=='LEEREN'){ feldFehler('Zur Bestätigung bitte „LEEREN“ eintippen.','#od-leeren-wort'); return; }
-  if(!wp){ feldFehler('Bitte dein WordPress-Passwort eingeben.','#od-wp3'); return; }
-  var $b=$(this).prop('disabled',true);
-  ajax('lsv07i_od_leeren',{bestaetigung:w,wp_passwort:wp}).done(function(r){
-    $('#od-wp3,#od-leeren-wort').val('');
-    if(r&&r.success)odErg('#od-leeren-erg','ok','Webserver geleert: '+r.data.tabellen+' Tabellen ohne Zeilen, '+r.data.dateien+' Dateien gelöscht.');
-    else odErg('#od-leeren-erg','fehler',esc(absageText(r)));
-  }).fail(function(x){ odErg('#od-leeren-erg','fehler',esc(errMsg(x))); })
-    .always(function(){ $('#od-wp3').val(''); $b.prop('disabled',false); odStatus(); });
-});
-$('#od-zurueck').on('click',function(){
-  var wp=$('#od-wp4').val(); if(!wp){ feldFehler('Bitte dein WordPress-Passwort eingeben.','#od-wp4'); return; }
-  if(!confirm('Alles aus OneDrive zurück in die Datenbank holen und umschalten?'))return;
-  var $b=$(this).prop('disabled',true).text('Wird zurückgeholt…');
-  ajax('lsv07i_od_zurueck',{wp_passwort:wp}).done(function(r){
-    $('#od-wp4').val('');
-    if(r&&r.success){ toast('Zurück in der Datenbank.'); odErg('#od-zurueck-erg','ok','Alles zurückgeholt ('+r.data.dateien+' Dateien). Der Speicherort ist wieder die Datenbank. Bitte die Seite neu laden.'); }
-    else odErg('#od-zurueck-erg','fehler',esc(absageText(r)));
-  }).fail(function(x){ odErg('#od-zurueck-erg','fehler',esc(errMsg(x))); })
-    .always(function(){ $('#od-wp4').val(''); $b.prop('disabled',false).text('Zurück in die Datenbank'); odStatus(); });
-});
 
 /* ══ BENACHRICHTIGUNGEN: Admin erstellt, jeder Nutzer sieht sie über
    die Glocke auf der Startseite und markiert sie als gelesen; Admin

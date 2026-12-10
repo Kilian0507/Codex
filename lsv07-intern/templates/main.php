@@ -1461,7 +1461,6 @@ if($cT||$cV):
   <?php if($_adm):            lsv07i_subtab('verein','i-p-adm-zeiten',      'Trainingszeiten');endif;?>
   <?php if($_adm):            lsv07i_subtab('verein','i-p-adm-stammdaten',  'Stammdaten');   endif;?>
   <?php if($_adm):            lsv07i_subtab('verein','i-p-adm-cfg',         'Konfiguration'); endif;?>
-  <?php if($_adm && current_user_can('manage_options')): lsv07i_subtab('verein','i-p-adm-onedrive','Speicherort'); endif;?>
   <?php if($_adm):            lsv07i_subtab('pers',  'i-p-adm-personen-tab','Personen');     endif;?>
   <?php if($_adm):            lsv07i_subtab('pers',  'i-p-adm-trainer',     'Trainer');      endif;?>
   <?php if($_adm):            lsv07i_subtab('pers',  'i-p-adm-sportler',    'Sportler');     endif;?>
@@ -1913,96 +1912,6 @@ if($cT||$cV):
     VERSCHIEBEN hiesse, ihn dem Schwimmwart wegzunehmen: Der
     Admin-Bereich steht ihm nicht offen, der Bestzeiten-Reiter schon.
     Also steht hier der Weg dorthin. */ ?>
-<?php /* Speicherort (9.28.0): Daten in OneDrive for Business (SharePoint)
-   statt in der Datenbank. Nur WordPress-Administration; jeder ernste
-   Schritt mit dem eigenen WordPress-Passwort. Das App-Geheimnis wird nur
-   hier eingegeben und verschlüsselt (Tresor) gespeichert — nie angezeigt. */ ?>
- <?php if($_adm && current_user_can('manage_options')):?>
- <div id="i-p-adm-onedrive" class="i-panel" style="display:none">
-  <div class="i-card od-karte">
-   <div class="i-card-hd">Speicherort der Daten</div>
-   <div class="i-card-bd" id="od-stand"><div class="i-laedt i-spin">Wird geladen…</div></div>
-  </div>
-
-  <div class="i-card od-karte" style="margin-top:16px">
-   <div class="i-card-hd">Wichtig vor dem Umzug</div>
-   <div class="i-card-bd">
-    <div class="i-notice i-notice-r od-hinweis">In OneDrive liegt alles <strong>verschlüsselt</strong> — Microsoft kann nichts lesen. Der Schlüssel dazu bleibt auf diesem Webserver. <strong>Ohne ihn sind die Daten in OneDrive wertlos.</strong> Darum vorher die <strong>Notfallkopie des Tresor-Schlüssels</strong> sichern (Admin → Verein → Konfiguration → Datensicherheit) und sicher aufbewahren, getrennt von OneDrive.</div>
-    <details class="od-anleitung">
-     <summary>Anleitung: SharePoint-Site und App in Microsoft 365 einrichten</summary>
-     <ol>
-      <li><strong>Eigene SharePoint-Site anlegen</strong> (SharePoint-Admin-Center → Aktive Sites → Erstellen → Teamwebsite ohne Microsoft 365-Gruppe), z. B. „Interner Bereich“. Als Mitglieder nur die Personen, die wirklich hineinsehen müssen.</li>
-      <li><strong>App registrieren</strong>: Microsoft Entra Admin Center → Anwendungen → App-Registrierungen → Neue Registrierung. Name z. B. „LSV07 Intern“, „Nur Konten in diesem Organisationsverzeichnis“. Notieren: <em>Anwendungs-ID (Client-ID)</em> und <em>Verzeichnis-ID (Tenant-ID)</em>.</li>
-      <li><strong>Berechtigung</strong>: API-Berechtigungen → Berechtigung hinzufügen → Microsoft Graph → <em>Anwendungsberechtigungen</em> → <code>Sites.Selected</code> → „Administratorzustimmung erteilen“. Diese Berechtigung allein öffnet noch <em>keine</em> Site.</li>
-      <li><strong>Nur diese eine Site freigeben</strong> (Schreibrecht). Zum Beispiel mit PnP PowerShell:<br><code>Grant-PnPAzureADAppSitePermission -AppId &lt;Client-ID&gt; -DisplayName "LSV07 Intern" -Site https://verein.sharepoint.com/sites/intern -Permissions Write</code><br>Die App sieht damit nur diese Site — kein anderes OneDrive, keine Mails, keine anderen Sites.</li>
-      <li><strong>Geheimen Clientschlüssel</strong> anlegen: Zertifikate &amp; Geheimnisse → Neuer geheimer Clientschlüssel. Den <em>Wert</em> kopieren und <strong>nur hier unten</strong> einfügen — nicht per Mail oder Chat weitergeben. Ablaufdatum notieren und vorher einen neuen Schlüssel anlegen und hier eintragen.</li>
-      <li>Unten Tenant-ID, Client-ID, Geheimnis, SharePoint-Adresse und Site-Pfad eintragen und „Verbinden und testen“.</li>
-     </ol>
-    </details>
-   </div>
-  </div>
-
-  <div class="i-card od-karte" style="margin-top:16px" id="od-karte-verbindung">
-   <div class="i-card-hd">1. Verbindung</div>
-   <div class="i-card-bd">
-    <div class="od-felder">
-     <label class="od-feld"><span class="i-lbl">Tenant-ID (Verzeichnis-ID)</span><input type="text" id="od-tenant" class="i-ctl" autocomplete="off" spellcheck="false" data-no-save></label>
-     <label class="od-feld"><span class="i-lbl">Client-ID (Anwendungs-ID)</span><input type="text" id="od-client" class="i-ctl" autocomplete="off" spellcheck="false" data-no-save></label>
-     <label class="od-feld od-feld-breit"><span class="i-lbl">Geheimer Clientschlüssel (Wert) <span class="i-lbl-hint" id="od-geheim-hint" style="display:inline"></span></span><input type="password" id="od-geheim" class="i-ctl" autocomplete="new-password" spellcheck="false" data-no-save></label>
-     <label class="od-feld"><span class="i-lbl">SharePoint-Adresse</span><input type="text" id="od-host" class="i-ctl" placeholder="verein.sharepoint.com" autocomplete="off" spellcheck="false" data-no-save></label>
-     <label class="od-feld"><span class="i-lbl">Site-Pfad</span><input type="text" id="od-pfad" class="i-ctl" placeholder="/sites/intern" autocomplete="off" spellcheck="false" data-no-save></label>
-     <label class="od-feld"><span class="i-lbl">Ordner in der Site</span><input type="text" id="od-ordner" class="i-ctl" placeholder="LSV07-Intern" autocomplete="off" spellcheck="false" data-no-save></label>
-     <label class="od-feld"><span class="i-lbl">Dein WordPress-Passwort</span><input type="password" id="od-wp1" class="i-ctl" autocomplete="current-password" data-no-save></label>
-    </div>
-    <button type="button" id="od-verbinden" class="i-btn i-btn-p">Verbinden und testen</button>
-    <div id="od-verbinden-erg" class="od-erg" hidden></div>
-   </div>
-  </div>
-
-  <div class="i-card od-karte" style="margin-top:16px" id="od-karte-umzug" hidden>
-   <div class="i-card-hd">2. Umziehen</div>
-   <div class="i-card-bd">
-    <p class="od-text">Kopiert alle Tabellen und Dateien verschlüsselt nach OneDrive, prüft die Kopie vollständig und schaltet erst dann um. Während des Kopierens ist der interne Bereich im Wartungsmodus und für alle anderen kurz nicht benutzbar — so kann sich nichts mehr ändern, was schon kopiert ist. Bis zum Umschalten bleibt alles in der Datenbank wie bisher.</p>
-    <div class="od-schritte">
-     <button type="button" id="od-kopieren" class="i-btn i-btn-g">a) Kopieren</button>
-     <button type="button" id="od-pruefen" class="i-btn i-btn-g" disabled>b) Kopie prüfen</button>
-    </div>
-    <div class="od-fortschritt" id="od-fortschritt" hidden><span></span></div>
-    <div id="od-umzug-erg" class="od-erg" hidden></div>
-    <div class="od-felder" style="margin-top:12px">
-     <label class="od-feld"><span class="i-lbl">Dein WordPress-Passwort</span><input type="password" id="od-wp2" class="i-ctl" autocomplete="current-password" data-no-save></label>
-    </div>
-    <button type="button" id="od-umschalten" class="i-btn i-btn-p" disabled>c) Auf OneDrive umschalten</button>
-   </div>
-  </div>
-
-  <div class="i-card od-karte" style="margin-top:16px" id="od-karte-leeren" hidden>
-   <div class="i-card-hd">3. Webserver leeren</div>
-   <div class="i-card-bd">
-    <p class="od-text">Löscht die alte Kopie auf dem Webserver: alle Zeilen der Tabellen des internen Bereichs (der Aufbau der Tabellen bleibt) und den privaten Datei-Ordner. Danach liegen die Daten nur noch in OneDrive. Der Rückweg bleibt möglich — er holt alles aus OneDrive zurück.</p>
-    <div class="od-felder">
-     <label class="od-feld"><span class="i-lbl">Zur Bestätigung „LEEREN“ eintippen</span><input type="text" id="od-leeren-wort" class="i-ctl" autocomplete="off" data-no-save></label>
-     <label class="od-feld"><span class="i-lbl">Dein WordPress-Passwort</span><input type="password" id="od-wp3" class="i-ctl" autocomplete="current-password" data-no-save></label>
-    </div>
-    <button type="button" id="od-leeren" class="i-btn i-btn-r">Webserver leeren</button>
-    <div id="od-leeren-erg" class="od-erg" hidden></div>
-   </div>
-  </div>
-
-  <div class="i-card od-karte" style="margin-top:16px" id="od-karte-zurueck" hidden>
-   <div class="i-card-hd">Rückweg: zurück in die Datenbank</div>
-   <div class="i-card-bd">
-    <p class="od-text">Holt alle Tabellen und Dateien aus OneDrive zurück in die Datenbank und den privaten Ordner dieses Webservers und schaltet dann um. Die Daten in OneDrive bleiben dabei liegen; löschen kannst du sie danach in SharePoint.</p>
-    <div class="od-felder">
-     <label class="od-feld"><span class="i-lbl">Dein WordPress-Passwort</span><input type="password" id="od-wp4" class="i-ctl" autocomplete="current-password" data-no-save></label>
-    </div>
-    <button type="button" id="od-zurueck" class="i-btn i-btn-g">Zurück in die Datenbank</button>
-    <div id="od-zurueck-erg" class="od-erg" hidden></div>
-   </div>
-  </div>
- </div>
- <?php endif;?>
-
  <div id="i-p-adm-import-bz" class="i-panel" style="display:none">
   <div class="i-card" style="max-width:640px">
    <div class="i-card-hd">Bestzeiten einlesen</div>

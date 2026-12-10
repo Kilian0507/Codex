@@ -56,7 +56,7 @@ class LSV07I_Ajax_Profil {
     /** Basisordner der Profilbilder. Legt ihn samt Zugriffsschutz an. */
     public static function bilder_dir() {
         $up   = wp_upload_dir();
-        $base = LSV07I_OD_Dateien::privat() . '/profilbilder';
+        $base = trailingslashit( $up['basedir'] ) . 'lsv07i-private/profilbilder';
         if ( ! is_dir( $base ) ) wp_mkdir_p( $base );
         // Schutzdateien im übergeordneten lsv07i-private (teilt sich mit
         // den Schwimmer-Dateien) sicherstellen

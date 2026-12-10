@@ -27,7 +27,7 @@ class LSV07I_Schwimmer_Dateien {
      */
     public static function base_dir() {
         $up   = wp_upload_dir();
-        $base = LSV07I_OD_Dateien::privat() . '/schwimmer';
+        $base = trailingslashit( $up['basedir'] ) . 'lsv07i-private/schwimmer';
         if ( ! is_dir( $base ) ) {
             wp_mkdir_p( $base );
             self::write_protection_files( dirname( $base ) );

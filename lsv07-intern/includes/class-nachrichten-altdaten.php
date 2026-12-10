@@ -115,7 +115,7 @@ class LSV07I_Nachrichten_Altdaten {
     private static function ordner() {
         $up = wp_upload_dir( null, false );
         if ( ! empty( $up['error'] ) || empty( $up['basedir'] ) ) return '';
-        return LSV07I_OD_Dateien::privat() . '/nachrichten';
+        return trailingslashit( $up['basedir'] ) . 'lsv07i-private/nachrichten';
     }
 
     public static function ordner_da() {
@@ -132,7 +132,6 @@ class LSV07I_Nachrichten_Altdaten {
     private static function ordner_leeren() {
         $o = self::ordner();
         if ( $o === '' || ! file_exists( $o ) ) return 0;
-        if ( LSV07I_OD_Dateien::ist_onedrive( $o ) ) return LSV07I_OD_Dateien::ordner_loeschen( $o );   // keine Links in OneDrive
         if ( is_link( $o ) ) { @unlink( $o ); return 0; }   // nie dem Link folgen
         $basis = realpath( dirname( $o ) );
         $echt  = realpath( $o );

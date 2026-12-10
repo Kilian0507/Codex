@@ -259,15 +259,7 @@ class LSV07I_Shortcode {
             return self::render_anmeldung();
         }
 
-        $zugriff = LSV07I_Access::has_any_access();
-        if ( class_exists( 'LSV07I_OD_Tabellen' ) && LSV07I_OD_Tabellen::letzter_fehler() ) {
-            /* OneDrive nicht erreichbar: nicht „kein Zugriff" behaupten (die
-               Rechte konnten nur nicht gelesen werden) und nichts Halbes zeigen. */
-            return '<div role="alert" style="background:#fef3c7;border-left:4px solid #d97706;padding:14px 18px;border-radius:6px;font-family:sans-serif;margin:16px 0">'
-                . '<strong>Die Daten sind gerade nicht erreichbar.</strong> ' . esc_html( LSV07I_OD_Tabellen::letzter_fehler() )
-                . ' Bitte in ein paar Minuten noch einmal versuchen.</div>';
-        }
-        if ( ! $zugriff ) {
+        if ( ! LSV07I_Access::has_any_access() ) {
             return '<div style="background:#fee2e2;border-left:4px solid #dc2626;padding:14px 18px;border-radius:6px;font-family:sans-serif;margin:16px 0">'
                 . '<strong>Kein Zugriff.</strong> Ihr Konto hat keine Berechtigung fuer den internen Bereich. '
                 . 'Bitte wenden Sie sich an den Administrator.</div>';
@@ -304,8 +296,6 @@ class LSV07I_Shortcode {
         $data = [
             'ajax_url'         => admin_url( 'admin-ajax.php' ),
             'nonce'            => wp_create_nonce( 'lsv07i_nonce' ),
-            // Browser-Speicher (nur im OneDrive-Betrieb): Schlüssel dieser Login-Sitzung
-            'od_schluessel'    => class_exists( 'LSV07I_OD_Browser' ) ? LSV07I_OD_Browser::browser_schluessel() : '',
             // Seitenlogo (Customizer) für PDFs, z. B. den Trainingsplan.
             'logo_url'         => self::logo_url(),
             'user_id'          => get_current_user_id(),

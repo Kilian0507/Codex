@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.28.0
+ * Version:     9.28.1
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.28.0' );
+define( 'LSV07I_VERSION',  '9.28.1' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -71,11 +71,6 @@ require_once LSV07I_DIR . 'includes/class-tp-dateien.php';
 require_once LSV07I_DIR . 'includes/class-ajax-trainingsplan.php';
 require_once LSV07I_DIR . 'includes/class-ajax-tp-vorlage.php';
 require_once LSV07I_DIR . 'includes/class-ajax-tp-planung.php';
-require_once LSV07I_DIR . 'includes/class-od-graph.php';
-require_once LSV07I_DIR . 'includes/class-od-tabellen.php';
-require_once LSV07I_DIR . 'includes/class-od-dateien.php';
-require_once LSV07I_DIR . 'includes/class-od-umzug.php';
-require_once LSV07I_DIR . 'includes/class-od-browser.php';
 require_once LSV07I_DIR . 'includes/class-ajax-benachrichtigung.php';
 require_once LSV07I_DIR . 'includes/class-nachrichten-altdaten.php';
 require_once LSV07I_DIR . 'includes/class-ajax-home.php';
@@ -117,11 +112,6 @@ require_once LSV07I_DIR . 'includes/class-shortcode.php';
 require_once LSV07I_DIR . 'includes/class-cron.php';
 require_once LSV07I_DIR . 'includes/class-privacy.php';
 
-/* Speicherort OneDrive (9.28.0): Ist er eingeschaltet, übernimmt die
-   Tabellen-Schicht ab hier alle Abfragen auf die Tabellen des Plugins. */
-LSV07I_OD_Tabellen::start();
-LSV07I_OD_Dateien::start();
-
 register_activation_hook( __FILE__, [ 'LSV07I_DB',          'install'      ] );
 register_activation_hook( __FILE__, [ 'LSV07I_Roles',       'create_roles' ] );
 register_activation_hook( __FILE__, [ 'LSV07I_Permissions', 'install'      ] );
@@ -156,6 +146,16 @@ add_action( 'plugins_loaded', function () {
        Aufgaben dürfen nicht weiterlaufen. */
     foreach ( [ 'lsv07i_email_queue_cron', 'lsv07i_imap_cron' ] as $_lsv_haken ) {
         if ( wp_next_scheduled( $_lsv_haken ) ) wp_clear_scheduled_hook( $_lsv_haken );
+    }
+
+    /* 9.28.1: Der Speicherort OneDrive aus 9.28.0 ist zurückgenommen.
+       Reste einer 9.28.0-Installation weg: Hintergrund-Aufgabe, Verbindung,
+       verschlüsseltes App-Geheimnis, Anmeldetoken, Zwischenstände. Lagen
+       die Daten schon in OneDrive, bleibt alles stehen (siehe lsv07i_od_gesperrt). */
+    if ( wp_next_scheduled( 'lsv07i_od_teile_zusammen' ) ) wp_clear_scheduled_hook( 'lsv07i_od_teile_zusammen' );
+    if ( get_option( 'lsv07i_speicher' ) !== false && ! lsv07i_od_gesperrt() ) {
+        foreach ( [ 'lsv07i_speicher', 'lsv07i_od_konfig', 'lsv07i_od_geheimnis', 'lsv07i_od_umzug', 'lsv07i_od_vorlast', 'lsv07i_od_wp_stand', 'lsv07i_wartung' ] as $_lsv_opt ) delete_option( $_lsv_opt );
+        delete_transient( 'lsv07i_od_token' );
     }
 
     if ( get_option( 'lsv07i_db_ver' ) !== LSV07I_VERSION ) {
@@ -1144,8 +1144,6 @@ add_action( 'plugins_loaded', function () {
     LSV07I_Ajax_Trainingsplan::init();
     LSV07I_Ajax_TP_Vorlage::init();
     LSV07I_Ajax_TP_Planung::init();
-    LSV07I_OD_Umzug::init();
-    LSV07I_OD_Browser::init();
     LSV07I_Ajax_Benachrichtigung::init();
     LSV07I_Ajax_Home::init();
     LSV07I_Ajax_Profil::init();
@@ -1174,3 +1172,29 @@ add_action( 'plugins_loaded', function () {
     LSV07I_Cron::init();
     LSV07I_Privacy::init();
 } );
+
+/**
+ * 9.28.1: Hatte 9.28.0 den Speicherort schon auf OneDrive umgestellt, liegen
+ * die Daten dort und die Datenbank ist (ggf.) leer. Dann darf der Bereich
+ * nicht weiterlaufen — sonst sähe er leer aus und neue Einträge gingen an
+ * den echten Daten vorbei. Erst mit 9.28.0 den Rückweg ausführen.
+ */
+function lsv07i_od_gesperrt() {
+    return get_option( 'lsv07i_speicher' ) === 'onedrive';
+}
+add_action( 'admin_notices', function () {
+    if ( ! lsv07i_od_gesperrt() || ! current_user_can( 'manage_options' ) ) return;
+    echo '<div class="notice notice-error"><p><strong>LSV07 Intern:</strong> Die Daten liegen noch in OneDrive (Version 9.28.0). '
+       . 'Bitte vorübergehend 9.28.0 einspielen und unter Admin → Verein → Speicherort „Zurück in die Datenbank“ ausführen, dann wieder diese Version. '
+       . 'Bis dahin ist der interne Bereich gesperrt.</p></div>';
+} );
+add_action( 'admin_init', function () {
+    if ( ! lsv07i_od_gesperrt() || ! wp_doing_ajax() ) return;
+    $a = isset( $_REQUEST['action'] ) ? sanitize_key( (string) $_REQUEST['action'] ) : '';
+    if ( strpos( $a, 'lsv07i_' ) === 0 ) wp_send_json_error( [ 'message' => 'Der interne Bereich ist gesperrt: Die Daten liegen noch in OneDrive. Bitte die Administration informieren.' ], 503 );
+}, 0 );
+add_filter( 'pre_do_shortcode_tag', function ( $aus, $tag ) {
+    if ( $tag !== 'lsv07_intern' || ! lsv07i_od_gesperrt() ) return $aus;
+    return '<div role="alert" style="background:#fef3c7;border-left:4px solid #d97706;padding:14px 18px;border-radius:6px;font-family:sans-serif;margin:16px 0">'
+         . '<strong>Der interne Bereich ist vorübergehend gesperrt.</strong> Die Daten werden gerade zurück auf den Webserver geholt. Bitte die Administration informieren.</div>';
+}, 10, 2 );
