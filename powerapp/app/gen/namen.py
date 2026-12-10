@@ -59,6 +59,6 @@ FLUESSE = {
     'LSV07MeineRechte': {'ein': [], 'aus': ['vorstand', 'rechte']},
     'LSV07Protokoll': {'ein': ['aktion', 'bereich', 'zieltyp', 'zielid', 'zielname', 'details'], 'aus': ['ok']},
     'LSV07Attest': {'ein': ['aktion', 'personid', 'datum'], 'aus': ['ok', 'fehler', 'gueltigbis', 'liste']},
-    'LSV07Kontakte': {'ein': ['personid'], 'aus': ['ok', 'fehler', 'kontakte']},
+    'LSV07Kontakte': {'ein': ['personid'], 'aus': ['ok', 'fehler', 'kontakte']},   # personid: eine ID oder Liste „1,2,3“; kontakte: JSON [{p, name, telefon, email}]
     'LSV07DateiHochladen': {'ein': ['ziel', 'verweis', 'typ'], 'datei': True, 'aus': ['ok', 'fehler', 'id']},
 }

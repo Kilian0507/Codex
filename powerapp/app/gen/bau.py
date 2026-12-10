@@ -15,9 +15,9 @@ from modell import LISTEN, alle_spalten
 from stil import MENUE
 
 # Bereiche (Reihenfolge = Menü-Reihenfolge)
-import bs_start, bs_personen, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_verein
+import bs_start, bs_personen, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_verein
 
-BEREICHE = [bs_start, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_personen, bs_verein]
+BEREICHE = [bs_start, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_personen, bs_verein]
 
 ZIEL = os.path.join(HIER, '..', 'Src')
 PRUEF = os.path.join(HIER, '..', 'pruefung')
@@ -162,7 +162,7 @@ FullName Picture Department JobTitle Message Kind Count Result Value Vorstand Re
 
 # Felder von Ergebnissen, die keine Liste kennt (Fehler, Benutzer, Abläufe)
 DATENSATZ_FELDER = '''Message Kind Source Observed Details HttpResponse HttpStatusCode Mail DisplayName FullName Email vorstand rechte ok fehler
-daten url text Name Value Id Language Image'''.split()
+daten url text Name Value Id Language Image p a bis name telefon email'''.split()
 
 if __name__ == '__main__':
     main()

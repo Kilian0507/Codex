@@ -1,0 +1,454 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrAbzeichen:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: |-
+        =ClearCollect(colAzPers, ForAll(Filter(colPG, GId = azGruppe.Selected.ID && Rolle = "Sportler") As m, With({p: LookUp(Personen, ID = m.PId)}, {PId: m.PId, Name: p.Vorname & " " & p.Nachname, Sort: p.Title, Jg: If(IsBlank(p.Geburtsdatum), 0, Year(p.Geburtsdatum)), Geb: p.Geburtsdatum, DSV: p.DSVID, Notiz: p.Notizen, Aktiv: p.Aktiv}))); RemoveIf(colAzPers, !Aktiv);
+        ClearCollect(colAzIds, ForAll(Filter(Abzeichen, Gruppe.Id = azGruppe.Selected.ID), {AId: ID}));
+        ClearCollect(colAzVg, Filter(AbzeichenVergabe, Abzeichen.Id in colAzIds.AId))
+    Children:
+    - scrAbzeichenRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrAbzeichenKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrAbzeichenMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrAbzeichenTitel:
+                Control: Label
+                Properties:
+                  Text: ="Abzeichen"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrAbzeichenGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrAbzeichenGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrAbzeichenWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrAbzeichenInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - azK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(azGruppe.Visible, azGruppe.Height + 8, 0) + If(azListe.Visible, azListe.Height + 8, 0) + If(azAbz.Visible, azAbz.Height + 8, 0) + If(azNeuZ.Visible, azNeuZ.Height + 8, 0) + If(azBildL.Visible, azBildL.Height + 8, 0) + If(azBildHHoch.Visible, azBildHHoch.Height + 8, 0) - 8
+                Children:
+                - azGruppe:
+                    Control: ComboBox
+                    Properties:
+                      Items: =Filter(colGruppenSicht, Sparte.Value = "Schwimmen")
+                      DisplayFields: =["Title"]
+                      SearchFields: =["Title"]
+                      SelectMultiple: =false
+                      IsSearchable: =false
+                      DefaultSelectedItems: =FirstN(Filter(colGruppenSicht, Sparte.Value = "Schwimmen"), 1)
+                      Width: =220
+                      Height: =36
+                      OnChange: |-
+                        =ClearCollect(colAzPers, ForAll(Filter(colPG, GId = azGruppe.Selected.ID && Rolle = "Sportler") As m, With({p: LookUp(Personen, ID = m.PId)}, {PId: m.PId, Name: p.Vorname & " " & p.Nachname, Sort: p.Title, Jg: If(IsBlank(p.Geburtsdatum), 0, Year(p.Geburtsdatum)), Geb: p.Geburtsdatum, DSV: p.DSVID, Notiz: p.Notizen, Aktiv: p.Aktiv}))); RemoveIf(colAzPers, !Aktiv);
+                        ClearCollect(colAzIds, ForAll(Filter(Abzeichen, Gruppe.Id = azGruppe.Selected.ID), {AId: ID}));
+                        ClearCollect(colAzVg, Filter(AbzeichenVergabe, Abzeichen.Id in colAzIds.AId))
+                - azListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Sort(Filter(Abzeichen, Gruppe.Id = azGruppe.Selected.ID), Sortierung)
+                      WrapCount: =Max(1, RoundDown(Parent.Width / 150, 0))
+                      TemplateSize: =120
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(1, RoundUp(CountRows(Self.AllItems) / Self.WrapCount, 0)) * 120
+                    Children:
+                    - azRahmen:
+                        Control: Rectangle
+                        Properties:
+                          Fill: =If(azAbz.Selected.ID = ThisItem.ID, Farbe.PrimaerHell, Farbe.Karte)
+                          BorderColor: =Farbe.Linie
+                          BorderThickness: =1
+                          X: =2
+                          Y: =2
+                          Width: =Parent.TemplateWidth - 4
+                          Height: =Parent.TemplateHeight - 4
+                    - azBild:
+                        Control: Image
+                        Properties:
+                          Image: =ThisItem.Bild
+                          X: =10
+                          Y: =8
+                          Width: =Parent.TemplateWidth - 20
+                          Height: =70
+                    - azTitel:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Title & " (" & CountRows(Filter(colAzVg, Abzeichen.Id = ThisItem.ID)) & ")"
+                          Size: =12
+                          Align: =Align.Center
+                          Color: =Farbe.Text
+                          X: =4
+                          Y: =80
+                          Width: =Parent.TemplateWidth - 8
+                          Height: =36
+                    - azWeg:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trash
+                          Color: =Farbe.Rot
+                          X: =Parent.TemplateWidth - 30
+                          Y: =4
+                          Width: =24
+                          Height: =24
+                          Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || azGruppe.Selected.ID in colMeineGruppen.GruppeId))
+                          AccessibleLabel: ="Abzeichen löschen"
+                          OnSelect: =Remove(AbzeichenVergabe, Filter(AbzeichenVergabe, Abzeichen.Id = ThisItem.ID)); Remove(Abzeichen, ThisItem)
+                - azAbz:
+                    Control: ComboBox
+                    Properties:
+                      Items: =Sort(Filter(Abzeichen, Gruppe.Id = azGruppe.Selected.ID), Sortierung)
+                      DisplayFields: =["Title"]
+                      SearchFields: =["Title"]
+                      SelectMultiple: =false
+                      IsSearchable: =false
+                      InputTextPlaceholder: ="Abzeichen zum Vergeben wählen …"
+                      Width: =260
+                      Height: =36
+                - azNeuZ:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || azGruppe.Selected.ID in colMeineGruppen.GruppeId))
+                      Height: =0 + 0 + Max(If(azName.Visible, azName.Height, 0), If(azPlus.Visible, azPlus.Height, 0))
+                    Children:
+                    - azName:
+                        Control: TextInput
+                        Properties:
+                          Default: =""
+                          HintText: ="Neues Abzeichen"
+                          Width: =220
+                          Height: =36
+                    - azPlus:
+                        Control: Button
+                        Properties:
+                          Text: ="Anlegen"
+                          OnSelect: |-
+                            =If(IsBlank(Trim(azName.Text)), Notify("Bitte einen Namen eingeben.", NotificationType.Warning),
+                              Patch(Abzeichen, Defaults(Abzeichen), {Title: Trim(azName.Text), Gruppe: {Id: azGruppe.Selected.ID, Value: azGruppe.Selected.Title}, Sortierung: CountRows(Filter(Abzeichen, Gruppe.Id = azGruppe.Selected.ID)) + 1});
+                              Reset(azName))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =100
+                - azBildL:
+                    Control: Label
+                    Properties:
+                      Text: ="Bild zum gewählten Abzeichen hochladen:"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =22
+                      Width: =300
+                      Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || azGruppe.Selected.ID in colMeineGruppen.GruppeId)) && !IsBlank(azAbz.Selected)
+                - azBildHHoch:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || azGruppe.Selected.ID in colMeineGruppen.GruppeId)) && !IsBlank(azAbz.Selected)
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(azBildHDatei.Visible, azBildHDatei.Height, 0), If(azBildHDateiName.Visible, azBildHDateiName.Height, 0), If(azBildHHochladen.Visible, azBildHHochladen.Height, 0))
+                    Children:
+                    - azBildHDatei:
+                        Control: AddMedia
+                        Properties:
+                          Text: ="Datei wählen …"
+                          Width: =200
+                          Height: =36
+                          Size: =12
+                    - azBildHDateiName:
+                        Control: Label
+                        Properties:
+                          Text: =Coalesce(azBildHDatei.FileName, "")
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          Width: =200
+                          Height: =36
+                    - azBildHHochladen:
+                        Control: Button
+                        Properties:
+                          Text: ="Hochladen"
+                          OnSelect: |-
+                            =If(IsBlank(azBildHDatei.Media), Notify("Bitte zuerst eine Datei wählen.", NotificationType.Warning),
+                              With({r: LSV07DateiHochladen.Run("Abzeichen", Text(azAbz.Selected.ID), "bild", {contentBytes: azBildHDatei.Media, name: azBildHDatei.FileName})},
+                                If(r.ok = "ja", Notify("Hochgeladen.", NotificationType.Success); Reset(azBildHDatei); true, Notify(Coalesce(r.fehler, "Hochladen fehlgeschlagen."), NotificationType.Error))))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+            - azVK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(azVKopf.Visible, azVKopf.Height + 8, 0) + If(azPers.Visible, azPers.Height + 8, 0) - 8
+                Children:
+                - azVKopf:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Height: =0 + 0 + Max(If(azVT.Visible, azVT.Height, 0), If(azDatum.Visible, azDatum.Height, 0))
+                    Children:
+                    - azVT:
+                        Control: Label
+                        Properties:
+                          Text: '="Vergabe: " & Coalesce(azAbz.Selected.Title, "—")'
+                          Size: =16
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          AutoHeight: =true
+                          FillPortions: =1
+                    - azDatum:
+                        Control: DatePicker
+                        Properties:
+                          DefaultDate: =Today()
+                          Width: =160
+                          Height: =36
+                          Format: =DateTimeFormat.ShortDate
+                - azPers:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Sort(colAzPers, Sort)
+                      TemplateSize: =40
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 40
+                    Children:
+                    - azPName:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Name & If(ThisItem.Jg > 0, " (" & ThisItem.Jg & ")", "")
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =8
+                          Y: =0
+                          Width: =Parent.TemplateWidth - 200
+                          Height: =40
+                    - azPHat:
+                        Control: Label
+                        Properties:
+                          Text: '=With({v: LookUp(colAzVg, Abzeichen.Id = azAbz.Selected.ID && Person.Id = ThisItem.PId)}, If(IsBlank(v), "", "seit " & Text(v.VergebenAm, "dd.mm.yyyy")))'
+                          Size: =12
+                          Color: =Farbe.Gruen
+                          X: =Parent.TemplateWidth - 190
+                          Y: =0
+                          Width: =110
+                          Height: =40
+                    - azPKnopf:
+                        Control: Button
+                        Properties:
+                          Text: =If(IsBlank(LookUp(colAzVg, Abzeichen.Id = azAbz.Selected.ID && Person.Id = ThisItem.PId)), "Vergeben", "Entziehen")
+                          OnSelect: |-
+                            =With({a: azAbz.Selected}, If(IsBlank(a), Notify("Bitte zuerst oben ein Abzeichen wählen.", NotificationType.Warning),
+                              If(IsBlank(LookUp(colAzVg, Abzeichen.Id = a.ID && Person.Id = ThisItem.PId)),
+                                Collect(colAzVg, Patch(AbzeichenVergabe, Defaults(AbzeichenVergabe), {Title: "", Abzeichen: {Id: a.ID, Value: a.Title}, Person: {Id: ThisItem.PId, Value: ThisItem.Sort}, VergebenAm: azDatum.SelectedDate})),
+                                Remove(AbzeichenVergabe, LookUp(colAzVg, Abzeichen.Id = a.ID && Person.Id = ThisItem.PId)); RemoveIf(colAzVg, Abzeichen.Id = a.ID && Person.Id = ThisItem.PId))))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =32
+                          Size: =11
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          X: =Parent.TemplateWidth - 80
+                          Y: =4
+                          Width: =76
+                          Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || azGruppe.Selected.ID in colMeineGruppen.GruppeId))
+    - scrAbzeichenMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrAbzeichenMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrAbzeichenMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Bestzeiten", Bildschirm: scrBestzeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))}, {Text: "Akte", Bildschirm: scrAkte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.akte.read")))}, {Text: "Abzeichen", Bildschirm: scrAbzeichen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read")))}, {Text: "Schwimmer-Dokumente", Bildschirm: scrSchwimmerDokumente, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.upload")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrAbzeichenMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)

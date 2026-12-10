@@ -1,0 +1,451 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrBestzeiten:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: '=UpdateContext({ctxBzLoesch: false}); Clear(colBzImp)'
+    Children:
+    - scrBestzeitenRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrBestzeitenKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrBestzeitenMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrBestzeitenTitel:
+                Control: Label
+                Properties:
+                  Text: ="Bestzeiten"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrBestzeitenGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrBestzeitenGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrBestzeitenWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrBestzeitenInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - bzK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(bzWahl.Visible, bzWahl.Height + 8, 0) + If(bzListe.Visible, bzListe.Height + 8, 0) + If(bzLeer.Visible, bzLeer.Height + 8, 0) - 8
+                Children:
+                - bzWahl:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(bzGruppe.Visible, bzGruppe.Height, 0), If(bzStrecke.Visible, bzStrecke.Height, 0), If(bzKopieren.Visible, bzKopieren.Height, 0), If(bzAlleWeg.Visible, bzAlleWeg.Height, 0))
+                    Children:
+                    - bzGruppe:
+                        Control: ComboBox
+                        Properties:
+                          Items: =Filter(colGruppenSicht, Sparte.Value = "Schwimmen")
+                          DisplayFields: =["Title"]
+                          SearchFields: =["Title"]
+                          SelectMultiple: =false
+                          IsSearchable: =false
+                          DefaultSelectedItems: =FirstN(Filter(colGruppenSicht, Sparte.Value = "Schwimmen"), 1)
+                          Width: =220
+                          Height: =36
+                    - bzStrecke:
+                        Control: DropDown
+                        Properties:
+                          Items: =["alle", "50F", "100F", "200F", "400F", "800F", "1500F", "50B", "100B", "200B", "50R", "100R", "200R", "50S", "100S", "200S", "100L", "200L", "400L"]
+                          Default: ="alle"
+                          Width: =110
+                          Height: =36
+                    - bzKopieren:
+                        Control: Button
+                        Properties:
+                          Text: ="Für Excel kopieren"
+                          OnSelect: |-
+                            =Copy("Name" & Char(9) & "Strecke" & Char(9) & "Zeit" & Char(10) & Concat(bzListe.AllItems, Name & Char(9) & Strecke & Char(9) & Zeit, Char(10)));
+                            Notify("Kopiert — in Excel einfügen.", NotificationType.Success)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =160
+                    - bzAlleWeg:
+                        Control: Button
+                        Properties:
+                          Text: =If(ctxBzLoesch, "Wirklich alle löschen?", "Alle der Mannschaft löschen")
+                          OnSelect: |-
+                            =If(!ctxBzLoesch, UpdateContext({ctxBzLoesch: true}), Remove(Bestzeiten, Filter(Bestzeiten, Gruppe.Id = bzGruppe.Selected.ID));
+                              LSV07Protokoll.Run("bestzeit.loeschen_alle", "Schwimmen", "Bestzeiten", Text(bzGruppe.Selected.ID), bzGruppe.Selected.Title, ""); UpdateContext({ctxBzLoesch: false}))
+                          Fill: =Farbe.Rot
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Rot
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Rot, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =230
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.delete_all")))
+                - bzListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Sort(Filter(Bestzeiten, Gruppe.Id = bzGruppe.Selected.ID && (IsBlank(bzStrecke.Selected.Value) || bzStrecke.Selected.Value = "alle" || Strecke = bzStrecke.Selected.Value)), Sekunden)
+                      TemplateSize: =36
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Min(Max(CountRows(Self.AllItems), 1), 20) * 36
+                    Children:
+                    - bzZ1:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Name & " · " & ThisItem.Strecke
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =8
+                          Y: =0
+                          Width: =Parent.TemplateWidth - 160
+                          Height: =36
+                    - bzZeit:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Zeit
+                          Size: =13
+                          FontWeight: =FontWeight.Semibold
+                          Align: =Align.Right
+                          Color: =Farbe.Text
+                          X: =Parent.TemplateWidth - 150
+                          Y: =0
+                          Width: =100
+                          Height: =36
+                    - bzWeg:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trash
+                          Color: =Farbe.Rot
+                          X: =Parent.TemplateWidth - 40
+                          Y: =4
+                          Width: =28
+                          Height: =28
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.delete")))
+                          AccessibleLabel: ="Bestzeit löschen"
+                          OnSelect: =Remove(Bestzeiten, ThisItem)
+                - bzLeer:
+                    Control: Label
+                    Properties:
+                      Text: ="Keine Bestzeiten."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                      Visible: =IsEmpty(bzListe.AllItems)
+            - bzImpK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))
+                  Height: =14 + 14 + If(bzImpT.Visible, bzImpT.Height + 8, 0) + If(bzImpH.Visible, bzImpH.Height + 8, 0) + If(bzText.Visible, bzText.Height + 8, 0) + If(bzImpKn.Visible, bzImpKn.Height + 8, 0) + If(bzImpListe.Visible, bzImpListe.Height + 8, 0) - 8
+                Children:
+                - bzImpT:
+                    Control: Label
+                    Properties:
+                      Text: ="Bestzeiten einfügen"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - bzImpH:
+                    Control: Label
+                    Properties:
+                      Text: ="Die Bestzeitenliste (z. B. aus dem Vereinsprogramm) samt Überschriftenzeile kopieren und hier einfügen. Erste Spalte „Name“ (gern „Vorname Nachname (Jahrgang)“), dann Spalten 50F, 100F, 50B … Je erkanntem Schwimmer werden seine bisherigen Bestzeiten ersetzt."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                - bzText:
+                    Control: TextInput
+                    Properties:
+                      Default: =""
+                      Mode: =TextMode.MultiLine
+                      Height: =160
+                      Width: =Parent.Width - 32
+                - bzImpKn:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      Height: =0 + 0 + Max(If(bzLesen.Visible, bzLesen.Height, 0), If(bzEinspielen.Visible, bzEinspielen.Height, 0))
+                    Children:
+                    - bzLesen:
+                        Control: Button
+                        Properties:
+                          Text: ="Vorschau"
+                          OnSelect: |-
+                            =ClearCollect(colBzPers, ForAll(Filter(Personen, Aktiv = true) As q, {PId: q.ID, Name: q.Vorname & " " & q.Nachname, Sort: q.Title, Jg: If(IsBlank(q.Geburtsdatum), 0, Year(q.Geburtsdatum))}));
+                            With({zeilen: Filter(ForAll(Split(bzText.Text, Char(10)) As l, {Z: Substitute(l.Value, Char(13), "")}), !IsBlank(Trim(Z)))},
+                              With({kopf: LookUp(zeilen, Lower(Trim(First(Split(Z, Char(9))).Value)) = "name")},
+                                If(IsBlank(kopf), Notify("Kopfzeile mit „Name“ als erster Spalte nicht gefunden — bitte ganze Tabelle mit Überschrift kopieren.", NotificationType.Error); Clear(colBzImp),
+                                  With({sp: Filter(ForAll(Sequence(CountRows(Split(kopf.Z, Char(9)))) As i, {Nr: i.Value, S: Trim(Index(Split(kopf.Z, Char(9)), i.Value).Value)}), S in ["50F", "100F", "200F", "400F", "800F", "1500F", "50B", "100B", "200B", "50R", "100R", "200R", "50S", "100S", "200S", "100L", "200L", "400L"])},
+                                    If(IsEmpty(sp), Notify("Keine Strecken-Spalten erkannt (50F, 100F, 50B …).", NotificationType.Error); Clear(colBzImp),
+                                      ClearCollect(colBzImp, ForAll(Filter(zeilen, Z <> kopf.Z && !IsBlank(Trim(First(Split(Z, Char(9))).Value))) As r,
+                                        With({c: Split(r.Z, Char(9))}, With({roh: Trim(First(c).Value)},
+                                          With({jg: If(IsMatch(roh, ".*\(\d{4}\)\s*$"), Value(Mid(roh, Find("(", roh) + 1, 4)), 0), nm: Trim(If(IsMatch(roh, ".*\(\d{4}\)\s*$"), Left(roh, Find("(", roh) - 1), roh))},
+                                            With({kand: Filter(colBzPers, (Lower(Name) = Lower(nm) || Lower(Sort) = Lower(nm) || Lower(Substitute(Sort, ",", "")) = Lower(nm)) && (jg = 0 || Jg = 0 || Jg = jg))},
+                                              {Roh: roh, Name: nm, Jg: jg, PId: If(CountRows(kand) = 1, First(kand).PId, 0), Treffer: CountRows(kand),
+                                               Zeiten: Concat(Filter(sp As s, CountRows(c) >= s.Nr && !(Trim(Index(c, s.Nr).Value) in ["", "0"])) As s, s.S & "=" & Trim(Index(c, s.Nr).Value), ";")})))))))))))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+                    - bzEinspielen:
+                        Control: Button
+                        Properties:
+                          Text: ="Übernehmen (" & CountRows(Filter(colBzImp, PId > 0 && !IsBlank(Zeiten))) & ")"
+                          OnSelect: |-
+                            =ForAll(Filter(colBzImp, PId > 0 && !IsBlank(Zeiten)) As r,
+                              Remove(Bestzeiten, Filter(Bestzeiten, Person.Id = r.PId));
+                              With({gid: First(Filter(colPG, PId = r.PId && Rolle = "Sportler")).GId},
+                                ForAll(Split(r.Zeiten, ";") As z, With({s: Left(z.Value, Find("=", z.Value) - 1), roh: Mid(z.Value, Find("=", z.Value) + 1)},
+                                  Patch(Bestzeiten, Defaults(Bestzeiten), {Title: "", Person: {Id: r.PId, Value: r.Name}, Gruppe: If(IsBlank(gid), Blank(), {Id: gid, Value: ""}), Name: r.Name,
+                                    Strecke: s, Zeit: roh, Sekunden: With({s: Substitute(Trim(roh), ",", ".")}, If(IsMatch(s, "^\d+:\d{1,2}(\.\d+)?$"), Value(Left(s, Find(":", s) - 1)) * 60 + Value(Mid(s, Find(":", s) + 1), "en-US"), IsMatch(s, "^\d+(\.\d+)?$"), Value(s, "en-US"), 0)), ImportiertAm: Now()})))));
+                            LSV07Protokoll.Run("bestzeit.import", "Schwimmen", "Bestzeiten", "", Text(CountRows(Filter(colBzImp, PId > 0))) & " Schwimmer", "Einfügen");
+                            Notify("Bestzeiten von " & CountRows(Filter(colBzImp, PId > 0 && !IsBlank(Zeiten))) & " Schwimmern übernommen (vorhandene ersetzt).", NotificationType.Success); Clear(colBzImp); Reset(bzText)
+                          Fill: =Farbe.Gruen
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Gruen
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Gruen, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =170
+                          DisplayMode: =If(CountRows(Filter(colBzImp, PId > 0)) > 0, DisplayMode.Edit, DisplayMode.Disabled)
+                - bzImpListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =colBzImp
+                      TemplateSize: =40
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Min(Max(CountRows(Self.AllItems), 1), 15) * 40
+                      Visible: =!IsEmpty(colBzImp)
+                    Children:
+                    - bzImpZ1:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Roh & " → " & If(ThisItem.PId > 0, LookUp(colBzPers, PId = ThisItem.PId).Sort, If(ThisItem.Treffer > 1, "mehrdeutig — bitte zuordnen", "unbekannt"))
+                          Size: =12
+                          Color: =If(ThisItem.PId > 0, Farbe.Text, Farbe.Rot)
+                          X: =0
+                          Y: =0
+                          Width: =Parent.TemplateWidth - 230
+                          Height: =40
+                    - bzImpWer:
+                        Control: ComboBox
+                        Properties:
+                          Items: =Sort(colBzPers, Sort)
+                          DisplayFields: =["Sort"]
+                          SearchFields: =["Sort"]
+                          SelectMultiple: =false
+                          IsSearchable: =true
+                          InputTextPlaceholder: ="zuordnen …"
+                          X: =Parent.TemplateWidth - 224
+                          Y: =3
+                          Width: =220
+                          Height: =34
+                          OnChange: '=Patch(colBzImp, ThisItem, {PId: Coalesce(bzImpWer.Selected.PId, 0)})'
+    - scrBestzeitenMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrBestzeitenMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrBestzeitenMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Bestzeiten", Bildschirm: scrBestzeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))}, {Text: "Akte", Bildschirm: scrAkte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.akte.read")))}, {Text: "Abzeichen", Bildschirm: scrAbzeichen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read")))}, {Text: "Schwimmer-Dokumente", Bildschirm: scrSchwimmerDokumente, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.upload")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrBestzeitenMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)
