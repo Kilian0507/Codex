@@ -4839,16 +4839,3 @@ button.tp-zeile:first-child{border-top:0}
   .tpk-plan-titel{max-width:150px}
 }
 .tp-korb-zahl:empty{display:none}
-
-/* ═══ 9.29.0 POWER-APP-EXPORT ═══ */
-.pa-karte{max-width:760px}
-.pa-text{margin:0 0 10px;font-size:14px;line-height:1.5}
-.pa-hinweis{margin:0 0 12px;font-size:13px;line-height:1.5}
-.pa-felder{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 12px}
-.pa-feld{display:block;margin:0}
-.pa-feld .i-ctl{margin:0}
-.pa-erg{margin-top:12px}
-.pa-erg[hidden]{display:none}
-.pa-tab{border-collapse:collapse;width:100%;max-width:420px;font-size:13px}
-.pa-tab td{padding:3px 8px;border-bottom:1px solid var(--c-line-soft)}
-.pa-zahl{text-align:right;font-variant-numeric:tabular-nums}

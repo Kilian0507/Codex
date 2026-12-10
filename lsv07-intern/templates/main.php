@@ -1455,7 +1455,6 @@ if($cT||$cV):
   <?php if($_adm):            lsv07i_subtab('imp',   'i-p-adm-import',      'Daten einlesen');endif;?>
   <?php if($_adm):            lsv07i_subtab('imp',   'i-p-adm-personen-csv','Personen-Assistent');endif;?>
   <?php if($_adm):            lsv07i_subtab('imp',   'i-p-adm-import-bz',   'Bestzeiten');   endif;?>
-  <?php if($_adm && current_user_can('manage_options')): lsv07i_subtab('imp','i-p-adm-powerapp','Power-App-Export'); endif;?>
   <?php if($T('adm_rechte')): lsv07i_subtab('rechte','i-p-adm-rechte',      'Rechte');       endif;?>
   <?php if($T('adm_saison')): lsv07i_subtab('verein','i-p-adm-saison',      'Saisons');      endif;?>
   <?php if($_adm):            lsv07i_subtab('verein','i-p-adm-mannschaften','Mannschaften'); endif;?>
@@ -1913,30 +1912,6 @@ if($cT||$cV):
     VERSCHIEBEN hiesse, ihn dem Schwimmwart wegzunehmen: Der
     Admin-Bereich steht ihm nicht offen, der Bestzeiten-Reiter schon.
     Also steht hier der Weg dorthin. */ ?>
-<?php /* Power-App-Export (9.29.0): alle Daten, umgerechnet auf die Listen der
-   Power App, als verschlüsselte Datei für das Browser-Skript der SharePoint-
-   Site. Nur WordPress-Administration, mit WordPress-Passwort. */ ?>
- <?php if($_adm && current_user_can('manage_options')):?>
- <div id="i-p-adm-powerapp" class="i-panel" style="display:none">
-  <div class="i-card pa-karte">
-   <div class="i-card-hd">Export für die Power App</div>
-   <div class="i-card-bd">
-    <p class="pa-text">Erstellt eine Datei mit allen Daten des internen Bereichs, schon umgerechnet auf die Listen der Power App: Personen aller Sparten zusammengeführt, Verknüpfungen erhalten, dazu die Dateien (Trainingsplan-PDFs, Wettkampf-Dokumente, Schwimmer-Dokumente, Ticket-Anhänge, Abzeichen-Bilder). Das Einspielen übernimmt das Browser-Skript auf der SharePoint-Site.</p>
-    <div class="i-notice pa-hinweis">Nicht enthalten (Entscheid des Vereins): Reflexionsbögen, Attest-Scans (nur das Ablaufdatum), Profilbilder, IP-Adressen. Die Datei enthält vertrauliche Daten und ist mit deinem <strong>Export-Passwort</strong> verschlüsselt — nach dem Einspielen bitte löschen.</div>
-    <button type="button" id="pa-vorschau" class="i-btn i-btn-g">Vorschau: was wird exportiert?</button>
-    <div id="pa-vorschau-erg" class="pa-erg" hidden></div>
-    <div class="pa-felder">
-     <label class="pa-feld"><span class="i-lbl">Export-Passwort <span class="i-lbl-hint" style="display:inline">(mindestens 12 Zeichen)</span></span><input type="password" id="pa-pw" class="i-ctl" autocomplete="new-password" data-no-save></label>
-     <label class="pa-feld"><span class="i-lbl">Export-Passwort wiederholen</span><input type="password" id="pa-pw2" class="i-ctl" autocomplete="new-password" data-no-save></label>
-     <label class="pa-feld"><span class="i-lbl">Dein WordPress-Passwort</span><input type="password" id="pa-wp" class="i-ctl" autocomplete="current-password" data-no-save></label>
-    </div>
-    <button type="button" id="pa-export" class="i-btn i-btn-p">Export erstellen und herunterladen</button>
-    <div id="pa-export-erg" class="pa-erg" hidden></div>
-   </div>
-  </div>
- </div>
- <?php endif;?>
-
  <div id="i-p-adm-import-bz" class="i-panel" style="display:none">
   <div class="i-card" style="max-width:640px">
    <div class="i-card-hd">Bestzeiten einlesen</div>
