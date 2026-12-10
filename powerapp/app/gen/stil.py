@@ -51,6 +51,20 @@ def trainer_mails(gruppe_id):
     return f'Concat(Filter(colPG, GId = {gruppe_id} && Rolle = "Trainer") As m, LookUp(Personen, ID = m.PId).Konto.Email & ";")'
 
 
+def hochladen(p, ziel, verweis, typ, nach='true', sichtbar='true'):
+    """Datei wählen und über den Ablauf LSV07DateiHochladen in eine Bibliothek legen (Ablauf prüft das Recht).
+    ziel = Name der Bibliothek, verweis = Power-Fx-Ausdruck der ID (Zahl), typ = Power-Fx-Text."""
+    from pa import medien
+    los = (f'If(IsBlank({p}Datei.Media), Notify("Bitte zuerst eine Datei wählen.", NotificationType.Warning),\n'
+           f'  With({{r: LSV07DateiHochladen.Run({t(ziel)}, Text({verweis}), {typ}, {{contentBytes: {p}Datei.Media, name: {p}Datei.FileName}})}},\n'
+           f'    If(r.ok = "ja", Notify("Hochgeladen.", NotificationType.Success); Reset({p}Datei); {nach}, Notify(Coalesce(r.fehler, "Hochladen fehlgeschlagen."), NotificationType.Error))))')
+    return zeile(p + 'Hoch', [
+        medien(p + 'Datei', Text=t('Datei wählen …'), Width='200', Height='36', Size='12'),
+        lbl(p + 'DateiName', f'Coalesce({p}Datei.FileName, "")', Size='12', Color=F('TextGrau'), Width='200', Height='36'),
+        knopf(p + 'Hochladen', t('Hochladen'), los, Width='120'),
+    ], Visible=sichtbar, LayoutWrap='true')
+
+
 WOCHENTAGE = 'Table({W: 1, T: "Montag"}, {W: 2, T: "Dienstag"}, {W: 3, T: "Mittwoch"}, {W: 4, T: "Donnerstag"}, {W: 5, T: "Freitag"}, {W: 6, T: "Samstag"}, {W: 7, T: "Sonntag"})'
 
 

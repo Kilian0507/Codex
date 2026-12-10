@@ -72,6 +72,10 @@ def bild(name, image, **p):
 def timer(name, **p):
     return C(name, 'Timer', p)
 
+def medien(name, **p):
+    """Datei auswählen (Knopf „Datei hinzufügen“); Ergebnis in .Media und .FileName."""
+    return C(name, 'AddMedia', p)
+
 def galerie(name, items, kinder, **p):
     return C(name, 'Gallery', {'Items': items, **p}, kinder, variant='BrowseLayout_Vertical_OneTextVariant_ver5.0')
 
@@ -107,12 +111,46 @@ def _merken(name, ort):
     NAMEN[name] = ort
 
 
+LISTEN_NAMEN = set()   # von bau.py gesetzt
+
+
+def _schluss(txt, i):
+    """Index der schließenden Klammer zur offenen bei txt[i-1]; Zeichenketten werden übersprungen."""
+    tiefe, n = 1, len(txt)
+    while i < n:
+        c = txt[i]
+        if c == '"':
+            i += 1
+            while i < n and not (txt[i] == '"' and (i + 1 >= n or txt[i + 1] != '"')):
+                i += 2 if txt[i] == '"' else 1
+        elif c == '(':
+            tiefe += 1
+        elif c == ')':
+            tiefe -= 1
+            if tiefe == 0:
+                return i
+        i += 1
+    raise ValueError('Klammer offen: ' + txt[:80])
+
+
+def delegierbar(f):
+    """RemoveIf(Liste, Bedingung) → Remove(Liste, Filter(Liste, Bedingung)): RemoveIf ist bei SharePoint nicht
+    delegierbar (prüft nur die ersten 2000 Einträge), Filter mit einfachen Vergleichen schon."""
+    import re
+    while True:
+        m = next((m for m in re.finditer(r'\bRemoveIf\(\s*([A-Za-z]\w*)\s*,', f) if m.group(1) in LISTEN_NAMEN), None)
+        if not m:
+            return f
+        ende = _schluss(f, m.end())
+        f = f[:m.start()] + f'Remove({m.group(1)}, Filter({m.group(1)},' + f[m.end():ende] + '))' + f[ende + 1:]
+
+
 def _props(props, ort, galerie=None):
     aus = {}
     for k, v in props.items():
         if v is None:
             continue
-        f = str(v)
+        f = delegierbar(str(v))
         FORMELN.append({'ort': ort + '.' + k, 'formel': f, 'galerie': galerie, 'verhalten': k.startswith('On') or k in ('OnSelect', 'OnChange', 'OnVisible', 'OnStart', 'OnTimerEnd', 'OnHidden')})
         aus[k] = _Formel('=' + f)
     return aus

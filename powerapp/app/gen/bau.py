@@ -15,9 +15,9 @@ from modell import LISTEN, alle_spalten
 from stil import MENUE
 
 # Bereiche (Reihenfolge = Menü-Reihenfolge)
-import bs_start, bs_personen, bs_training, bs_mb, bs_verein
+import bs_start, bs_personen, bs_training, bs_mb, bs_wettkampf, bs_verein
 
-BEREICHE = [bs_start, bs_training, bs_mb, bs_personen, bs_verein]
+BEREICHE = [bs_start, bs_training, bs_mb, bs_wettkampf, bs_personen, bs_verein]
 
 ZIEL = os.path.join(HIER, '..', 'Src')
 PRUEF = os.path.join(HIER, '..', 'pruefung')
@@ -48,7 +48,7 @@ def selbstbezug(formeln):
     """Sammlungen, die sich beim Füllen selbst als Quelle nennen, lehnt Power Apps ab — hier als Fehler melden."""
     fehler = []
     for f in formeln:
-        txt = f['formel']
+        txt = re.sub(r'"(?:[^"]|"")*"', '""', f['formel'])   # Zeichenketten zählen nicht
         for m in re.finditer(r'\b(ClearCollect|Collect|RemoveIf|UpdateIf)\(\s*(col\w+)\s*,', txt):
             name, i, tiefe = m.group(2), m.end(), 1
             while i < len(txt) and tiefe:
@@ -57,7 +57,7 @@ def selbstbezug(formeln):
             if m.group(1) in ('ClearCollect', 'Collect') and re.search(r'\b' + name + r'\b', rest):
                 fehler.append(f"SELBSTBEZUG {f['ort']}: {m.group(1)}({name}, … {name} …)")
         # ForAll über eine Sammlung, die im Rumpf verändert wird
-        for m in re.finditer(r'ForAll\(\s*(?:Filter\(|Sort\()?\s*(col\w+)', txt):
+        for m in re.finditer(r'ForAll\(\s*(?:Filter\(|Sort\()?\s*(col\w+|' + '|'.join(LISTEN) + r')\b', txt):
             name, i, tiefe = m.group(1), m.end(), 1
             start = txt.index('(', m.start()) + 1; i = start
             while i < len(txt) and tiefe:
@@ -74,6 +74,7 @@ def main():
     os.makedirs(ZIEL)
     os.makedirs(PRUEF, exist_ok=True)
 
+    pa.LISTEN_NAMEN.update(LISTEN)
     bildschirme = []
     for b in BEREICHE:
         bildschirme += b.bauen()

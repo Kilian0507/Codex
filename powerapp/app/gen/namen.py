@@ -48,6 +48,7 @@ Hide View Link Share Send Leave Up Down Export Import'''.split(),
     'DirectionalLayout': [],
     'ErrorKind': 'Validation Conflict NotFound'.split(),
     'PDFPaperSize': 'A4'.split(),
+    'Match': 'Email Digit Letter Any'.split(),
     'JSONFormat': 'Compact IndentFour IncludeBinaryData IgnoreBinaryData'.split(),
     'Theme': [], 'PowerAppsTheme': [],
 }
@@ -59,4 +60,5 @@ FLUESSE = {
     'LSV07Protokoll': {'ein': ['aktion', 'bereich', 'zieltyp', 'zielid', 'zielname', 'details'], 'aus': ['ok']},
     'LSV07Attest': {'ein': ['aktion', 'personid', 'datum'], 'aus': ['ok', 'fehler', 'gueltigbis', 'liste']},
     'LSV07Kontakte': {'ein': ['personid'], 'aus': ['ok', 'fehler', 'kontakte']},
+    'LSV07DateiHochladen': {'ein': ['ziel', 'verweis', 'typ'], 'datei': True, 'aus': ['ok', 'fehler', 'id']},
 }

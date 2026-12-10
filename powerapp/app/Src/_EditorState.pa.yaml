@@ -15,6 +15,11 @@ EditorState:
     - scrTrainingszeiten
     - scrMannschaftsbuch
     - scrMBStatistik
+    - scrWettkaempfe
+    - scrWettkampf
+    - scrWkAnwesenheit
+    - scrWkStatistik
+    - scrWkMailEmpfaenger
     - scrPersonen
     - scrPerson
     - scrPersonenImport

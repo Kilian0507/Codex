@@ -238,13 +238,14 @@ def personen_import():
 def fusion():
     p = 'scrFusion'
     zaehlen = ' & '.join(f'"{l}: " & CountRows(Filter({l}, {s}.Id = fuWeg.Selected.ID)) & Char(10)' for l, s in PERSONEN_VERWEISE)
-    umhaengen = ';\n'.join(f'  ForAll(Filter({l}, {s}.Id = weg.ID) As r, Patch({l}, r, {{{s}: {{Id: bleibt.ID, Value: bleibt.Title}}}}))' for l, s in PERSONEN_VERWEISE if l != 'PersonGruppe')
+    umhaengen = ';\n'.join(f'  ClearCollect(colFu{l}, Filter({l}, {s}.Id = weg.ID)); ForAll(colFu{l} As r, Patch({l}, r, {{{s}: {{Id: bleibt.ID, Value: bleibt.Title}}}}))' for l, s in PERSONEN_VERWEISE if l != 'PersonGruppe')
     ausfuehren = (
         'If(IsBlank(fuBleibt.Selected) || IsBlank(fuWeg.Selected) || fuBleibt.Selected.ID = fuWeg.Selected.ID, Notify("Bitte zwei verschiedene Personen wählen.", NotificationType.Warning),\n'
         ' If(!ctxFuFrage, UpdateContext({ctxFuFrage: true}),\n'
         '  With({bleibt: fuBleibt.Selected, weg: fuWeg.Selected},\n'
         '   // Mannschaften: doppelte entfernen, übrige umhängen\n'
-        '   ForAll(Filter(PersonGruppe, Person.Id = weg.ID) As r,\n'
+        '   ClearCollect(colFuPersonGruppe, Filter(PersonGruppe, Person.Id = weg.ID));\n'
+        '   ForAll(colFuPersonGruppe As r,\n'
         '     If(IsBlank(LookUp(PersonGruppe, Person.Id = bleibt.ID && Gruppe.Id = r.Gruppe.Id && Rolle.Value = r.Rolle.Value)),\n'
         '       Patch(PersonGruppe, r, {Person: {Id: bleibt.ID, Value: bleibt.Title}}), Remove(PersonGruppe, r)));\n'
         + umhaengen + ';\n'
