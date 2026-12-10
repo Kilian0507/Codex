@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.28.1
+ * Version:     9.29.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.28.1' );
+define( 'LSV07I_VERSION',  '9.29.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -71,6 +71,7 @@ require_once LSV07I_DIR . 'includes/class-tp-dateien.php';
 require_once LSV07I_DIR . 'includes/class-ajax-trainingsplan.php';
 require_once LSV07I_DIR . 'includes/class-ajax-tp-vorlage.php';
 require_once LSV07I_DIR . 'includes/class-ajax-tp-planung.php';
+require_once LSV07I_DIR . 'includes/class-export-powerapp.php';
 require_once LSV07I_DIR . 'includes/class-ajax-benachrichtigung.php';
 require_once LSV07I_DIR . 'includes/class-nachrichten-altdaten.php';
 require_once LSV07I_DIR . 'includes/class-ajax-home.php';
@@ -1144,6 +1145,7 @@ add_action( 'plugins_loaded', function () {
     LSV07I_Ajax_Trainingsplan::init();
     LSV07I_Ajax_TP_Vorlage::init();
     LSV07I_Ajax_TP_Planung::init();
+    LSV07I_Export_PowerApp::init();
     LSV07I_Ajax_Benachrichtigung::init();
     LSV07I_Ajax_Home::init();
     LSV07I_Ajax_Profil::init();

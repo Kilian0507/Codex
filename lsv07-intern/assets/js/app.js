@@ -1448,6 +1448,40 @@ function homeBenBadge(){
   });
 }
 
+/* ══ POWER-APP-EXPORT (seit 9.29.0) ═══════════════════════════════════
+   Vorschau zählt nur; der Export kommt als Datei (fetch → Blob), damit
+   eine Absage als Meldung erscheint statt als kaputter Download. Die
+   Passwörter stehen nur in den Feldern und werden danach geleert. */
+function paErg(sel,art,html){ $(sel).prop('hidden',false).html('<div class="i-notice '+(art==='ok'?'i-notice-g':'i-notice-r')+'">'+html+'</div>'); }
+$('#pa-vorschau').on('click',function(){
+  var $b=$(this).prop('disabled',true).text('Wird gezählt…');
+  ajax('lsv07i_powerapp_vorschau').done(function(r){
+    if(!r||!r.success){ paErg('#pa-vorschau-erg','fehler',esc(absageText(r))); return; }
+    var l=r.data.listen, h='<table class="pa-tab"><tbody>';
+    Object.keys(l).forEach(function(k){ h+='<tr><td>'+esc(k)+'</td><td class="pa-zahl">'+(+l[k]).toLocaleString('de-DE')+'</td></tr>'; });
+    h+='</tbody></table><p>'+r.data.dateien+' Dateien, '+r.data.konten+' WordPress-Konten zum Zuordnen.</p>';
+    if(r.data.bericht&&r.data.bericht.length) h+='<details><summary>Hinweise ('+r.data.bericht.length+')</summary><ul>'+r.data.bericht.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></details>';
+    $('#pa-vorschau-erg').prop('hidden',false).html(h);
+  }).always(function(){ $b.prop('disabled',false).text('Vorschau: was wird exportiert?'); });
+});
+$('#pa-export').on('click',function(){
+  var pw=$('#pa-pw').val(), pw2=$('#pa-pw2').val(), wp=$('#pa-wp').val();
+  if(pw.length<12){ feldFehler('Das Export-Passwort braucht mindestens 12 Zeichen.','#pa-pw'); return; }
+  if(pw!==pw2){ feldFehler('Die beiden Export-Passwörter stimmen nicht überein.','#pa-pw2'); return; }
+  if(!wp){ feldFehler('Bitte dein WordPress-Passwort eingeben.','#pa-wp'); return; }
+  var $b=$(this).prop('disabled',true).text('Export wird erstellt…');
+  var fd=new FormData(); fd.append('action','lsv07i_powerapp_export'); fd.append('nonce',LSV07I.nonce); fd.append('export_passwort',pw); fd.append('wp_passwort',wp);
+  $('#pa-pw,#pa-pw2,#pa-wp').val('');
+  fetch(LSV07I.ajax_url,{method:'POST',body:fd,credentials:'same-origin'}).then(function(res){
+    var typ=res.headers.get('Content-Type')||'';
+    if(typ.indexOf('application/octet-stream')<0) return res.text().then(function(t){ var j=null; try{j=JSON.parse(jsonRetten(t)||t);}catch(e){} throw new Error(absageText(j)||'Der Export ist fehlgeschlagen.'); });
+    var name=((res.headers.get('Content-Disposition')||'').match(/filename="([^"]+)"/)||[])[1]||'lsv07-export.lsv07exp';
+    return res.blob().then(function(b){ var u=URL.createObjectURL(b), a=document.createElement('a'); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(u);},5000);
+      paErg('#pa-export-erg','ok','Export erstellt ('+(b.size/1048576).toFixed(1).replace('.',',')+' MB): '+esc(name)+'. Auf dem Server bleibt nichts liegen.'); });
+  }).catch(function(e){ paErg('#pa-export-erg','fehler',esc(e.message)); })
+    .finally(function(){ $b.prop('disabled',false).text('Export erstellen und herunterladen'); });
+});
+
 /* ══ BENACHRICHTIGUNGEN: BEIM START AUFPLOPPEN ════════════════════
    Eine Benachrichtigung, die nur hinter der Glocke steht, liest
    niemand — man müsste erst auf den roten Punkt achten. Darum ploppt

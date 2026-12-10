@@ -731,8 +731,7 @@
       "werte": [
        "anwesend",
        "abwesend",
-       "entschuldigt",
-       "krank"
+       "entschuldigt"
       ]
      }
     },
@@ -926,8 +925,10 @@
       "werte": [
        "anwesend",
        "abwesend",
+       "krank",
        "entschuldigt",
-       "krank"
+       "beurlaubt",
+       "unentschuldigt"
       ]
      }
     },
@@ -1264,8 +1265,7 @@
       "werte": [
        "anwesend",
        "abwesend",
-       "entschuldigt",
-       "krank"
+       "entschuldigt"
       ]
      }
     },

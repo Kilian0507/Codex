@@ -230,7 +230,7 @@ Status je Person und Training.
 | Training | Anwesenheit | lookup → Anwesenheit Pflicht |
 | Person | Person | lookup → Personen Pflicht |
 | Rolle | Rolle | wahl (Sportler, Trainer) |
-| Status | Status | wahl (anwesend, abwesend, entschuldigt, krank) |
+| Status | Status | wahl (anwesend, abwesend, entschuldigt) |
 | Herkunft (alte ID) | AltID | text |
 
 Indiziert: Anwesenheit, Person, AltID
@@ -295,7 +295,7 @@ Anwesenheit mit Verspätung je Schwimmer und Tag.
 |---|---|---|
 | Tag | Tag | lookup → MBTag Pflicht |
 | Schwimmer | Person | lookup → Personen Pflicht |
-| Status | Status | wahl (anwesend, abwesend, entschuldigt, krank) |
+| Status | Status | wahl (anwesend, abwesend, krank, entschuldigt, beurlaubt, unentschuldigt) |
 | Verspätung (Min.) | Verspaetung | zahl |
 | Grund der Verspätung | VerspaetungGrund | text |
 | Herkunft (alte ID) | AltID | text |
@@ -391,7 +391,7 @@ Teilnahme je Person mit Abschnitten.
 | Wettkampf-Anwesenheit | WkAnwesenheit | lookup → WettkampfAnwesenheit Pflicht |
 | Person | Person | lookup → Personen Pflicht |
 | Rolle | Rolle | wahl (Sportler, Trainer) |
-| Status | Status | wahl (anwesend, abwesend, entschuldigt, krank) |
+| Status | Status | wahl (anwesend, abwesend, entschuldigt) |
 | Abschnitte | Abschnitte | zahl |
 | Herkunft (alte ID) | AltID | text |
 

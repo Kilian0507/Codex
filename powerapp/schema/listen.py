@@ -40,7 +40,8 @@ def liste(name, titel, rechte, zweck, title_heisst, spalten, indizes=(), bibliot
 
 SPARTEN = ['Schwimmen', 'Triathlon', 'Fitness']
 WOCHENTAGE = ['1', '2', '3', '4', '5', '6', '7']  # 1 = Montag (wie im Plugin)
-ANW_STATUS = ['anwesend', 'abwesend', 'entschuldigt', 'krank']
+ANW_STATUS = ['anwesend', 'abwesend', 'entschuldigt']
+MB_STATUS = ['anwesend', 'abwesend', 'krank', 'entschuldigt', 'beurlaubt', 'unentschuldigt']  # Mannschaftsbuch
 
 # ── Verein ──────────────────────────────────────────────────────────────
 liste('Saisons', 'Saisons', 'lesen', 'Saisons mit Zeitraum; Trainingszeiten hängen an einer Saison.', 'Name der Saison', [
@@ -171,7 +172,7 @@ liste('MBTag', 'Mannschaftsbuch – Tage', 'team', 'Ein Trainingstag im Mannscha
 liste('MBAnwesenheit', 'Mannschaftsbuch – Anwesenheit', 'team', 'Anwesenheit mit Verspätung je Schwimmer und Tag.', 'leer', [
     ('Tag', 'Tag', 'lookup', {'liste': 'MBTag', 'pflicht': True}),
     ('Person', 'Schwimmer', 'lookup', {'liste': 'Personen', 'pflicht': True}),
-    ('Status', 'Status', 'wahl', {'werte': ANW_STATUS}),
+    ('Status', 'Status', 'wahl', {'werte': MB_STATUS}),
     ('Verspaetung', 'Verspätung (Min.)', 'zahl'),
     ('VerspaetungGrund', 'Grund der Verspätung', 'text'),
 ], ['Tag', 'Person'])
