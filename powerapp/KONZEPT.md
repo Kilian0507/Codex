@@ -16,7 +16,7 @@ App. Diese Datei hält fest, was entschieden ist und wie es gebaut wird.
 | Atteste | Nur das Ablaufdatum, keine Scans. Alte Scans werden nicht übernommen. |
 | LSV07 Abrechnung, SwimView, SwimPlan, SwimSys | Fallen weg. Rechnungen, Belege und QR-Zahlung werden nicht übernommen. |
 | Lieferung der App | Als `.msapp`-Datei. Der Verein legt eine leere App mit den Listen an, der Rest wird hineingebaut. |
-| Alte Daten | Export im Plugin, Import über einen Bildschirm der Power App mit Ablauf dahinter. |
+| Alte Daten | Export im Plugin (verschlüsselte Datei), Import mit dem Browser-Skript auf der SharePoint-Site (keine Tageslimits von Power Automate, Ersteller wird richtig gesetzt). |
 | WordPress-Plugin | Läuft bis zur Umstellung weiter (9.28.1, OneDrive zurückgenommen). |
 
 ## Voraussetzungen im Verein
@@ -25,7 +25,7 @@ App. Diese Datei hält fest, was entschieden ist und wie es gebaut wird.
   und Power Automate „für Microsoft 365“. Das ist z. B. in Business Basic,
   Standard und Premium enthalten, für gemeinnützige Vereine teils
   kostenlos. Premium-Lizenzen sind nicht nötig, weil nur
-  Standard-Konnektoren verwendet werden: SharePoint, Outlook, OneDrive,
+  Standard-Konnektoren verwendet werden: SharePoint, Outlook,
   Office 365 Users.
 * **Dienstkonto** „LSV07 Dienst“: ein eigenes lizenziertes Konto.
   * Ihm gehören die Abläufe, und es hat Vollzugriff auf die Site.
@@ -95,54 +95,63 @@ SharePoint. Ein Trainer, der die Site direkt öffnet, sieht in den
 
 ## Abläufe (Power Automate)
 
+Gebaut als Importpakete in `ablaeufe/pakete/` (Generator `ablaeufe/gen.py`).
+Alle gehören dem Dienstkonto und lesen den Aufrufer aus dem Kopf der Anfrage
+(`x-ms-user-email`), nie aus einem Parameter der App.
+
 | Ablauf | Auslöser | Aufgabe |
 |---|---|---|
-| Einrichtung | von Hand, einmal | Legt aus `listen.json` alle Listen, Spalten, Indizes, Rechte und die Element-Einstellung an |
-| Import | Import-Bildschirm | Spielt die Export-Datei des Plugins ein und verknüpft per AltID; Dateien in die Bibliotheken |
-| Meine Rechte | App-Start | Liefert die Rechte des angemeldeten Kontos |
-| Protokollieren | App | Schreibt einen Protokolleintrag (als Dienstkonto) |
-| Kontakte | App | Kontakte zu einem Sportler, wenn das Recht besteht; protokolliert |
-| Attest | App | Status lesen (Trainer), Datum setzen (mit Recht `attest.edit`); protokolliert |
-| Rechte setzen | App (Admin) | Rechte und Vorlagen zuweisen; protokolliert |
-| Abrechnung | App | Einreichen, Rückgabe, Genehmigung, Zahlung; schreibt das Prüfprotokoll mit eingefrorenem Betrag |
-| Attest-Erinnerung | täglich | Mails zu ablaufenden Attesten nach Vorlage |
-| Anwesenheits-Mahnung | stündlich | Erinnert Trainer an nicht erfasste Trainings (Frist aus der Konfiguration) |
-| Wettkampf-Mails | täglich und bei Änderung | Freigabe-Anfrage, Erinnerung Meldeergebnis und Protokoll, Erinnerungsliste |
-| Benachrichtigung | App | Optional zusätzlich als Mail |
-| PDF | App | Trainingsplan, Abrechnung, Meldung als PDF (HTML → OneDrive-Umwandlung) |
-| Wettkampf veröffentlichen | bei Änderung eines Wettkampfs | Kopiert freigegebene Wettkämpfe ohne Personendaten in die Site „LSV07 Öffentlich“; entfernt zurückgezogene |
-| Datenschutz | App (Admin) | Auskunft (Datei mit allen Daten einer Person) und Löschung bzw. Anonymisierung wie im Plugin |
+| LSV07MeineRechte | App-Start | Rechte des Kontos und ob es in „LSV07 Vorstand“ ist |
+| LSV07Protokoll | App | Protokolleintrag (Konto = Aufrufer) |
+| LSV07Attest | App | Ablaufdatum lesen/setzen/löschen, Gültigkeit für Meldungen, Liste für Akte und Atteste, Erinnerungen — Recht und Mannschaft geprüft, protokolliert |
+| LSV07Kontakte | App | Erster Kontakt je Person für die Akte (Recht `schwimmen.akte.read`, nur eigene Mannschaften), protokolliert |
+| LSV07DateiHochladen | App | Dateien in die Bibliotheken, Ticket-Anhänge, Abzeichen-Bilder — mit Rechteprüfung |
+| LSV07AttestErinnerung | täglich 8 Uhr | Atteste, die in N Tagen ablaufen: Mail an Kontakt 1 und die Trainer |
+| LSV07AnwesenheitMahnung | täglich 10 Uhr | Trainings von gestern ohne Anwesenheit und ohne Ausfall: Mail an die Trainer |
+| LSV07WettkampfMails | täglich 7 Uhr | „Bitte freigeben“, Erinnerung Meldeergebnis (3 Tage vorher), Protokoll (1 Tag danach) |
+| LSV07WettkampfVeroeffentlichen | stündlich | Freigegebene Wettkämpfe ohne Personendaten auf die Site „LSV07 Öffentlich“ |
 
-**Grenze:** Aktionen in Power Automate sind je Konto und Tag begrenzt. Bei
-Microsoft-365-Lizenzen liegt die Grenze im Bereich einiger Tausend. Für
-einen Verein reicht das. Der Import schreibt gebündelt (SharePoint-`$batch`,
-bis zu 100 Einträge je Aufruf) und kann bei sehr vielen Daten über mehrere
-Läufe gehen.
+Nicht als Ablauf, sondern direkt in der App:
+
+* **Abrechnung:** Trainer schreiben ihre eigenen Einträge. Beim Öffnen
+  übernimmt die App die Trainingstage aus Anwesenheit, Springer-Einsätzen
+  und Wettkampf-Anwesenheit (wie die Vorbelegung im Plugin). Genehmigen,
+  Zurückgeben, Bezahlt und das Prüfprotokoll erledigt der Vorstand direkt.
+* **Rechte setzen, Datenschutz-Auskunft:** Vorstand direkt in der App,
+  protokolliert.
+* **PDF:** Druckansicht der App („Drucken / als PDF sichern“), keine Datei
+  in OneDrive. Excel: Tabelle in die Zwischenablage.
+* **Mails aus der App** (Springer, Abrechnung, Tickets) gehen aus dem
+  Postfach der handelnden Person (Outlook-Verbindung); abschaltbar über
+  die Konfiguration (`mail_…` = 0).
+
+**Grenze:** Aktionen in Power Automate sind je Konto und Tag begrenzt
+(einige Tausend bei Microsoft-365-Lizenzen). Die App ruft Abläufe nur, wo
+es nötig ist (Rechte beim Start, Vertrauliches, Protokoll, Dateien).
 
 ## Die App
 
-Eine Canvas-App für Tablet und Handy mit sich anpassendem Layout. Die
-Bereiche entsprechen dem heutigen internen Bereich:
+Eine Canvas-App für Handy, Tablet und PC (Layout passt sich an), 45
+Bildschirme. Das Menü zeigt nur, wofür das Konto ein Recht hat.
 
-* **Start:** Übersicht, offene Anwesenheiten, Benachrichtigungen, Plan des
-  Tages.
-* **Schwimmen:** Mannschaftsbuch (Tage, Anwesenheit mit Verspätung,
-  Vermerke und Aufgaben, Dokumentation, Bahnen, Bestzeiten), Anwesenheit,
-  Wettkämpfe, Meldungen (mit DSV7-Export und -Import), Springer,
-  Trainingsplan (Editor mit Gliederung, Bibliothek, Planung,
-  Wochenziele), Akte, Abzeichen.
-* **Triathlon, Fitness:** Anwesenheit, Gruppen, Trainer.
-* **Abrechnung:** Trainingstage, Kilometer, Wettkämpfe, Sonstiges,
-  Einreichen, Freigabe durch den Vorstand, PDF.
-* **Tickets.**
-* **Admin:** Personen, Trainer (mit Nachweisen), Sportler, Atteste, Rechte
-  und Vorlagen, Saisons, Mannschaften, Trainingszeiten, Konfiguration,
-  Benachrichtigungen, Mails, Protokoll, Datenschutz, Import.
+* **Start:** Heute (Trainings der eigenen Mannschaften), Bereiche, neueste Mitteilungen.
+* **Training:** Anwesenheit (alle Sparten, Ausfall, Plan des Tages, Statistik), Springer, Trainingszeiten (mit Trainer-Ausschluss).
+* **Schwimmen:** Mannschaftsbuch (6 Zustände, Verspätung, Dokumentation, Vermerke/Aufgaben, Bahnen, Trainer abrechnen, Statistik), Wettkämpfe (Tage, Links, Dokumente, Freigabe, DSV7-Ausschreibung, Anwesenheit, Statistik, Mail-Empfänger), Meldungen (Wettkampfauswahl, Abschnitte je Schwimmer, Prüfung von Jahrgang/Geschlecht/Doppelstarts, Attest-Abfrage, Excel/Druck), Bestzeiten (Einfügen aus der Tabelle), Akte (Druck), Abzeichen, Schwimmer-Dokumente, Trainingspläne (Editor mit Gliederung, Papierkorb, Ansicht/Druck, Beckenrand-Ansicht mit Uhr, Planung mit Wochenziel, Session-Vorlagen).
+* **Abrechnung:** Trainer (Quartal, Übernahme, Fahrtkosten, Sonstiges, Bankdaten, Einreichen) und Verwaltung (Prüfen, Genehmigen, Zurückgeben, Bezahlt, Archiv, Jahresübersicht, Kosten je Mannschaft, Export).
+* **Personen:** Liste, Bearbeiten (Mannschaften, Kontakte, Attest), Einfügen aus Excel, Zusammenführen.
+* **Verwaltung:** Tickets, Atteste, Trainer (Nachweise, Stundensatz), Rechte und Vorlagen, Protokoll, Saisons, Mannschaften, Konfiguration, Benachrichtigungen, Datenschutz-Auskunft, Mein Profil.
 
-Aufbau des Quelltexts: `app/Src/*.pa.yaml`, ein Bildschirm je Datei.
-Gemeinsame Formeln stehen in `App.Formulas`. Gepackt wird mit Microsofts
-`pac canvas pack` in die vom Verein gelieferte App-Datei. Jede Formel wird
-vorher mit Microsofts Power-Fx-Bibliothek geprüft.
+**Wichtig für den Vorstand:** Wer Abrechnungen, Tickets oder vertrauliche
+Listen anderer sehen soll (Schwimmwart, Kassenwart …), muss in der
+SharePoint-Gruppe „LSV07 Vorstand“ sein — die Rechte in der App allein
+reichen dafür nicht, weil SharePoint „nur eigene Einträge“ durchsetzt.
+
+Aufbau des Quelltexts: `app/gen/*.py` erzeugt `app/Src/*.pa.yaml`
+(`python3 app/gen/bau.py`). Geprüft wird jede Formel mit Microsofts
+Power-Fx-Bibliothek: Syntax und Namen (`werkzeug/fxpruef`) und Typen
+(`werkzeug/fxtyp`: Spalten, Steuerelemente, Variablen, Patch gegen das
+Listenschema). Gepackt wird mit `pac canvas pack` in die vom Verein
+gelieferte App-Datei.
 
 **Grenze:** Microsoft kennzeichnet das Packen aus YAML als Vorschau. Die
 endgültige Prüfung macht Power Apps Studio beim Öffnen. Meldet Studio
@@ -150,22 +159,15 @@ Fehler, korrigieren wir sie in Runden.
 
 ## Alte Daten übernehmen
 
-1. **Export im Plugin** (Admin, nur WordPress-Administration, mit
-   Passwort):
-   * eine Excel-Datei mit einer Tabelle je Zielliste, schon umgerechnet
-     auf das neue Modell;
-   * dazu die Dateien: Trainingsplan-PDFs, Wettkampf-Dokumente,
-     Schwimmer-Dokumente ohne Atteste, Ticket-Anhänge, Abzeichen-Bilder.
-   * Das Ganze ist eine passwortgeschützte ZIP-Datei (AES-256).
-   * Atteste nur als Datum, keine Reflexionsbögen, keine IP-Adressen.
-2. **Konten zuordnen:** Im Import-Bildschirm wird jedes WordPress-Konto
-   einem Microsoft-365-Konto zugeordnet. Rechte, Abrechnungen und
-   Bankdaten gehören danach der richtigen Person. „Nur eigene“ hängt am
-   Ersteller, deshalb setzt der Import ihn passend.
-3. **Import:** Der Ablauf spielt Liste für Liste ein, in der Reihenfolge
-   der Verknüpfungen, und prüft am Ende die Zahl der Einträge je Liste.
-   Er lässt sich wiederholen: Was es per AltID schon gibt, wird
-   übersprungen.
+1. **Export im Plugin** (Admin → Daten einlesen → Power-App-Export, nur
+   WordPress-Administration, mit Passwort): eine verschlüsselte Datei
+   (AES-256-GCM) mit allen Daten, schon umgerechnet auf die Listen, samt
+   Dateien. Atteste nur als Datum, keine Reflexionsbögen, keine IP-Adressen.
+2. **Browser-Skript** (`einrichten/lsv07-einrichten.js`) auf der Site:
+   Datei öffnen, WordPress-Konten den Microsoft-365-Konten zuordnen,
+   einspielen. Es setzt den Ersteller passend („nur eigene“), bündelt die
+   Anfragen und lässt sich wiederholen (AltID). Anleitung:
+   `einrichten/ANLEITUNG.md`.
 
 ## Öffentliche Wettkampfseite
 
@@ -179,14 +181,4 @@ Fehler, korrigieren wir sie in Runden.
 
 ## Reihenfolge
 
-1. Der Verein legt die Sites, die Gruppen und das Dienstkonto an.
-2. Der Einrichtungsablauf legt alle Listen an.
-3. Der Verein legt in Studio eine leere App an, fügt alle Listen als
-   Datenquellen hinzu, speichert die App als `.msapp` und gibt sie
-   weiter.
-4. Die App wird gebaut und kommt als `.msapp` zurück. Der Verein öffnet
-   sie in Studio, meldet Fehler, wir korrigieren.
-5. Die Abläufe werden importiert und mit dem Dienstkonto verbunden.
-6. Export im Plugin, dann Import über den Import-Bildschirm.
-7. Parallelbetrieb zum Testen, danach Umstellung. Das Plugin wird
-   abgeschaltet und die Wettkampfseite auf das neue Plugin umgestellt.
+Siehe `ANLEITUNG.md` (Schritt für Schritt).

@@ -17,7 +17,7 @@ SharePoint-Site.
 2. **Site** anlegen: SharePoint-Admin-Center → Websites → Aktive Websites
    → Erstellen.
    * Typ: „Teamwebsite ohne Microsoft 365-Gruppe“.
-   * Name z. B. „LSV07 Intern“, Adresse `/sites/intern`.
+   * Name z. B. „LSV07 Intern“, Adresse `/sites/lsv07intern`.
    * Primärer Administrator: das Dienstkonto. Dich trägst du zusätzlich als
      Administrator ein.
 3. **Freigabe** der Site: Aktive Websites → Site → Freigabe → „Nur
