@@ -15,9 +15,9 @@ from modell import LISTEN, alle_spalten
 from stil import MENUE
 
 # Bereiche (Reihenfolge = Menü-Reihenfolge)
-import bs_start, bs_verein
+import bs_start, bs_personen, bs_training, bs_verein
 
-BEREICHE = [bs_start, bs_verein]
+BEREICHE = [bs_start, bs_training, bs_personen, bs_verein]
 
 ZIEL = os.path.join(HIER, '..', 'Src')
 PRUEF = os.path.join(HIER, '..', 'pruefung')
@@ -80,6 +80,7 @@ def main():
     punkt |= {'.' + k for k in __import__('stil').FARBEN}
     punkt |= {'.' + p for p in STEUER_EIGENSCHAFTEN}
     punkt |= {'.' + p for p in DATENSATZ_FELDER}
+    punkt |= {'.' + a for f in namen.FLUESSE.values() for a in f['aus']}
     alle = sorted(bekannte | punkt)
     json.dump([{'ort': x['ort'], 'formel': x['formel'], 'verhalten': x['verhalten']} for x in pa.FORMELN],
               open(os.path.join(PRUEF, 'formeln.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)

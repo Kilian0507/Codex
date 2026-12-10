@@ -10,8 +10,10 @@ App:
         Set(gIstVorstand, r.vorstand = "ja");
         ClearCollect(colRechte, ForAll(Table(ParseJSON(Coalesce(r.rechte, "[]"))), {Recht: Text(ThisRecord.Value)}))
       );
-      ClearCollect(colMeineGruppen, ForAll(Filter(PersonGruppe, Person.Id = gIch.ID, Rolle.Value = "Trainer"), {GruppeId: Gruppe.Id}));
+      ClearCollect(colPG, ForAll(PersonGruppe, {PgId: ID, PId: Person.Id, GId: Gruppe.Id, Rolle: Rolle.Value}));
+      ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID, Rolle = "Trainer"), {GruppeId: GId}));
       ClearCollect(colGruppen, Sort(Filter(Gruppen, Aktiv = true), Sortierung, SortOrder.Ascending));
+      ClearCollect(colGruppenSicht, If((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))), colGruppen, Filter(colGruppen, ID in colMeineGruppen.GruppeId)));
       Set(gEinst, LookUp(Einstellungen, 'Created By'.Email = User().Email));
       ClearCollect(colGelesen, ForAll(Filter(BenachrichtigungGelesen, 'Created By'.Email = User().Email), {BId: Benachrichtigung.Id}));
       Set(gUngelesen, CountRows(Filter(Benachrichtigungen, !(ID in colGelesen.BId))));

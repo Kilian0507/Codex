@@ -10,6 +10,13 @@ EditorState:
   ScreensOrder:
     - scrStart
     - scrBenachrichtigungen
+    - scrAnwesenheit
+    - scrSpringer
+    - scrTrainingszeiten
+    - scrPersonen
+    - scrPerson
+    - scrPersonenImport
+    - scrFusion
     - scrSaisons
     - scrGruppen
     - scrKonfiguration

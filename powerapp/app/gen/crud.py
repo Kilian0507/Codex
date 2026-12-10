@@ -38,6 +38,11 @@ def _eingabe(p, f, sel):
         c = cbx(n, f'Choices({opt["liste_name"]}.{intern})', DisplayFields='["Value"]', SearchFields='["Value"]', SelectMultiple='true', IsSearchable='false',
                 DefaultSelectedItems=f'If(IsBlank({sel}), Blank(), {wert})', Height='36', **breite)
         lese = f'ForAll({n}.SelectedItems, {{Value: ThisRecord.Value}})'
+    elif typ == 'auswahl':
+        # feste Werte: opt['tabelle'] = Power-Fx-Tabelle mit Spalten W (Wert) und T (Text)
+        c = cbx(n, opt['tabelle'], DisplayFields='["T"]', SearchFields='["T"]', SelectMultiple='false', IsSearchable='false',
+                DefaultSelectedItems=f'If(IsBlank({sel}), Blank(), Filter({opt["tabelle"]}, W = {wert}))', Height='36', **breite)
+        lese = f'{n}.Selected.W'
     elif typ == 'lookup':
         quelle = opt.get('items', f'Sort({opt["liste"]}, Title)')
         c = cbx(n, quelle, DisplayFields='["Title"]', SearchFields='["Title"]', SelectMultiple='false', IsSearchable='true',
@@ -56,13 +61,13 @@ def _eingabe(p, f, sel):
     pflicht = None
     if opt.get('pflicht'):
         pflicht = {'text': f'IsBlank({n}.Text)', 'zahl': f'IsBlank({n}.Text)', 'note': f'IsBlank({n}.Text)', 'datum': f'IsBlank({n}.SelectedDate)',
-                   'wahl': f'IsBlank({n}.Selected)', 'mehrwahl': f'IsEmpty({n}.SelectedItems)', 'lookup': f'IsBlank({n}.Selected)', 'person': f'IsBlank({n}.Selected)', 'janein': 'false'}[typ]
+                   'wahl': f'IsBlank({n}.Selected)', 'auswahl': f'IsBlank({n}.Selected)', 'mehrwahl': f'IsEmpty({n}.SelectedItems)', 'lookup': f'IsBlank({n}.Selected)', 'person': f'IsBlank({n}.Selected)', 'janein': 'false'}[typ]
     return teile, (intern, lese), (beschr, pflicht), n
 
 
 def crud(p, titel, liste, felder, *, schreiben='gIstVorstand', sortierung='Title', items=None, zeile1='ThisItem.Title', zeile2='""',
          vor_speichern=None, nach_speichern=None, loeschen_erlaubt='true', protokoll_bereich='Verein', erklaerung=None, zusatz_unten=None,
-         extra=(), filter_kinder=(), nach_auswahl=None, edit_vor=(), onvisible=None, zurueck=None, neu_erlaubt=None):
+         extra=(), zusatz_pflicht=(), filter_kinder=(), nach_auswahl=None, edit_vor=(), onvisible=None, zurueck=None, neu_erlaubt=None):
     """Erzeugt den Bildschirm; gibt (Bildschirm, Variablenname der Auswahl) zurück."""
     sel = 'ctx' + p + 'Sel'
     for f in felder:
@@ -74,7 +79,7 @@ def crud(p, titel, liste, felder, *, schreiben='gIstVorstand', sortierung='Title
         eingaben += teile; werte.append(w); pflichten.append(pf); steuer.append(n)
     datensatz = '{' + ', '.join(f"{k}: {v}" for k, v in list(werte) + list(extra)) + '}'
     zuruecksetzen = '; '.join(f'Reset({n})' for n in steuer)
-    fehlend = [f'If({pf}, {t(b)}, "")' for b, pf in pflichten if pf]
+    fehlend = [f'If({pf}, {t(b)}, "")' for b, pf in list(pflichten) + list(zusatz_pflicht) if pf]
     pruefung = f'Concat(Filter(Table({", ".join("{v: " + x + "}" for x in fehlend)}), !IsBlank(v)), v, ", ")' if fehlend else '""'
     q = items or f'Sort({liste}, {sortierung})'
     such_in = lambda z: z.replace('ThisItem.', 'ThisRecord.')

@@ -32,6 +32,28 @@ def darf(*rechte):
     return f'(gIstVorstand || {teile})' if rechte else 'gIstVorstand'
 
 
+def darf_sp(sparte, aktion):
+    """Power Fx: Recht je Sparte, z. B. darf_sp('g.Sparte.Value', 'anw.create') → schwimmen./triathlon./fitness.anw.create."""
+    return (f'Switch({sparte}, "Schwimmen", {darf("schwimmen." + aktion)}, "Triathlon", {darf("triathlon." + aktion)}, '
+            f'"Fitness", {darf("fitness." + aktion)}, gIstVorstand)')
+
+
+def mail(an, betreff, text, schalter=None):
+    """Mail aus dem Postfach des Nutzers (Outlook-Verbindung). text = Power-Fx-Text, Zeilen mit Char(10).
+    schalter = Schlüssel in der Konfiguration; Wert "0" schaltet die Mail ab."""
+    bed = f'!IsBlank({an})' + (f' && LookUp(gKonfig, Schluessel = {t(schalter)}).Wert <> "0"' if schalter else '')
+    return (f'If({bed}, IfError(Office365Outlook.SendEmailV2({an}, {betreff}, Substitute(EncodeHTML({text}), Char(10), "<br>")), '
+            f'Notify("Mail konnte nicht gesendet werden.", NotificationType.Warning)))')
+
+
+def trainer_mails(gruppe_id):
+    """Power Fx: E-Mail-Adressen der Trainer einer Gruppe, mit ; getrennt."""
+    return f'Concat(Filter(colPG, GId = {gruppe_id} && Rolle = "Trainer") As m, LookUp(Personen, ID = m.PId).Konto.Email & ";")'
+
+
+WOCHENTAGE = 'Table({W: 1, T: "Montag"}, {W: 2, T: "Dienstag"}, {W: 3, T: "Mittwoch"}, {W: 4, T: "Donnerstag"}, {W: 5, T: "Freitag"}, {W: 6, T: "Samstag"}, {W: 7, T: "Sonntag"})'
+
+
 def kopf(p, titel, zurueck=None):
     """Kopfleiste. p = Kürzel des Bildschirms (eindeutige Namen)."""
     kinder = [

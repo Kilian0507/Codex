@@ -50,3 +50,12 @@ Hide View Link Share Send Leave Up Down Export Import'''.split(),
     'PDFPaperSize': 'A4'.split(),
     'Theme': [], 'PowerAppsTheme': [],
 }
+
+# Abläufe (Power Automate), die die App aufruft: Eingaben (alle Text) und Antwortfelder (alle Text).
+# Dieselbe Liste dient beim Erzeugen der Ablauf-Pakete.
+FLUESSE = {
+    'LSV07MeineRechte': {'ein': [], 'aus': ['vorstand', 'rechte']},
+    'LSV07Protokoll': {'ein': ['aktion', 'bereich', 'zieltyp', 'zielid', 'zielname', 'details'], 'aus': ['ok']},
+    'LSV07Attest': {'ein': ['aktion', 'personid', 'datum'], 'aus': ['ok', 'fehler', 'gueltigbis', 'liste']},
+    'LSV07Kontakte': {'ein': ['personid'], 'aus': ['ok', 'fehler', 'kontakte']},
+}

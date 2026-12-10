@@ -1,0 +1,381 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrPersonen:
+    Properties:
+      Fill: =Farbe.Grund
+    Children:
+    - scrPersonenRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrPersonenKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrPersonenMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrPersonenTitel:
+                Control: Label
+                Properties:
+                  Text: ="Personen"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrPersonenGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrPersonenGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrPersonenWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrPersonenInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - psK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(psKopf.Visible, psKopf.Height + 8, 0) + If(psFilter.Visible, psFilter.Height + 8, 0) + If(psSuche.Visible, psSuche.Height + 8, 0) + If(psAnzahl.Visible, psAnzahl.Height + 8, 0) + If(psListe.Visible, psListe.Height + 8, 0) - 8
+                Children:
+                - psKopf:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(psT.Visible, psT.Height, 0), If(psNeu.Visible, psNeu.Height, 0), If(psImport.Visible, psImport.Height, 0), If(psFusion.Visible, psFusion.Height, 0), If(psKopieren.Visible, psKopieren.Height, 0))
+                    Children:
+                    - psT:
+                        Control: Label
+                        Properties:
+                          Text: ="Personen"
+                          Size: =16
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          AutoHeight: =true
+                          FillPortions: =1
+                          LayoutMinWidth: =120
+                    - psNeu:
+                        Control: Button
+                        Properties:
+                          Text: ="+ Neu"
+                          OnSelect: '=Navigate(scrPerson, ScreenTransition.None, {ctxP: Blank()})'
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.create")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.create")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.create")))
+                          Width: =90
+                    - psImport:
+                        Control: Button
+                        Properties:
+                          Text: ="Aus Excel einfügen"
+                          OnSelect: =Navigate(scrPersonenImport, ScreenTransition.None)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.import")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.import")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.import")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.import")))
+                          Width: =160
+                    - psFusion:
+                        Control: Button
+                        Properties:
+                          Text: ="Zusammenführen"
+                          OnSelect: =Navigate(scrFusion, ScreenTransition.None)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Visible: =gIstVorstand
+                          Width: =150
+                    - psKopieren:
+                        Control: Button
+                        Properties:
+                          Text: ="Liste kopieren"
+                          OnSelect: |-
+                            =Copy("Nachname" & Char(9) & "Vorname" & Char(9) & "Geburtsdatum" & Char(9) & "Geschlecht" & Char(9) & "DSV-ID" & Char(9) & "Mitgliedsnummer" & Char(9) & "Mannschaften" & Char(10) &
+                              Concat(psListe.AllItems, Nachname & Char(9) & Vorname & Char(9) & Text(Geburtsdatum, "dd.mm.yyyy") & Char(9) & Geschlecht.Value & Char(9) & DSVID & Char(9) & Mitgliedsnummer & Char(9) & Concat(Filter(colGruppen, ID in Filter(colPG, PId = ID).GId), Title, ", "), Char(10)));
+                            LSV07Protokoll.Run("personen.export", "Personen", "Personen", "", Text(CountRows(psListe.AllItems)) & " Personen", "Zwischenablage");
+                            Notify("Liste kopiert — in Excel einfügen (Strg+V).", NotificationType.Success)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.export")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.export")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.export")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.export")))
+                          Width: =130
+                - psFilter:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(psSparte.Visible, psSparte.Height, 0), If(psGruppe.Visible, psGruppe.Height, 0), If(psInaktiv.Visible, psInaktiv.Height, 0), If(psInaktivL.Visible, psInaktivL.Height, 0))
+                    Children:
+                    - psSparte:
+                        Control: DropDown
+                        Properties:
+                          Items: =["Alle", "Schwimmen", "Triathlon", "Fitness"]
+                          Default: ="Alle"
+                          Width: =150
+                          Height: =36
+                    - psGruppe:
+                        Control: ComboBox
+                        Properties:
+                          Items: =colGruppenSicht
+                          DisplayFields: =["Title"]
+                          SearchFields: =["Title"]
+                          SelectMultiple: =false
+                          IsSearchable: =true
+                          InputTextPlaceholder: ="Mannschaft …"
+                          Width: =220
+                          Height: =36
+                    - psInaktiv:
+                        Control: Toggle
+                        Properties:
+                          Default: =false
+                          Width: =60
+                          Height: =32
+                    - psInaktivL:
+                        Control: Label
+                        Properties:
+                          Text: ="auch inaktive"
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          Width: =100
+                          Height: =32
+                - psSuche:
+                    Control: TextInput
+                    Properties:
+                      Default: =""
+                      HintText: ="Name, DSV-ID oder Mitgliedsnummer …"
+                      Height: =36
+                      Width: =Parent.Width - 32
+                - psAnzahl:
+                    Control: Label
+                    Properties:
+                      Text: =Text(CountRows(psListe.AllItems)) & " Personen"
+                      Size: =12
+                      Color: =Farbe.TextGrau
+                      Height: =20
+                      Width: =Parent.Width - 32
+                - psListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: |-
+                        =With({g: psGruppe.Selected, s: psSparte.Selected.Value},
+                          Filter(Sort(Personen, Title),
+                            (psInaktiv.Value || Aktiv = true) &&
+                            (s = "Alle" || s in Sparten.Value) &&
+                            (IsBlank(g) || ID in Filter(colPG, GId = g.ID).PId) &&
+                            ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ID in Filter(colPG, GId in colMeineGruppen.GruppeId).PId) &&
+                            (IsBlank(psSuche.Text) || psSuche.Text in Title || psSuche.Text in DSVID || psSuche.Text in Mitgliedsnummer)))
+                      TemplateSize: =54
+                      TemplatePadding: =0
+                      Height: =Min(Max(CountRows(Self.AllItems), 1), 12) * 54
+                      Width: =Parent.Width - 32
+                      OnSelect: '=Navigate(scrPerson, ScreenTransition.None, {ctxP: ThisItem})'
+                    Children:
+                    - psZ1:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Title & If(ThisItem.Aktiv, "", " (inaktiv)")
+                          Size: =14
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          X: =12
+                          Y: =6
+                          Width: =Parent.TemplateWidth - 24
+                          Height: =22
+                          OnSelect: =Select(Parent)
+                    - psZ2:
+                        Control: Label
+                        Properties:
+                          Text: =If(IsBlank(ThisItem.Geburtsdatum), "", "Jg. " & Text(Year(ThisItem.Geburtsdatum)) & " · ") & Concat(Filter(colGruppen, ID in Filter(colPG, PId = ThisItem.ID).GId), Title, ", ") & If(ThisItem.IstTrainer, " · Trainer", "")
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          X: =12
+                          Y: =28
+                          Width: =Parent.TemplateWidth - 24
+                          Height: =20
+                          OnSelect: =Select(Parent)
+                    - psLinie:
+                        Control: Rectangle
+                        Properties:
+                          Fill: =Farbe.Linie
+                          Height: =1
+                          Width: =Parent.TemplateWidth
+                          Y: =Parent.TemplateHeight - 1
+    - scrPersonenMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrPersonenMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrPersonenMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrPersonenMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)
