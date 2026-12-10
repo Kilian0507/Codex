@@ -1579,6 +1579,18 @@
      "opt": {}
     },
     {
+     "intern": "OhneWk",
+     "anzeige": "Nicht gewählte Wettkämpfe (JSON)",
+     "typ": "note",
+     "opt": {}
+    },
+    {
+     "intern": "AbschnitteAus",
+     "anzeige": "Abschnitte, in denen jemand nicht startet (JSON)",
+     "typ": "note",
+     "opt": {}
+    },
+    {
      "intern": "AltID",
      "anzeige": "Herkunft (alte ID)",
      "typ": "text",

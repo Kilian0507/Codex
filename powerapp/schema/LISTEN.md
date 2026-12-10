@@ -497,6 +497,8 @@ Meldung einer Mannschaft zu einem Wettkampf.
 | Mannschaft | Gruppe | lookup → Gruppen Pflicht |
 | Abschnitte | Abschnitte | zahl |
 | Wettkampfnummern | Wettkampfnummern | zahl |
+| Nicht gewählte Wettkämpfe (JSON) | OhneWk | note |
+| Abschnitte, in denen jemand nicht startet (JSON) | AbschnitteAus | note |
 | Herkunft (alte ID) | AltID | text |
 
 Indiziert: Wettkampf, Gruppe, AltID

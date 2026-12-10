@@ -549,7 +549,13 @@ class LSV07I_Export_PowerApp {
             ], [ 'Wettkampf' => 'Wettkaempfe|wk:' . $r['wettkampf_id'] ] );
         }
         foreach ( $this->t( 'lsv07i_meldung' ) as $r ) {
-            $this->zeile( 'Meldungen', 'meld:' . $r['id'], [ 'Abschnitte' => (int) $r['abschnitte'], 'Wettkampfnummern' => (int) $r['wettkampfnummern'] ], [ 'Wettkampf' => 'Wettkaempfe|wk:' . $r['wettkampf_id'], 'Gruppe' => self::gruppe( 's', $r['mannschaft_id'] ) ] );
+            // Abschnitte je Schwimmer: alte Schwimmer-ID → AltID der Person
+            $aus = json_decode( (string) ( $r['abschnitte_aus'] ?? '' ), true );
+            $aus_neu = [];
+            // als Liste [{p: AltID der Person, a: [Abschnitte]}] — die App kann Schlüssel eines Objekts nicht durchlaufen
+            foreach ( is_array( $aus ) ? $aus : [] as $sid => $l ) { $per = $this->pref( 'mv', $sid ); if ( $per && is_array( $l ) ) $aus_neu[] = [ 'p' => substr( $per, strlen( 'Personen|' ) ), 'a' => array_values( array_map( 'strval', $l ) ) ]; }
+            $this->zeile( 'Meldungen', 'meld:' . $r['id'], [ 'Abschnitte' => (int) $r['abschnitte'], 'Wettkampfnummern' => (int) $r['wettkampfnummern'],
+                'OhneWk' => (string) ( $r['ohne_wk'] ?? '' ), 'AbschnitteAus' => $aus_neu ? wp_json_encode( $aus_neu ) : '' ], [ 'Wettkampf' => 'Wettkaempfe|wk:' . $r['wettkampf_id'], 'Gruppe' => self::gruppe( 's', $r['mannschaft_id'] ) ] );
         }
         $wk_bis = [];
         foreach ( $this->q( "SELECT m.id, w.datum_bis FROM {$this->p}lsv07i_meldung m JOIN {$this->p}lsv07i_wettkampf w ON w.id = m.wettkampf_id" ) as $r ) $wk_bis[ (int) $r['id'] ] = $r['datum_bis'];

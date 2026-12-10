@@ -265,6 +265,8 @@ liste('Meldungen', 'Meldungen', 'team', 'Meldung einer Mannschaft zu einem Wettk
     ('Gruppe', 'Mannschaft', 'lookup', {'liste': 'Gruppen', 'pflicht': True}),
     ('Abschnitte', 'Abschnitte', 'zahl'),
     ('Wettkampfnummern', 'Wettkampfnummern', 'zahl'),
+    ('OhneWk', 'Nicht gewählte Wettkämpfe (JSON)', 'note'),
+    ('AbschnitteAus', 'Abschnitte, in denen jemand nicht startet (JSON)', 'note'),
 ], ['Wettkampf', 'Gruppe'])
 
 liste('MeldungStarts', 'Meldung – Starts', 'team', 'Einzelne Starts (auch Staffeln) einer Meldung.', 'leer', [
