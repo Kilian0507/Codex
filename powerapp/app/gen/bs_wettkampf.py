@@ -107,7 +107,7 @@ def wettkampf():
         '      ForAll(wkTageListe.AllItems As tg, With({alt: LookUp(WettkampfTage, Wettkampf.Id = e.ID && Datum = tg.Datum), n: Max(1, Min(9, IfError(Value(tg.wkTagAbs.Text), 1)))},\n'
         '        If(IsBlank(alt), Patch(WettkampfTage, Defaults(WettkampfTage), {Title: "", Wettkampf: {Id: e.ID, Value: e.Title}, Datum: tg.Datum, AbschnittePlan: n}), Patch(WettkampfTage, alt, {AbschnittePlan: n}))));\n'
         '      ClearCollect(colWkWeg, Filter(WettkampfTage, Wettkampf.Id = e.ID && (Datum < e.Von || Datum > e.Bis)));\n'
-        '      ForAll(colWkWeg As alt, ClearCollect(colWkAnwWeg, Filter(WettkampfAnwesenheit, Tag.Id = alt.ID)); ForAll(colWkAnwWeg As a, RemoveIf(WettkampfAnwEintrag, WkAnwesenheit.Id = a.ID)); RemoveIf(WettkampfAnwesenheit, Tag.Id = alt.ID));\n'
+        '      ForAll(colWkWeg As alt, ForAll(Filter(WettkampfAnwesenheit, Tag.Id = alt.ID) As a, RemoveIf(WettkampfAnwEintrag, WkAnwesenheit.Id = a.ID)); RemoveIf(WettkampfAnwesenheit, Tag.Id = alt.ID));\n'
         '      RemoveIf(WettkampfTage, Wettkampf.Id = e.ID && (Datum < e.Von || Datum > e.Bis));\n')
     wkl_sync = (
         '      If(ctxDsvUebernehmen,\n'
@@ -160,7 +160,7 @@ def wettkampf():
                      f'LSV07Protokoll.Run("wettkampf.unapprove", "Schwimmen", "Wettkaempfe", Text({W}.ID), {W}.Title, ""); Notify("Freigabe zurückgezogen.", NotificationType.Success)')
     loeschen = (f'If(!ctxWkLoesch, UpdateContext({{ctxWkLoesch: true}}),\n'
                 f'  ClearCollect(colWkWeg, Filter(WettkampfTage, Wettkampf.Id = {W}.ID));\n'
-                '  ForAll(colWkWeg As alt, ClearCollect(colWkAnwWeg, Filter(WettkampfAnwesenheit, Tag.Id = alt.ID)); ForAll(colWkAnwWeg As a, RemoveIf(WettkampfAnwEintrag, WkAnwesenheit.Id = a.ID)); RemoveIf(WettkampfAnwesenheit, Tag.Id = alt.ID));\n'
+                '  ForAll(colWkWeg As alt, ForAll(Filter(WettkampfAnwesenheit, Tag.Id = alt.ID) As a, RemoveIf(WettkampfAnwEintrag, WkAnwesenheit.Id = a.ID)); RemoveIf(WettkampfAnwesenheit, Tag.Id = alt.ID));\n'
                 f'  RemoveIf(WettkampfTage, Wettkampf.Id = {W}.ID); RemoveIf(WettkampfLinks, Wettkampf.Id = {W}.ID); RemoveIf(WettkampfErinnerung, Wettkampf.Id = {W}.ID);\n'
                 f'  RemoveIf(WettkampfListe, Wettkampf.Id = {W}.ID); RemoveIf(WettkampfDokumente, Wettkampf.Id = {W}.ID);\n'
                 f'  LSV07Protokoll.Run("wettkampf.loeschen", "Schwimmen", "Wettkaempfe", Text({W}.ID), {W}.Title, "");\n'

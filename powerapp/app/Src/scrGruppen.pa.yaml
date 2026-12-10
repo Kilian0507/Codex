@@ -177,7 +177,7 @@ Screens:
                     Control: Gallery
                     Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
                     Properties:
-                      Items: =Filter(Sort(Gruppen, Sortierung, SortOrder.Ascending), IsBlank(scrGruppenSuche.Text) || scrGruppenSuche.Text in ThisRecord.Title || scrGruppenSuche.Text in ThisRecord.Sparte.Value & If(ThisRecord.Aktiv, "", " · inaktiv"))
+                      Items: =Filter(Sort(Gruppen, Sortierung, SortOrder.Ascending) As _z, IsBlank(scrGruppenSuche.Text) || scrGruppenSuche.Text in _z.Title || scrGruppenSuche.Text in _z.Sparte.Value & If(_z.Aktiv, "", " · inaktiv"))
                       TemplateSize: =54
                       TemplatePadding: =0
                       Height: =Min(Max(CountRows(Self.AllItems), 1), 10) * 54

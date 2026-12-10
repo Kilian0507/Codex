@@ -82,7 +82,7 @@ def crud(p, titel, liste, felder, *, schreiben='gIstVorstand', sortierung='Title
     fehlend = [f'If({pf}, {t(b)}, "")' for b, pf in list(pflichten) + list(zusatz_pflicht) if pf]
     pruefung = f'Concat(Filter(Table({", ".join("{v: " + x + "}" for x in fehlend)}), !IsBlank(v)), v, ", ")' if fehlend else '""'
     q = items or f'Sort({liste}, {sortierung})'
-    such_in = lambda z: z.replace('ThisItem.', 'ThisRecord.')
+    such_in = lambda z: z.replace('ThisItem.', '_z.')
     such = p + 'Suche'
     speichern = (f'With({{fehlt: {pruefung}}}, If(!IsBlank(fehlt), Notify("Bitte ausfüllen: " & fehlt, NotificationType.Warning),\n'
                  + (f'  {vor_speichern};\n' if vor_speichern else '')
@@ -102,7 +102,7 @@ def crud(p, titel, liste, felder, *, schreiben='gIstVorstand', sortierung='Title
         ]),
     ] + list(filter_kinder) + [
         txt(such, '""', HintText=t('Suchen …'), Height='36', Width='Parent.Width - 32'),
-        galerie(p + 'Liste', f'Filter({q}, IsBlank({such}.Text) || {such}.Text in {such_in(zeile1)} || {such}.Text in {such_in(zeile2)})', [
+        galerie(p + 'Liste', f'Filter({q} As _z, IsBlank({such}.Text) || {such}.Text in {such_in(zeile1)} || {such}.Text in {such_in(zeile2)})', [
             lbl(p + 'Z1', zeile1, Size='14', Color=F('Text'), FontWeight='FontWeight.Semibold', X='12', Y='6', Width='Parent.TemplateWidth - 24', Height='22', OnSelect='Select(Parent)'),
             lbl(p + 'Z2', zeile2, Size='12', Color=F('TextGrau'), X='12', Y='28', Width='Parent.TemplateWidth - 24', Height='20', OnSelect='Select(Parent)'),
             rect(p + 'ZLinie', Fill=F('Linie'), Height='1', Width='Parent.TemplateWidth', Y='Parent.TemplateHeight - 1'),

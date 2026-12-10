@@ -107,6 +107,7 @@ def main():
     punkt |= {'.' + p for p in DATENSATZ_FELDER}
     punkt |= {'.' + a for f in namen.FLUESSE.values() for a in f['aus']}
     alle = sorted(bekannte | punkt)
+    typen_schreiben(bildschirme)
     json.dump([{'ort': x['ort'], 'formel': x['formel'], 'verhalten': x['verhalten']} for x in pa.FORMELN],
               open(os.path.join(PRUEF, 'formeln.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
     json.dump({'namen': alle, 'funktionen': sorted(set(namen.FUNKTIONEN))},
@@ -117,6 +118,29 @@ def main():
         print(f)
     if fehler:
         sys.exit(1)
+
+
+def typen_schreiben(bildschirme):
+    """Eingabe für die Typprüfung (werkzeug/fxtyp)."""
+    import typen
+    from modell import STANDARD_SPALTEN
+    listen = {}
+    for n, l in LISTEN.items():
+        sp = {s['intern']: (s['typ'] + ('*' if s.get('opt', {}).get('mehrfach') else '')) for s in l['spalten']}
+        sp.update({'ID': 'zahl', 'Title': 'text', 'Created': 'zeitpunkt', 'Modified': 'zeitpunkt', 'Created By': 'person', 'Modified By': 'person'})
+        if l['bibliothek']:
+            sp.update({'Name': 'text', '{Name}': 'text', '{Link}': 'text', 'Link to item': 'text', 'File name with extension': 'text'})
+        listen[n] = sp
+    formeln = []
+    for x in pa.FORMELN:
+        formeln.append({'ort': x['ort'], 'formel': typen.umschreiben(x['formel'], namen.FLUESSE), 'verhalten': x['verhalten'],
+                        'galerie': x.get('galerie'), 'steuer': x.get('steuer'), 'typ': x.get('typ'), 'eigenschaft': x.get('eigenschaft'),
+                        'erwartet': typen.ERWARTET.get(f"{x.get('eigenschaft')}@{x.get('typ')}", typen.ERWARTET.get(x.get('eigenschaft')))})
+    daten = {'listen': listen, 'steuer': pa.STEUER, 'bildschirme': [b.name for b in bildschirme], 'formeln': formeln,
+             'variablen': sorted(variablen([x['formel'] for x in pa.FORMELN]) - set(pa.NAMEN)),
+             'aufzaehlungen': namen.AUFZAEHLUNGEN, 'farben': list(__import__('stil').FARBEN),
+             'fluesse': {k: v['aus'] for k, v in namen.FLUESSE.items()}}
+    json.dump(daten, open(os.path.join(PRUEF, 'typen.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
 
 
 def _formeln_einsetzen(text):

@@ -145,39 +145,44 @@ def delegierbar(f):
         f = f[:m.start()] + f'Remove({m.group(1)}, Filter({m.group(1)},' + f[m.end():ende] + '))' + f[ende + 1:]
 
 
-def _props(props, ort, galerie=None):
+STEUER = {}          # Name → {typ, galerie, bildschirm, eltern}
+
+
+def _props(props, ort, galerie=None, steuer=None, typ=None):
     aus = {}
     for k, v in props.items():
         if v is None:
             continue
         f = delegierbar(str(v))
-        FORMELN.append({'ort': ort + '.' + k, 'formel': f, 'galerie': galerie, 'verhalten': k.startswith('On') or k in ('OnSelect', 'OnChange', 'OnVisible', 'OnStart', 'OnTimerEnd', 'OnHidden')})
+        FORMELN.append({'ort': ort + '.' + k, 'formel': f, 'galerie': galerie, 'steuer': steuer, 'typ': typ, 'eigenschaft': k,
+                        'verhalten': k.startswith('On') or k in ('OnSelect', 'OnChange', 'OnVisible', 'OnStart', 'OnTimerEnd', 'OnHidden')})
         aus[k] = _Formel('=' + f)
     return aus
 
 
-def _kind(c, ort, galerie=None):
+def _kind(c, ort, galerie=None, eltern=None):
     _merken(c.name, ort)
     FELDER[c.name] = c.typ
+    STEUER[c.name] = {'typ': c.typ, 'galerie': galerie, 'bildschirm': ort, 'eltern': eltern}
     d = {'Control': c.typ}
     if c.variant:
         d['Variant'] = c.variant
-    gal = c.props.get('Items') if c.typ == 'Gallery' else galerie
-    d['Properties'] = _props(c.props, f'{ort}/{c.name}', galerie)
+    gal = c.name if c.typ == 'Gallery' else galerie
+    d['Properties'] = _props(c.props, f'{ort}/{c.name}', galerie, c.name, c.typ)
     if c.kinder:
-        d['Children'] = [_kind(k, ort, gal) for k in c.kinder]
+        d['Children'] = [_kind(k, ort, gal, c.name) for k in c.kinder]
     return {c.name: d}
 
 
 def bildschirm_yaml(b):
     _merken(b.name, b.name)
     FELDER[b.name] = 'Screen'
-    d = {'Screens': {b.name: {'Properties': _props(b.props, b.name), 'Children': [_kind(k, b.name) for k in b.kinder]}}}
+    d = {'Screens': {b.name: {'Properties': _props(b.props, b.name, None, b.name, 'Screen'), 'Children': [_kind(k, b.name, None, b.name) for k in b.kinder]}}}
     return KOPF + yaml.dump(d, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100000)
 
 
 def app_yaml(props):
-    d = {'App': {'Properties': _props(props, 'App')}}
+    d = {'App': {'Properties': _props(props, 'App', None, 'App', 'App')}}
     return KOPF + yaml.dump(d, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100000)
 
 

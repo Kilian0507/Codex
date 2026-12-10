@@ -415,7 +415,7 @@ Screens:
                                   ForAll(wkTageListe.AllItems As tg, With({alt: LookUp(WettkampfTage, Wettkampf.Id = e.ID && Datum = tg.Datum), n: Max(1, Min(9, IfError(Value(tg.wkTagAbs.Text), 1)))},
                                     If(IsBlank(alt), Patch(WettkampfTage, Defaults(WettkampfTage), {Title: "", Wettkampf: {Id: e.ID, Value: e.Title}, Datum: tg.Datum, AbschnittePlan: n}), Patch(WettkampfTage, alt, {AbschnittePlan: n}))));
                                   ClearCollect(colWkWeg, Filter(WettkampfTage, Wettkampf.Id = e.ID && (Datum < e.Von || Datum > e.Bis)));
-                                  ForAll(colWkWeg As alt, ClearCollect(colWkAnwWeg, Filter(WettkampfAnwesenheit, Tag.Id = alt.ID)); ForAll(colWkAnwWeg As a, Remove(WettkampfAnwEintrag, Filter(WettkampfAnwEintrag, WkAnwesenheit.Id = a.ID))); Remove(WettkampfAnwesenheit, Filter(WettkampfAnwesenheit, Tag.Id = alt.ID)));
+                                  ForAll(colWkWeg As alt, ForAll(Filter(WettkampfAnwesenheit, Tag.Id = alt.ID) As a, Remove(WettkampfAnwEintrag, Filter(WettkampfAnwEintrag, WkAnwesenheit.Id = a.ID))); Remove(WettkampfAnwesenheit, Filter(WettkampfAnwesenheit, Tag.Id = alt.ID)));
                                   Remove(WettkampfTage, Filter(WettkampfTage, Wettkampf.Id = e.ID && (Datum < e.Von || Datum > e.Bis)));
                                   If(ctxDsvUebernehmen,
                                     Remove(WettkampfListe, Filter(WettkampfListe, Wettkampf.Id = e.ID));
@@ -449,7 +449,7 @@ Screens:
                           OnSelect: |-
                             =If(!ctxWkLoesch, UpdateContext({ctxWkLoesch: true}),
                               ClearCollect(colWkWeg, Filter(WettkampfTage, Wettkampf.Id = ctxWk.ID));
-                              ForAll(colWkWeg As alt, ClearCollect(colWkAnwWeg, Filter(WettkampfAnwesenheit, Tag.Id = alt.ID)); ForAll(colWkAnwWeg As a, Remove(WettkampfAnwEintrag, Filter(WettkampfAnwEintrag, WkAnwesenheit.Id = a.ID))); Remove(WettkampfAnwesenheit, Filter(WettkampfAnwesenheit, Tag.Id = alt.ID)));
+                              ForAll(colWkWeg As alt, ForAll(Filter(WettkampfAnwesenheit, Tag.Id = alt.ID) As a, Remove(WettkampfAnwEintrag, Filter(WettkampfAnwEintrag, WkAnwesenheit.Id = a.ID))); Remove(WettkampfAnwesenheit, Filter(WettkampfAnwesenheit, Tag.Id = alt.ID)));
                               Remove(WettkampfTage, Filter(WettkampfTage, Wettkampf.Id = ctxWk.ID)); Remove(WettkampfLinks, Filter(WettkampfLinks, Wettkampf.Id = ctxWk.ID)); Remove(WettkampfErinnerung, Filter(WettkampfErinnerung, Wettkampf.Id = ctxWk.ID));
                               Remove(WettkampfListe, Filter(WettkampfListe, Wettkampf.Id = ctxWk.ID)); Remove(WettkampfDokumente, Filter(WettkampfDokumente, Wettkampf.Id = ctxWk.ID));
                               LSV07Protokoll.Run("wettkampf.loeschen", "Schwimmen", "Wettkaempfe", Text(ctxWk.ID), ctxWk.Title, "");

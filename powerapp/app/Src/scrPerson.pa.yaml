@@ -383,7 +383,7 @@ Screens:
                                 If(gIstVorstand, Remove(Kontakte, Filter(Kontakte, Person.Id = ctxP.ID)); Remove(Atteste, Filter(Atteste, Person.Id = ctxP.ID)));
                                 LSV07Protokoll.Run("person.loeschen", "Personen", "Personen", Text(ctxP.ID), ctxP.Title, "");
                                 Remove(Personen, ctxP); ClearCollect(colPG, ForAll(PersonGruppe, {PgId: ID, PId: Person.Id, GId: Gruppe.Id, Rolle: Rolle.Value}));
-                            ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID, Rolle = "Trainer"), {GruppeId: GId})); Back()));
+                            ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID && Rolle = "Trainer"), {GruppeId: GId})); Back()));
                               UpdateContext({ctxLoeschFrage: false})
                           Fill: =Farbe.Rot
                           Color: =Farbe.Weiss
@@ -464,7 +464,7 @@ Screens:
                           AccessibleLabel: ="Entfernen"
                           OnSelect: |-
                             =Remove(PersonGruppe, LookUp(PersonGruppe, ID = ThisItem.PgId)); LSV07Protokoll.Run("person.gruppe_weg", "Personen", "PersonGruppe", Text(ctxP.ID), ctxP.Title, Text(ThisItem.GId)); ClearCollect(colPG, ForAll(PersonGruppe, {PgId: ID, PId: Person.Id, GId: Gruppe.Id, Rolle: Rolle.Value}));
-                            ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID, Rolle = "Trainer"), {GruppeId: GId}))
+                            ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID && Rolle = "Trainer"), {GruppeId: GId}))
                 - peGrNeuZ:
                     Control: GroupContainer
                     Variant: AutoLayout
@@ -506,7 +506,7 @@ Screens:
                                 Patch(PersonGruppe, Defaults(PersonGruppe), {Title: "", Person: {Id: ctxP.ID, Value: ctxP.Title}, Gruppe: {Id: peGrNeu.Selected.ID, Value: peGrNeu.Selected.Title}, Rolle: {Value: peRolleNeu.Selected.Value}});
                                 LSV07Protokoll.Run("person.gruppe_zu", "Personen", "PersonGruppe", Text(ctxP.ID), ctxP.Title & " → " & peGrNeu.Selected.Title, peRolleNeu.Selected.Value);
                                 ClearCollect(colPG, ForAll(PersonGruppe, {PgId: ID, PId: Person.Id, GId: Gruppe.Id, Rolle: Rolle.Value}));
-                            ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID, Rolle = "Trainer"), {GruppeId: GId})); Reset(peGrNeu)))
+                            ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID && Rolle = "Trainer"), {GruppeId: GId})); Reset(peGrNeu)))
                           Fill: =Farbe.Primaer
                           Color: =Farbe.Weiss
                           BorderColor: =Farbe.Primaer

@@ -177,7 +177,7 @@ Screens:
                     Control: Gallery
                     Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
                     Properties:
-                      Items: =Filter(Sort(Saisons, Start, SortOrder.Descending), IsBlank(scrSaisonsSuche.Text) || scrSaisonsSuche.Text in ThisRecord.Title || scrSaisonsSuche.Text in Text(ThisRecord.Start, "dd.mm.yyyy") & " – " & Text(ThisRecord.Ende, "dd.mm.yyyy") & If(ThisRecord.Aktiv, " · aktiv", ""))
+                      Items: =Filter(Sort(Saisons, Start, SortOrder.Descending) As _z, IsBlank(scrSaisonsSuche.Text) || scrSaisonsSuche.Text in _z.Title || scrSaisonsSuche.Text in Text(_z.Start, "dd.mm.yyyy") & " – " & Text(_z.Ende, "dd.mm.yyyy") & If(_z.Aktiv, " · aktiv", ""))
                       TemplateSize: =54
                       TemplatePadding: =0
                       Height: =Min(Max(CountRows(Self.AllItems), 1), 10) * 54

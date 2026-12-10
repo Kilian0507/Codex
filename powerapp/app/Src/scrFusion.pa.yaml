@@ -235,7 +235,7 @@ Screens:
                            Patch(Personen, LookUp(Personen, ID = weg.ID), {Aktiv: false, Notizen: "Zusammengeführt in " & bleibt.Title & " (ID " & bleibt.ID & ") am " & Text(Today(), "dd.mm.yyyy")});
                            LSV07Protokoll.Run("person.fusion", "Personen", "Personen", Text(bleibt.ID), bleibt.Title, "aufgelöst: " & weg.Title & " (ID " & weg.ID & ")");
                            ClearCollect(colPG, ForAll(PersonGruppe, {PgId: ID, PId: Person.Id, GId: Gruppe.Id, Rolle: Rolle.Value}));
-                        ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID, Rolle = "Trainer"), {GruppeId: GId}));
+                        ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID && Rolle = "Trainer"), {GruppeId: GId}));
                            Notify("Zusammengeführt. Die aufgelöste Person ist jetzt inaktiv.", NotificationType.Success); UpdateContext({ctxFuFrage: false}); Reset(fuWeg))))
                       Fill: =Farbe.Rot
                       Color: =Farbe.Weiss

@@ -189,7 +189,7 @@ Screens:
                     Control: Gallery
                     Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
                     Properties:
-                      Items: '=Filter(Sort(Filter(Trainingszeiten, IsBlank(tzSaison.Selected) || Saison.Id = tzSaison.Selected.ID), Wochentag), IsBlank(scrTrainingszeitenSuche.Text) || scrTrainingszeitenSuche.Text in ThisRecord.Gruppe.Value || scrTrainingszeitenSuche.Text in LookUp(Table({W: 1, T: "Montag"}, {W: 2, T: "Dienstag"}, {W: 3, T: "Mittwoch"}, {W: 4, T: "Donnerstag"}, {W: 5, T: "Freitag"}, {W: 6, T: "Samstag"}, {W: 7, T: "Sonntag"}), W = ThisRecord.Wochentag).T & " " & ThisRecord.Von & "–" & ThisRecord.Bis & " · " & ThisRecord.Saison.Value)'
+                      Items: '=Filter(Sort(Filter(Trainingszeiten, IsBlank(tzSaison.Selected) || Saison.Id = tzSaison.Selected.ID), Wochentag) As _z, IsBlank(scrTrainingszeitenSuche.Text) || scrTrainingszeitenSuche.Text in _z.Gruppe.Value || scrTrainingszeitenSuche.Text in LookUp(Table({W: 1, T: "Montag"}, {W: 2, T: "Dienstag"}, {W: 3, T: "Mittwoch"}, {W: 4, T: "Donnerstag"}, {W: 5, T: "Freitag"}, {W: 6, T: "Samstag"}, {W: 7, T: "Sonntag"}), W = _z.Wochentag).T & " " & _z.Von & "–" & _z.Bis & " · " & _z.Saison.Value)'
                       TemplateSize: =54
                       TemplatePadding: =0
                       Height: =Min(Max(CountRows(Self.AllItems), 1), 10) * 54

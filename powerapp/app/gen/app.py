@@ -4,7 +4,7 @@ from stil import darf
 
 # Gruppenzugehörigkeiten (klein genug für eine Sammlung; nach Änderungen neu laden)
 LADE_PG = ('ClearCollect(colPG, ForAll(PersonGruppe, {PgId: ID, PId: Person.Id, GId: Gruppe.Id, Rolle: Rolle.Value}));\n'
-           'ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID, Rolle = "Trainer"), {GruppeId: GId}))')
+           'ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID && Rolle = "Trainer"), {GruppeId: GId}))')
 # Wer sieht alle Mannschaften (sonst nur die eigenen — wie im internen Bereich)
 SICHT_ALLE = darf('schwimmen.mannschaft.read_all', 'personen.read')
 from stil import FARBEN

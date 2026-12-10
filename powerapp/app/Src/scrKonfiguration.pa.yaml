@@ -177,7 +177,7 @@ Screens:
                     Control: Gallery
                     Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
                     Properties:
-                      Items: =Filter(Sort(Konfiguration, Title), IsBlank(scrKonfigurationSuche.Text) || scrKonfigurationSuche.Text in ThisRecord.Title || scrKonfigurationSuche.Text in Left(Substitute(ThisRecord.Wert, Char(10), " "), 80))
+                      Items: =Filter(Sort(Konfiguration, Title) As _z, IsBlank(scrKonfigurationSuche.Text) || scrKonfigurationSuche.Text in _z.Title || scrKonfigurationSuche.Text in Left(Substitute(_z.Wert, Char(10), " "), 80))
                       TemplateSize: =54
                       TemplatePadding: =0
                       Height: =Min(Max(CountRows(Self.AllItems), 1), 10) * 54

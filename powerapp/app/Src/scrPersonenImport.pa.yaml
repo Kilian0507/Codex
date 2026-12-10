@@ -226,7 +226,7 @@ Screens:
                                 If(!IsError(e) && !IsBlank(r.Gruppe), Patch(PersonGruppe, Defaults(PersonGruppe), {Title: "", Person: {Id: e.ID, Value: e.Title}, Gruppe: {Id: r.Gruppe.ID, Value: r.Gruppe.Title}, Rolle: {Value: "Sportler"}}))));
                             LSV07Protokoll.Run("personen.import", "Personen", "Personen", "", Text(CountRows(Filter(colImport, Status = "neu"))) & " neu", "Excel-Einfügen");
                             ClearCollect(colPG, ForAll(PersonGruppe, {PgId: ID, PId: Person.Id, GId: Gruppe.Id, Rolle: Rolle.Value}));
-                            ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID, Rolle = "Trainer"), {GruppeId: GId}));
+                            ClearCollect(colMeineGruppen, ForAll(Filter(colPG, PId = gIch.ID && Rolle = "Trainer"), {GruppeId: GId}));
                             Notify(Text(CountRows(Filter(colImport, Status = "neu"))) & " Personen angelegt.", NotificationType.Success); Clear(colImport); Reset(piText)
                           Fill: =Farbe.Gruen
                           Color: =Farbe.Weiss

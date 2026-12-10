@@ -189,7 +189,7 @@ Screens:
                     Control: Gallery
                     Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
                     Properties:
-                      Items: =Filter(Sort(WettkampfMailEmpfaenger, Title), IsBlank(scrWkMailEmpfaengerSuche.Text) || scrWkMailEmpfaengerSuche.Text in ThisRecord.Title || scrWkMailEmpfaengerSuche.Text in If(ThisRecord.Freigabeanfrage, "Freigabe ", "") & If(ThisRecord.ErinnerungMeldeergebnis, "Meldeergebnis ", "") & If(ThisRecord.ErinnerungProtokoll, "Protokoll", ""))
+                      Items: =Filter(Sort(WettkampfMailEmpfaenger, Title) As _z, IsBlank(scrWkMailEmpfaengerSuche.Text) || scrWkMailEmpfaengerSuche.Text in _z.Title || scrWkMailEmpfaengerSuche.Text in If(_z.Freigabeanfrage, "Freigabe ", "") & If(_z.ErinnerungMeldeergebnis, "Meldeergebnis ", "") & If(_z.ErinnerungProtokoll, "Protokoll", ""))
                       TemplateSize: =54
                       TemplatePadding: =0
                       Height: =Min(Max(CountRows(Self.AllItems), 1), 10) * 54
