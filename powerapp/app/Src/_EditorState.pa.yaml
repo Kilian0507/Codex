@@ -33,6 +33,9 @@ EditorState:
     - scrTPVollbild
     - scrTPPlanung
     - scrTPVorlagen
+    - scrAbrechnung
+    - scrAbrDetail
+    - scrAbrVerwaltung
     - scrPersonen
     - scrPerson
     - scrPersonenImport

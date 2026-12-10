@@ -1,0 +1,1091 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrAbrDetail:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: |-
+        =UpdateContext({ctxAbrFrage: false, ctxAbrLoesch: false});
+        If((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]), With({von: Date(ctxAbr.Jahr, (Value(Right(ctxAbr.Quartal.Value, 1)) - 1) * 3 + 1, 1), bis: DateAdd(Date(ctxAbr.Jahr, Value(Right(ctxAbr.Quartal.Value, 1)) * 3 + 1, 1), -1, TimeUnit.Days), sp: ctxAbr.Bereich.Value},
+          ClearCollect(colAbrAnw, ForAll(Filter(AnwesenheitEintrag, Person.Id = gIch.ID && Rolle.Value = "Trainer" && Status.Value = "anwesend" && Created >= von) As e,
+            With({s: LookUp(Anwesenheit, ID = e.Anwesenheit.Id)}, {AnwId: s.ID, Datum: s.Datum, GId: s.Gruppe.Id, Gruppe: s.Gruppe.Value, ZId: s.Trainingszeit.Id, Aus: s.Ausgefallen})));
+          RemoveIf(colAbrAnw, Datum < von || Datum > bis || Aus || LookUp(colGruppen, ID = GId).Sparte.Value <> sp);
+          ClearCollect(colAbrDa, Filter(AbrTrainingstage, Abrechnung.Id = ctxAbr.ID));
+          ForAll(Filter(colAbrAnw, !(AnwId in ForAll(colAbrDa, Anwesenheit.Id))) As a, With({z: LookUp(Trainingszeiten, ID = a.ZId)},
+            Patch(AbrTrainingstage, Defaults(AbrTrainingstage), {Title: a.Gruppe, Abrechnung: {Id: ctxAbr.ID, Value: ""}, Datum: a.Datum, Stunden: IfError(DateDiff(TimeValue(z.Von), TimeValue(z.Bis), TimeUnit.Minutes) / 60, 0), StundenPlan: IfError(DateDiff(TimeValue(z.Von), TimeValue(z.Bis), TimeUnit.Minutes) / 60, 0),
+              Quelle: {Value: If(a.GId in Filter(colPG, PId = gIch.ID && Rolle = "Trainer").GId, "anwesenheit", "springer")}, Anwesenheit: {Id: a.AnwId, Value: ""}, Vorbereitung: false, Geloescht: false})));
+          ForAll(Filter(Springer, Person.Id = gIch.ID && Datum >= von && Datum <= bis) As s, With({z: LookUp(Trainingszeiten, ID = s.Trainingszeit.Id)},
+            If(LookUp(colGruppen, ID = z.Gruppe.Id).Sparte.Value = sp && IsBlank(LookUp(colAbrDa, Datum = s.Datum && Title = z.Gruppe.Value)) && IsBlank(LookUp(colAbrAnw, Datum = s.Datum && GId = z.Gruppe.Id)) &&
+               IsBlank(LookUp(Trainingsausfall, Trainingszeit.Id = z.ID && Datum = s.Datum)),
+              Patch(AbrTrainingstage, Defaults(AbrTrainingstage), {Title: z.Gruppe.Value, Abrechnung: {Id: ctxAbr.ID, Value: ""}, Datum: s.Datum, Stunden: IfError(DateDiff(TimeValue(z.Von), TimeValue(z.Bis), TimeUnit.Minutes) / 60, 0), StundenPlan: IfError(DateDiff(TimeValue(z.Von), TimeValue(z.Bis), TimeUnit.Minutes) / 60, 0),
+                Quelle: {Value: "springer"}, Vorbereitung: false, Geloescht: false, Begruendung: "Springer-Einsatz (automatisch)"}))));
+          ForAll(Filter(colAbrDa, Quelle.Value = "anwesenheit" && !Geloescht && !IsBlank(Anwesenheit.Id) && !(Anwesenheit.Id in colAbrAnw.AnwId)) As alt, Remove(AbrTrainingstage, alt));
+          If(sp = "Schwimmen",
+            ClearCollect(colAbrWDa, Filter(AbrWettkampf, Abrechnung.Id = ctxAbr.ID));
+            ForAll(Filter(WettkampfAnwEintrag, Person.Id = gIch.ID && Rolle.Value = "Trainer" && Status.Value = "anwesend" && Created >= von) As e,
+              With({wa: LookUp(WettkampfAnwesenheit, ID = e.WkAnwesenheit.Id)}, With({tg: LookUp(WettkampfTage, ID = wa.Tag.Id)}, With({wk: LookUp(Wettkaempfe, ID = tg.Wettkampf.Id)},
+                If(tg.Datum >= von && tg.Datum <= bis && IsBlank(LookUp(colAbrWDa, WettkampfTag.Id = tg.ID)),
+                  With({n: If(Coalesce(e.Abschnitte, 0) > 0, e.Abschnitte, Max(1, Coalesce(tg.AbschnittePlan, 1))), pa: If(Coalesce(wk.Pauschale, 0) > 0, wk.Pauschale, IfError(Value(LookUp(gKonfig, Schluessel = "wk_pauschale").Wert), 25))},
+                    Patch(AbrWettkampf, Defaults(AbrWettkampf), {Title: wk.Title, Abrechnung: {Id: ctxAbr.ID, Value: ""}, WettkampfTag: {Id: tg.ID, Value: ""}, Gruppe: {Id: wa.Gruppe.Id, Value: ""}, Datum: tg.Datum, Abschnitte: n, Pauschale: pa, Betrag: Round(n * pa, 2), Quelle: "anwesenheit", Geloescht: false}))))))))));
+        Set(gAbrBankAktiv, LookUp(TrainerBank, Person.Id = ctxAbr.Person.Id).VorbereitungAktiv);
+        ClearCollect(colAbrT, Sort(Filter(AbrTrainingstage, Abrechnung.Id = ctxAbr.ID && !Geloescht), Datum));
+        ClearCollect(colAbrW, Sort(Filter(AbrWettkampf, Abrechnung.Id = ctxAbr.ID && !Geloescht), Datum));
+        ClearCollect(colAbrK, Sort(Filter(AbrKilometer, Abrechnung.Id = ctxAbr.ID), Datum));
+        ClearCollect(colAbrS, Sort(Filter(AbrSonder, Abrechnung.Id = ctxAbr.ID && !Geloescht), Datum));
+        Set(gAbrSatz, LookUp(TrainerBank, Person.Id = ctxAbr.Person.Id).Stundensatz);
+        Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+          {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+           SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)}))
+    Children:
+    - scrAbrDetailRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrAbrDetailKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrAbrDetailMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrAbrDetailZurueck:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.ChevronLeft
+                  Color: =Farbe.Weiss
+                  Width: =40
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Back()
+                  Tooltip: ="Zurück"
+                  AccessibleLabel: ="Zurück"
+            - scrAbrDetailTitel:
+                Control: Label
+                Properties:
+                  Text: ="Abrechnung"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrAbrDetailGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrAbrDetailGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrAbrDetailWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrAbrDetailInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - adKopfK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(adT.Visible, adT.Height + 8, 0) + If(adStatus.Visible, adStatus.Height + 8, 0) + If(adRueck.Visible, adRueck.Height + 8, 0) + If(adS1.Visible, adS1.Height + 8, 0) + If(adS2.Visible, adS2.Height + 8, 0) + If(adS3.Visible, adS3.Height + 8, 0) + If(adS4.Visible, adS4.Height + 8, 0) + If(adS5.Visible, adS5.Height + 8, 0) + If(adGesamt.Visible, adGesamt.Height + 8, 0) + If(adKn.Visible, adKn.Height + 8, 0) - 8
+                Children:
+                - adT:
+                    Control: Label
+                    Properties:
+                      Text: =ctxAbr.Person.Value & " · " & ctxAbr.Bereich.Value & " " & ctxAbr.Quartal.Value & " " & ctxAbr.Jahr
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - adStatus:
+                    Control: Label
+                    Properties:
+                      Text: '="Status: " & ctxAbr.Status.Value & If(ctxAbr.Archiviert, " · archiviert", "") & If(IsBlank(ctxAbr.EingereichtAm), "", " · eingereicht am " & Text(ctxAbr.EingereichtAm, "dd.mm.yyyy"))'
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                - adRueck:
+                    Control: Label
+                    Properties:
+                      Text: '="Zurückgegeben: " & ctxAbr.Rueckgabegrund'
+                      Color: =Farbe.Gelb
+                      Fill: =Farbe.GelbHell
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =8
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                      Visible: =ctxAbr.Status.Value = "zurueckgegeben" && !IsBlank(ctxAbr.Rueckgabegrund)
+                - adS1:
+                    Control: Label
+                    Properties:
+                      Text: '="Training: " & Text(gAbrSum.TrStd, "0.##", "de-DE") & " Std. · " & Text(gAbrSum.TrEuro, "#,##0.00 €", "de-DE")'
+                      Size: =13
+                      Color: =Farbe.Text
+                      Height: =24
+                      Width: =Parent.Width - 32
+                - adS2:
+                    Control: Label
+                    Properties:
+                      Text: '="Vorbereitung: " & Text(gAbrSum.VbStd, "0.##", "de-DE") & " Std. · " & Text(gAbrSum.VbEuro, "#,##0.00 €", "de-DE")'
+                      Size: =13
+                      Color: =Farbe.Text
+                      Height: =24
+                      Width: =Parent.Width - 32
+                - adS3:
+                    Control: Label
+                    Properties:
+                      Text: '="Wettkämpfe: " & Text(gAbrSum.WkEuro, "#,##0.00 €", "de-DE")'
+                      Size: =13
+                      Color: =Farbe.Text
+                      Height: =24
+                      Width: =Parent.Width - 32
+                - adS4:
+                    Control: Label
+                    Properties:
+                      Text: '="Fahrtkosten: " & Text(gAbrSum.KmEuro, "#,##0.00 €", "de-DE")'
+                      Size: =13
+                      Color: =Farbe.Text
+                      Height: =24
+                      Width: =Parent.Width - 32
+                - adS5:
+                    Control: Label
+                    Properties:
+                      Text: '="Sonstiges: " & Text(gAbrSum.SoStd, "0.##", "de-DE") & " Std. · " & Text(gAbrSum.SoEuro, "#,##0.00 €", "de-DE")'
+                      Size: =13
+                      Color: =Farbe.Text
+                      Height: =24
+                      Width: =Parent.Width - 32
+                - adGesamt:
+                    Control: Label
+                    Properties:
+                      Text: '="Gesamt: " & Text(Coalesce(ctxAbr.GesamtFest, gAbrSum.Gesamt), "#,##0.00 €", "de-DE") & " (Stundensatz " & Text(gAbrSum.Satz, "#,##0.00 €", "de-DE") & If(IsBlank(ctxAbr.SatzFest), "", ", festgeschrieben") & ")"'
+                      Size: =15
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      Height: =28
+                      Width: =Parent.Width - 32
+                - adKn:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(adEinreichen.Visible, adEinreichen.Height, 0), If(adLoeschen.Visible, adLoeschen.Height, 0), If(adDruck.Visible, adDruck.Height, 0))
+                    Children:
+                    - adEinreichen:
+                        Control: Button
+                        Properties:
+                          Text: =If(ctxAbrFrage, "Wirklich einreichen?", "Einreichen")
+                          OnSelect: |-
+                            =If(gAbrSum.Satz <= 0, Notify("Für Sie ist noch kein Stundensatz hinterlegt — bitte die Verwaltung fragen.", NotificationType.Warning),
+                              If(!ctxAbrFrage, UpdateContext({ctxAbrFrage: true}),
+                                UpdateContext({ctxAbr: Patch(Abrechnungen, ctxAbr, {Status: {Value: "eingereicht"}, EingereichtAm: Now(), SatzFest: gAbrSum.Satz, GesamtFest: gAbrSum.Gesamt}), ctxAbrFrage: false});
+                                LSV07Protokoll.Run("abrechnung.einreichen", "Abrechnung", "Abrechnungen", Text(ctxAbr.ID), ctxAbr.Quartal.Value & " " & ctxAbr.Jahr, Text(gAbrSum.Gesamt));
+                                If(!IsBlank(LookUp(gKonfig, Schluessel = "mail_schwimmwart").Wert) && LookUp(gKonfig, Schluessel = "mail_abr_schwimmwart").Wert <> "0", IfError(Office365Outlook.SendEmailV2(LookUp(gKonfig, Schluessel = "mail_schwimmwart").Wert, "Neue Abrechnung eingereicht – " & gIch.Title, Substitute(EncodeHTML("Hallo," & Char(10) & Char(10) & gIch.Title & " hat die Abrechnung für " & ctxAbr.Bereich.Value & " " & ctxAbr.Quartal.Value & " " & ctxAbr.Jahr & " eingereicht." & Char(10) & Char(10) & "Bitte in der App unter Abrechnung – Verwaltung prüfen."), Char(10), "<br>")), Notify("Mail konnte nicht gesendet werden.", NotificationType.Warning)));
+                                Notify("Eingereicht.", NotificationType.Success)))
+                          Fill: =Farbe.Gruen
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Gruen
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Gruen, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =170
+                          Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update")))) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.einreichen")))
+                    - adLoeschen:
+                        Control: Button
+                        Properties:
+                          Text: =If(ctxAbrLoesch, "Wirklich löschen?", "Löschen")
+                          OnSelect: |-
+                            =If(!ctxAbrLoesch, UpdateContext({ctxAbrLoesch: true}),
+                              Remove(AbrTrainingstage, Filter(AbrTrainingstage, Abrechnung.Id = ctxAbr.ID)); Remove(AbrKilometer, Filter(AbrKilometer, Abrechnung.Id = ctxAbr.ID)); Remove(AbrWettkampf, Filter(AbrWettkampf, Abrechnung.Id = ctxAbr.ID)); Remove(AbrSonder, Filter(AbrSonder, Abrechnung.Id = ctxAbr.ID));
+                              LSV07Protokoll.Run("abrechnung.loeschen", "Abrechnung", "Abrechnungen", Text(ctxAbr.ID), ctxAbr.Quartal.Value & " " & ctxAbr.Jahr, ""); Remove(Abrechnungen, ctxAbr); Back())
+                          Fill: =Farbe.Rot
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Rot
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Rot, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =150
+                          Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update")))) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.delete")))
+                    - adDruck:
+                        Control: Button
+                        Properties:
+                          Text: ="Drucken / PDF"
+                          OnSelect: =Print()
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =140
+            - adWartK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =(!(ctxAbr.Person.Id = gIch.ID) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.genehmigen")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.zurueckgeben")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.kasse.bezahlt"))))
+                  Height: =14 + 14 + If(adWartT.Visible, adWartT.Height + 8, 0) + If(adGrund.Visible, adGrund.Height + 8, 0) + If(adWartKn.Visible, adWartKn.Height + 8, 0) + If(adVerlauf.Visible, adVerlauf.Height + 8, 0) - 8
+                Children:
+                - adWartT:
+                    Control: Label
+                    Properties:
+                      Text: ="Prüfung durch die Verwaltung"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - adGrund:
+                    Control: TextInput
+                    Properties:
+                      Default: =""
+                      HintText: ="Grund für die Rückgabe"
+                      Width: =Min(Parent.Width - 32, 480)
+                      Height: =36
+                - adWartKn:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(adGenehmigen.Visible, adGenehmigen.Height, 0), If(adZurueck.Visible, adZurueck.Height, 0), If(adBezahlt.Visible, adBezahlt.Height, 0), If(adArchiv.Visible, adArchiv.Height, 0))
+                    Children:
+                    - adGenehmigen:
+                        Control: Button
+                        Properties:
+                          Text: ="Genehmigen"
+                          OnSelect: |-
+                            =If(ctxAbr.Status.Value <> "eingereicht", Notify("Genehmigt werden kann nur eine eingereichte Abrechnung.", NotificationType.Warning),
+                              UpdateContext({ctxAbr: Patch(Abrechnungen, ctxAbr, {Status: {Value: "genehmigt"}, SatzFest: gAbrSum.Satz, GesamtFest: gAbrSum.Gesamt})}); Patch(AbrPruefung, Defaults(AbrPruefung), {Title: "", AbrechnungID: ctxAbr.ID, Person: {Id: ctxAbr.Person.Id, Value: ctxAbr.Person.Value}, Vorgang: {Value: "genehmigt"}, Betrag: gAbrSum.Gesamt, Durch: {Claims: "i:0#.f|membership|" & Lower(User().Email), DisplayName: "", Email: User().Email, Department: "", JobTitle: "", Picture: ""}, Grund: ""});
+                              LSV07Protokoll.Run("abrechnung.genehmigen", "Abrechnung", "Abrechnungen", Text(ctxAbr.ID), ctxAbr.Person.Value & " " & ctxAbr.Quartal.Value & " " & ctxAbr.Jahr, Text(gAbrSum.Gesamt));
+                              If(!IsBlank(LookUp(gKonfig, Schluessel = "mail_kassenwart").Wert) && LookUp(gKonfig, Schluessel = "mail_abr_kassenwart").Wert <> "0", IfError(Office365Outlook.SendEmailV2(LookUp(gKonfig, Schluessel = "mail_kassenwart").Wert, "Abrechnung genehmigt – " & ctxAbr.Person.Value, Substitute(EncodeHTML("Hallo," & Char(10) & Char(10) & "die Abrechnung von " & ctxAbr.Person.Value & " für " & ctxAbr.Quartal.Value & " " & ctxAbr.Jahr & " wurde genehmigt: " & Text(gAbrSum.Gesamt, "#,##0.00 €", "de-DE") & "."), Char(10), "<br>")), Notify("Mail konnte nicht gesendet werden.", NotificationType.Warning)));
+                              If(!IsBlank(LookUp(Personen, ID = ctxAbr.Person.Id).Konto.Email) && LookUp(gKonfig, Schluessel = "mail_abr_trainer").Wert <> "0", IfError(Office365Outlook.SendEmailV2(LookUp(Personen, ID = ctxAbr.Person.Id).Konto.Email, "Ihre Abrechnung wurde genehmigt", Substitute(EncodeHTML("Hallo," & Char(10) & Char(10) & "Ihre Abrechnung für " & ctxAbr.Quartal.Value & " " & ctxAbr.Jahr & " wurde genehmigt."), Char(10), "<br>")), Notify("Mail konnte nicht gesendet werden.", NotificationType.Warning)));
+                              Notify("Genehmigt.", NotificationType.Success))
+                          Fill: =Farbe.Gruen
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Gruen
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Gruen, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =130
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.genehmigen")))
+                    - adZurueck:
+                        Control: Button
+                        Properties:
+                          Text: ="Zurückgeben"
+                          OnSelect: |-
+                            =If(IsBlank(Trim(adGrund.Text)), Notify("Bitte einen Grund angeben.", NotificationType.Warning),
+                              !(ctxAbr.Status.Value in ["eingereicht", "genehmigt"]), Notify("Zurückgeben lässt sich nur eine eingereichte oder genehmigte Abrechnung.", NotificationType.Warning),
+                              UpdateContext({ctxAbr: Patch(Abrechnungen, ctxAbr, {Status: {Value: "zurueckgegeben"}, Rueckgabegrund: adGrund.Text, SatzFest: Blank(), GesamtFest: Blank()})}); Patch(AbrPruefung, Defaults(AbrPruefung), {Title: "", AbrechnungID: ctxAbr.ID, Person: {Id: ctxAbr.Person.Id, Value: ctxAbr.Person.Value}, Vorgang: {Value: "zurueckgegeben"}, Betrag: gAbrSum.Gesamt, Durch: {Claims: "i:0#.f|membership|" & Lower(User().Email), DisplayName: "", Email: User().Email, Department: "", JobTitle: "", Picture: ""}, Grund: adGrund.Text});
+                              LSV07Protokoll.Run("abrechnung.zurueckgeben", "Abrechnung", "Abrechnungen", Text(ctxAbr.ID), ctxAbr.Person.Value, adGrund.Text);
+                              If(!IsBlank(LookUp(Personen, ID = ctxAbr.Person.Id).Konto.Email) && LookUp(gKonfig, Schluessel = "mail_abr_trainer").Wert <> "0", IfError(Office365Outlook.SendEmailV2(LookUp(Personen, ID = ctxAbr.Person.Id).Konto.Email, "Ihre Abrechnung wurde zurückgegeben", Substitute(EncodeHTML("Hallo," & Char(10) & Char(10) & "Ihre Abrechnung für " & ctxAbr.Quartal.Value & " " & ctxAbr.Jahr & " wurde zurückgegeben." & Char(10) & "Grund: " & adGrund.Text), Char(10), "<br>")), Notify("Mail konnte nicht gesendet werden.", NotificationType.Warning)));
+                              Reset(adGrund); Notify("Zurückgegeben.", NotificationType.Success))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =130
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.zurueckgeben")))
+                    - adBezahlt:
+                        Control: Button
+                        Properties:
+                          Text: =If(ctxAbr.Status.Value = "bezahlt", "Bezahlt zurücknehmen", "Als bezahlt markieren")
+                          OnSelect: |-
+                            =If(ctxAbr.Status.Value = "bezahlt", UpdateContext({ctxAbr: Patch(Abrechnungen, ctxAbr, {Status: {Value: "genehmigt"}})}); LSV07Protokoll.Run("abrechnung.bezahlt_zurueck", "Abrechnung", "Abrechnungen", Text(ctxAbr.ID), ctxAbr.Person.Value, ""),
+                              ctxAbr.Status.Value <> "genehmigt", Notify("Als bezahlt gilt nur eine genehmigte Abrechnung.", NotificationType.Warning),
+                              UpdateContext({ctxAbr: Patch(Abrechnungen, ctxAbr, {Status: {Value: "bezahlt"}})}); Patch(AbrPruefung, Defaults(AbrPruefung), {Title: "", AbrechnungID: ctxAbr.ID, Person: {Id: ctxAbr.Person.Id, Value: ctxAbr.Person.Value}, Vorgang: {Value: "bezahlt"}, Betrag: Coalesce(ctxAbr.GesamtFest, gAbrSum.Gesamt), Durch: {Claims: "i:0#.f|membership|" & Lower(User().Email), DisplayName: "", Email: User().Email, Department: "", JobTitle: "", Picture: ""}, Grund: ""});
+                              LSV07Protokoll.Run("abrechnung.bezahlt", "Abrechnung", "Abrechnungen", Text(ctxAbr.ID), ctxAbr.Person.Value, "");
+                              If(!IsBlank(LookUp(Personen, ID = ctxAbr.Person.Id).Konto.Email) && LookUp(gKonfig, Schluessel = "mail_abr_trainer").Wert <> "0", IfError(Office365Outlook.SendEmailV2(LookUp(Personen, ID = ctxAbr.Person.Id).Konto.Email, "Ihre Abrechnung wurde bezahlt", Substitute(EncodeHTML("Hallo," & Char(10) & Char(10) & "Ihre Abrechnung für " & ctxAbr.Quartal.Value & " " & ctxAbr.Jahr & " wurde überwiesen."), Char(10), "<br>")), Notify("Mail konnte nicht gesendet werden.", NotificationType.Warning))))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =200
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.kasse.bezahlt")))
+                    - adArchiv:
+                        Control: Button
+                        Properties:
+                          Text: =If(ctxAbr.Archiviert, "Zurückholen", "Archivieren")
+                          OnSelect: |-
+                            =UpdateContext({ctxAbr: Patch(Abrechnungen, ctxAbr, {Archiviert: !ctxAbr.Archiviert})}); If(ctxAbr.Archiviert, Patch(AbrPruefung, Defaults(AbrPruefung), {Title: "", AbrechnungID: ctxAbr.ID, Person: {Id: ctxAbr.Person.Id, Value: ctxAbr.Person.Value}, Vorgang: {Value: "archiviert"}, Betrag: gAbrSum.Gesamt, Durch: {Claims: "i:0#.f|membership|" & Lower(User().Email), DisplayName: "", Email: User().Email, Department: "", JobTitle: "", Picture: ""}, Grund: ""}));
+                            LSV07Protokoll.Run(If(ctxAbr.Archiviert, "abrechnung.archivieren", "abrechnung.zurueckholen"), "Abrechnung", "Abrechnungen", Text(ctxAbr.ID), ctxAbr.Person.Value, "")
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =130
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.genehmigen")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.kasse.bezahlt")))
+                - adVerlauf:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Sort(Filter(AbrPruefung, AbrechnungID = ctxAbr.ID), Created, SortOrder.Descending)
+                      TemplateSize: =28
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 28
+                    Children:
+                    - adVerlaufT:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.Created, "dd.mm.yyyy hh:mm") & " · " & ThisItem.Vorgang.Value & " · " & ThisItem.Durch.DisplayName & " · " & Text(ThisItem.Betrag, "#,##0.00 €", "de-DE") & If(IsBlank(ThisItem.Grund), "", " · " & ThisItem.Grund)
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          X: =0
+                          Y: =0
+                          Width: =Parent.TemplateWidth
+                          Height: =28
+            - adTageK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(adTageT.Visible, adTageT.Height + 8, 0) + If(adTage.Visible, adTage.Height + 8, 0) + If(adNeu.Visible, adNeu.Height + 8, 0) - 8
+                Children:
+                - adTageT:
+                    Control: Label
+                    Properties:
+                      Text: ="Trainingstage (" & CountRows(colAbrT) & ")"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - adTage:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =colAbrT
+                      TemplateSize: =40
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 40
+                    Children:
+                    - adTD:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.Datum, "ddd dd.mm.", "de-DE") & " · " & ThisItem.Title & If(ThisItem.Quelle.Value = "springer", " (Springer)", ThisItem.Quelle.Value = "manuell", " (von Hand)", "")
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =8
+                          Y: =0
+                          Width: =Parent.TemplateWidth - 270
+                          Height: =40
+                    - adTStd:
+                        Control: TextInput
+                        Properties:
+                          Default: =Text(ThisItem.Stunden, "0.##", "de-DE")
+                          X: =Parent.TemplateWidth - 260
+                          Y: =4
+                          Width: =60
+                          Height: =32
+                          DisplayMode: =If(((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update")))), DisplayMode.Edit, DisplayMode.View)
+                          OnChange: |-
+                            =With({n: IfError(Value(adTStd.Text, "de-DE"), ThisItem.Stunden)}, Patch(AbrTrainingstage, LookUp(AbrTrainingstage, ID = ThisItem.ID), {Stunden: n}); Patch(colAbrT, ThisItem, {Stunden: n}); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)})))
+                    - adTStdL:
+                        Control: Label
+                        Properties:
+                          Text: =If(!IsBlank(ThisItem.StundenPlan) && Abs(ThisItem.Stunden - ThisItem.StundenPlan) >= 0.005, "Plan " & Text(ThisItem.StundenPlan, "0.##", "de-DE"), "Std.")
+                          Size: =11
+                          Color: =Farbe.TextGrau
+                          X: =Parent.TemplateWidth - 196
+                          Y: =4
+                          Width: =60
+                          Height: =32
+                    - adTVorb:
+                        Control: CheckBox
+                        Properties:
+                          Text: ="Vorb."
+                          Default: =ThisItem.Vorbereitung
+                          X: =Parent.TemplateWidth - 132
+                          Y: =4
+                          Width: =80
+                          Height: =32
+                          Visible: =Coalesce(gAbrBankAktiv, false) || ThisItem.Vorbereitung
+                          DisplayMode: =If(((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update")))), DisplayMode.Edit, DisplayMode.Disabled)
+                          OnCheck: |-
+                            =Patch(AbrTrainingstage, LookUp(AbrTrainingstage, ID = ThisItem.ID), {Vorbereitung: true}); Patch(colAbrT, ThisItem, {Vorbereitung: true}); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)}))
+                          OnUncheck: |-
+                            =Patch(AbrTrainingstage, LookUp(AbrTrainingstage, ID = ThisItem.ID), {Vorbereitung: false}); Patch(colAbrT, ThisItem, {Vorbereitung: false}); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)}))
+                    - adTWeg:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trash
+                          Color: =Farbe.Rot
+                          X: =Parent.TemplateWidth - 40
+                          Y: =6
+                          Width: =28
+                          Height: =28
+                          Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update"))))
+                          AccessibleLabel: ="Trainingstag entfernen"
+                          OnSelect: |-
+                            =If(ThisItem.Quelle.Value = "manuell", Remove(AbrTrainingstage, LookUp(AbrTrainingstage, ID = ThisItem.ID)), Patch(AbrTrainingstage, LookUp(AbrTrainingstage, ID = ThisItem.ID), {Geloescht: true})); RemoveIf(colAbrT, ID = ThisItem.ID); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)}))
+                - adNeu:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update"))))
+                      Height: =0 + 0 + Max(If(adNDatum.Visible, adNDatum.Height, 0), If(adNGruppe.Visible, adNGruppe.Height, 0), If(adNStd.Visible, adNStd.Height, 0), If(adNGrund.Visible, adNGrund.Height, 0), If(adNPlus.Visible, adNPlus.Height, 0))
+                    Children:
+                    - adNDatum:
+                        Control: DatePicker
+                        Properties:
+                          DefaultDate: =Today()
+                          Width: =150
+                          Height: =36
+                          Format: =DateTimeFormat.ShortDate
+                    - adNGruppe:
+                        Control: ComboBox
+                        Properties:
+                          Items: =Filter(colGruppen, Sparte.Value = ctxAbr.Bereich.Value)
+                          DisplayFields: =["Title"]
+                          SearchFields: =["Title"]
+                          SelectMultiple: =false
+                          IsSearchable: =false
+                          InputTextPlaceholder: ="Mannschaft"
+                          Width: =180
+                          Height: =36
+                    - adNStd:
+                        Control: TextInput
+                        Properties:
+                          Default: =""
+                          HintText: ="Std."
+                          Width: =60
+                          Height: =36
+                    - adNGrund:
+                        Control: TextInput
+                        Properties:
+                          Default: =""
+                          HintText: ="Begründung"
+                          Width: =200
+                          Height: =36
+                    - adNPlus:
+                        Control: Button
+                        Properties:
+                          Text: ="Hinzufügen"
+                          OnSelect: |-
+                            =If(IsBlank(adNDatum.SelectedDate) || IfError(Value(adNStd.Text, "de-DE"), 0) <= 0 || IsBlank(Trim(adNGrund.Text)), Notify("Datum, Stunden und Begründung angeben.", NotificationType.Warning),
+                              Collect(colAbrT, Patch(AbrTrainingstage, Defaults(AbrTrainingstage), {Title: Coalesce(adNGruppe.Selected.Title, ""), Abrechnung: {Id: ctxAbr.ID, Value: ""}, Datum: adNDatum.SelectedDate, Stunden: Value(adNStd.Text, "de-DE"), Quelle: {Value: "manuell"}, Begruendung: adNGrund.Text, Vorbereitung: false, Geloescht: false}));
+                              Reset(adNStd); Reset(adNGrund); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)})))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+            - adWkK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =ctxAbr.Bereich.Value = "Schwimmen"
+                  Height: =14 + 14 + If(adWkT2.Visible, adWkT2.Height + 8, 0) + If(adWk.Visible, adWk.Height + 8, 0) + If(adWkH.Visible, adWkH.Height + 8, 0) - 8
+                Children:
+                - adWkT2:
+                    Control: Label
+                    Properties:
+                      Text: ="Wettkämpfe"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - adWk:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =colAbrW
+                      TemplateSize: =40
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 40
+                    Children:
+                    - adWkT:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.Datum, "dd.mm.") & " · " & ThisItem.Title
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =8
+                          Y: =0
+                          Width: =Parent.TemplateWidth - 260
+                          Height: =40
+                    - adWkN:
+                        Control: TextInput
+                        Properties:
+                          Default: =Text(ThisItem.Abschnitte)
+                          Format: =TextFormat.Number
+                          X: =Parent.TemplateWidth - 250
+                          Y: =4
+                          Width: =50
+                          Height: =32
+                          DisplayMode: =If(((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update")))), DisplayMode.Edit, DisplayMode.View)
+                          OnChange: |-
+                            =With({n: Max(0, Min(9, IfError(Value(adWkN.Text), ThisItem.Abschnitte)))}, Patch(AbrWettkampf, LookUp(AbrWettkampf, ID = ThisItem.ID), {Abschnitte: n, Betrag: Round(n * ThisItem.Pauschale, 2)}); Patch(colAbrW, ThisItem, {Abschnitte: n, Betrag: Round(n * ThisItem.Pauschale, 2)}); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)})))
+                    - adWkL:
+                        Control: Label
+                        Properties:
+                          Text: ="× " & Text(ThisItem.Pauschale, "#,##0.00 €", "de-DE")
+                          Size: =11
+                          Color: =Farbe.TextGrau
+                          X: =Parent.TemplateWidth - 196
+                          Y: =4
+                          Width: =70
+                          Height: =32
+                    - adWkB:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.Betrag, "#,##0.00 €", "de-DE")
+                          Size: =13
+                          Align: =Align.Right
+                          Color: =Farbe.Text
+                          X: =Parent.TemplateWidth - 124
+                          Y: =0
+                          Width: =80
+                          Height: =40
+                    - adWkWeg:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trash
+                          Color: =Farbe.Rot
+                          X: =Parent.TemplateWidth - 40
+                          Y: =6
+                          Width: =28
+                          Height: =28
+                          Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update"))))
+                          AccessibleLabel: ="Wettkampf entfernen"
+                          OnSelect: |-
+                            =Patch(AbrWettkampf, LookUp(AbrWettkampf, ID = ThisItem.ID), {Geloescht: true}); RemoveIf(colAbrW, ID = ThisItem.ID); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)}))
+                - adWkH:
+                    Control: Label
+                    Properties:
+                      Text: ="Kommen aus der Wettkampf-Anwesenheit (Trainer „da“)."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+            - adKmK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(adKmT2.Visible, adKmT2.Height + 8, 0) + If(adKm.Visible, adKm.Height + 8, 0) + If(adKmNeu.Visible, adKmNeu.Height + 8, 0) - 8
+                Children:
+                - adKmT2:
+                    Control: Label
+                    Properties:
+                      Text: ="Fahrtkosten"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - adKm:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =colAbrK
+                      TemplateSize: =40
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 40
+                    Children:
+                    - adKmT:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.Datum, "dd.mm.") & " · " & ThisItem.Title & " · " & Text(ThisItem.Km, "0.#", "de-DE") & " km"
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =8
+                          Y: =0
+                          Width: =Parent.TemplateWidth - 150
+                          Height: =40
+                    - adKmB:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.Betrag, "#,##0.00 €", "de-DE")
+                          Size: =13
+                          Align: =Align.Right
+                          Color: =Farbe.Text
+                          X: =Parent.TemplateWidth - 140
+                          Y: =0
+                          Width: =90
+                          Height: =40
+                    - adKmWeg:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trash
+                          Color: =Farbe.Rot
+                          X: =Parent.TemplateWidth - 40
+                          Y: =6
+                          Width: =28
+                          Height: =28
+                          Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update"))))
+                          AccessibleLabel: ="Fahrt entfernen"
+                          OnSelect: |-
+                            =Remove(AbrKilometer, LookUp(AbrKilometer, ID = ThisItem.ID)); RemoveIf(colAbrK, ID = ThisItem.ID); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)}))
+                - adKmNeu:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update"))))
+                      Height: =0 + 0 + Max(If(adKmDatum.Visible, adKmDatum.Height, 0), If(adKmBeschr.Visible, adKmBeschr.Height, 0), If(adKmEin.Visible, adKmEin.Height, 0), If(adKmTage.Visible, adKmTage.Height, 0), If(adKmPlus.Visible, adKmPlus.Height, 0))
+                    Children:
+                    - adKmDatum:
+                        Control: DatePicker
+                        Properties:
+                          DefaultDate: =Today()
+                          Width: =150
+                          Height: =36
+                          Format: =DateTimeFormat.ShortDate
+                    - adKmBeschr:
+                        Control: TextInput
+                        Properties:
+                          Default: =""
+                          HintText: ="Wohin / wofür"
+                          Width: =200
+                          Height: =36
+                    - adKmEin:
+                        Control: TextInput
+                        Properties:
+                          Default: =""
+                          HintText: ="km einfach"
+                          Width: =90
+                          Height: =36
+                    - adKmTage:
+                        Control: TextInput
+                        Properties:
+                          Default: ="1"
+                          Format: =TextFormat.Number
+                          HintText: ="Tage"
+                          Width: =60
+                          Height: =36
+                    - adKmPlus:
+                        Control: Button
+                        Properties:
+                          Text: ="Hinzufügen"
+                          OnSelect: |-
+                            =With({e: IfError(Value(adKmEin.Text, "de-DE"), 0), tg: Max(1, IfError(Value(adKmTage.Text), 1)), satz: IfError(Value(LookUp(gKonfig, Schluessel = "km_satz").Wert, "en-US"), 0.30), mn: IfError(Value(LookUp(gKonfig, Schluessel = "km_min").Wert, "en-US"), 0)},
+                              If(IsBlank(adKmDatum.SelectedDate) || e <= 0, Notify("Datum und km (einfach) angeben.", NotificationType.Warning),
+                                mn > 0 && e < mn, Notify("Mindestens " & mn & " km erforderlich.", NotificationType.Warning),
+                                Collect(colAbrK, Patch(AbrKilometer, Defaults(AbrKilometer), {Title: adKmBeschr.Text, Abrechnung: {Id: ctxAbr.ID, Value: ""}, Datum: adKmDatum.SelectedDate, Km: Round(e * 2 * tg, 2), Tage: tg, Satz: satz, Betrag: Round(Round(e * 2 * tg, 2) * satz, 2)}));
+                                Reset(adKmEin); Reset(adKmBeschr); Reset(adKmTage); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)}))))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+            - adSoK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(adSoT2.Visible, adSoT2.Height + 8, 0) + If(adSo.Visible, adSo.Height + 8, 0) + If(adSoNeu.Visible, adSoNeu.Height + 8, 0) - 8
+                Children:
+                - adSoT2:
+                    Control: Label
+                    Properties:
+                      Text: ="Sonstige Stunden"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - adSo:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =colAbrS
+                      TemplateSize: =40
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 40
+                    Children:
+                    - adSoT:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.Datum, "dd.mm.") & " · " & ThisItem.Title & " · " & Text(ThisItem.Stunden, "0.##", "de-DE") & " Std."
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =8
+                          Y: =0
+                          Width: =Parent.TemplateWidth - 50
+                          Height: =40
+                    - adSoWeg:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trash
+                          Color: =Farbe.Rot
+                          X: =Parent.TemplateWidth - 40
+                          Y: =6
+                          Width: =28
+                          Height: =28
+                          Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update"))))
+                          AccessibleLabel: ="Sonderstunden entfernen"
+                          OnSelect: |-
+                            =Remove(AbrSonder, LookUp(AbrSonder, ID = ThisItem.ID)); RemoveIf(colAbrS, ID = ThisItem.ID); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)}))
+                - adSoNeu:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Visible: =((ctxAbr.Person.Id = gIch.ID) && (ctxAbr.Status.Value in ["entwurf", "zurueckgegeben"]) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update")))) && (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.sonder.eigen.create")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.update")))
+                      Height: =0 + 0 + Max(If(adSoDatum.Visible, adSoDatum.Height, 0), If(adSoBeschr.Visible, adSoBeschr.Height, 0), If(adSoStd.Visible, adSoStd.Height, 0), If(adSoPlus.Visible, adSoPlus.Height, 0))
+                    Children:
+                    - adSoDatum:
+                        Control: DatePicker
+                        Properties:
+                          DefaultDate: =Today()
+                          Width: =150
+                          Height: =36
+                          Format: =DateTimeFormat.ShortDate
+                    - adSoBeschr:
+                        Control: TextInput
+                        Properties:
+                          Default: =""
+                          HintText: ="Beschreibung"
+                          Width: =220
+                          Height: =36
+                    - adSoStd:
+                        Control: TextInput
+                        Properties:
+                          Default: =""
+                          HintText: ="Std."
+                          Width: =60
+                          Height: =36
+                    - adSoPlus:
+                        Control: Button
+                        Properties:
+                          Text: ="Hinzufügen"
+                          OnSelect: |-
+                            =If(IsBlank(adSoDatum.SelectedDate) || IfError(Value(adSoStd.Text, "de-DE"), 0) <= 0 || IsBlank(Trim(adSoBeschr.Text)), Notify("Datum, Stunden und Beschreibung angeben.", NotificationType.Warning),
+                              Collect(colAbrS, Patch(AbrSonder, Defaults(AbrSonder), {Title: adSoBeschr.Text, Abrechnung: {Id: ctxAbr.ID, Value: ""}, Datum: adSoDatum.SelectedDate, Stunden: Value(adSoStd.Text, "de-DE"), Geloescht: false}));
+                              Reset(adSoStd); Reset(adSoBeschr); Set(gAbrSum, With({s: Coalesce(ctxAbr.SatzFest, gAbrSatz, 0), tst: Sum(colAbrT, Stunden), nv: CountRows(Filter(colAbrT, Vorbereitung)), so: Sum(colAbrS, Stunden)},
+                              {Satz: s, TrStd: tst, TrEuro: Round(tst * s, 2), VbStd: nv * 0.25, VbEuro: Round(nv * 0.25 * s, 2), WkEuro: Sum(colAbrW, Betrag), KmEuro: Sum(colAbrK, Betrag),
+                               SoStd: so, SoEuro: Round(so * s, 2), Gesamt: Round(Round(tst * s, 2) + Round(nv * 0.25 * s, 2) + Sum(colAbrW, Betrag) + Sum(colAbrK, Betrag) + Round(so * s, 2), 2)})))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+    - scrAbrDetailMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrAbrDetailMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrAbrDetailMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Bestzeiten", Bildschirm: scrBestzeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))}, {Text: "Akte", Bildschirm: scrAkte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.akte.read")))}, {Text: "Abzeichen", Bildschirm: scrAbzeichen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read")))}, {Text: "Schwimmer-Dokumente", Bildschirm: scrSchwimmerDokumente, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.upload")))}, {Text: "Trainingspläne", Bildschirm: scrTrainingsplaene, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.trainingsplan.read")))}, {Text: "Abrechnung", Bildschirm: scrAbrechnung, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.read")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.create")))}, {Text: "Abrechnung – Verwaltung", Bildschirm: scrAbrVerwaltung, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.read")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.kasse.read")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrAbrDetailMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)
