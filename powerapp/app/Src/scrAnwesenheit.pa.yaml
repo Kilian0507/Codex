@@ -292,6 +292,57 @@ Screens:
                           PaddingRight: =12
                           Width: =170
                           Visible: =!IsBlank(gAnwS) && (Switch(anGruppe.Selected.Sparte.Value, "Schwimmen", (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.delete_all"))), "Triathlon", (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.delete_all"))), "Fitness", (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.delete_all"))), gIstVorstand) || (Switch(anGruppe.Selected.Sparte.Value, "Schwimmen", (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.delete"))), "Triathlon", (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.delete"))), "Fitness", (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.delete"))), gIstVorstand) && gAnwS.'Created By'.Email = User().Email))
+            - anPlanK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =!IsBlank(anGruppe.Selected) && !IsEmpty(anPlan.AllItems)
+                  Height: =14 + 14 + If(anPlanT.Visible, anPlanT.Height + 8, 0) + If(anPlan.Visible, anPlan.Height + 8, 0) - 8
+                Children:
+                - anPlanT:
+                    Control: Label
+                    Properties:
+                      Text: ="Plan des Tages"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - anPlan:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Filter(TPZuordnung, Gruppe.Id = anGruppe.Selected.ID && Datum = anDatum.SelectedDate)
+                      TemplateSize: =36
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 36
+                    Children:
+                    - anPlanN:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Plan.Value
+                          Size: =13
+                          Color: =Farbe.Primaer
+                          X: =0
+                          Y: =0
+                          Width: =Parent.TemplateWidth
+                          Height: =36
+                          OnSelect: '=Navigate(scrTPAnsicht, ScreenTransition.None, {ctxTP: LookUp(Trainingsplaene, ID = ThisItem.Plan.Id)})'
             - anListeK:
                 Control: GroupContainer
                 Variant: AutoLayout
@@ -506,6 +557,46 @@ Screens:
                           PaddingLeft: =12
                           PaddingRight: =12
                           Width: =220
+            - anStatK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(anStat.Visible, anStat.Height + 8, 0) - 8
+                Children:
+                - anStat:
+                    Control: Button
+                    Properties:
+                      Text: ="Statistik"
+                      OnSelect: =Navigate(scrAnwStatistik, ScreenTransition.None)
+                      Fill: =Farbe.Karte
+                      Color: =Farbe.Primaer
+                      BorderColor: =Farbe.Primaer
+                      BorderThickness: =1
+                      Height: =36
+                      Size: =13
+                      RadiusTopLeft: =6
+                      RadiusTopRight: =6
+                      RadiusBottomLeft: =6
+                      RadiusBottomRight: =6
+                      HoverFill: =ColorFade(Farbe.Karte, -10%)
+                      PaddingLeft: =12
+                      PaddingRight: =12
+                      Width: =120
     - anLader:
         Control: Timer
         Properties:

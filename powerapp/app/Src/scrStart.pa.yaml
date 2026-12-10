@@ -3,6 +3,11 @@ Screens:
   scrStart:
     Properties:
       Fill: =Farbe.Grund
+      OnVisible: |-
+        =ClearCollect(colHeuteRoh, ForAll(Filter(Trainingszeiten, Wochentag = Weekday(Today(), StartOfWeek.Monday)) As z,
+          {Von: z.Von, Bis: z.Bis, GId: z.Gruppe.Id, Gruppe: z.Gruppe.Value, SId: z.Saison.Id, ZId: z.ID}));
+        RemoveIf(colHeuteRoh, !(GId in colMeineGruppen.GruppeId) || SId <> LookUp(Saisons, Start <= Today() && (IsBlank(Ende) || Ende >= Today())).ID);
+        ClearCollect(colHeute, ForAll(Sort(colHeuteRoh, Von) As h, {Von: h.Von, Bis: h.Bis, Gruppe: h.Gruppe, Aus: !IsBlank(LookUp(Trainingsausfall, Trainingszeit.Id = h.ZId && Datum = Today()))}))
     Children:
     - scrStartRahmen:
         Control: GroupContainer
@@ -143,6 +148,69 @@ Screens:
                       PaddingLeft: =0
                       PaddingTop: =4
                       PaddingBottom: =4
+            - stHeuteK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =!IsEmpty(colMeineGruppen)
+                  Height: =14 + 14 + If(stHeuteT.Visible, stHeuteT.Height + 8, 0) + If(stHeute.Visible, stHeute.Height + 8, 0) + If(stHeuteLeer.Visible, stHeuteLeer.Height + 8, 0) - 8
+                Children:
+                - stHeuteT:
+                    Control: Label
+                    Properties:
+                      Text: ="Heute"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - stHeute:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =colHeute
+                      TemplateSize: =36
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 36
+                    Children:
+                    - stHeuteZ:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Von & "–" & ThisItem.Bis & " · " & ThisItem.Gruppe & If(ThisItem.Aus, " · fällt aus", "")
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =0
+                          Y: =0
+                          Width: =Parent.TemplateWidth
+                          Height: =36
+                          OnSelect: =Navigate(scrAnwesenheit, ScreenTransition.None)
+                - stHeuteLeer:
+                    Control: Label
+                    Properties:
+                      Text: ="Heute kein Training Ihrer Mannschaften."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                      Visible: =IsEmpty(colHeute)
             - stKacheln:
                 Control: Gallery
                 Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0

@@ -150,7 +150,15 @@ def anwesenheit():
             knopf('anAusKnopf', 'If(IsBlank(gAusfall), "Als ausgefallen markieren", "Ausfall aufheben")', ausfall, art='Rot', Width='220'),
         ], LayoutWrap='true'),
     ], Visible=f'!IsBlank({Z}) && {darf_sp(G + ".Sparte.Value", "anw.ausfall")} && ({SICHT_ALLE} || {G}.ID in colMeineGruppen.GruppeId)')
-    inhalt = [kopf, karte('anListeK', [liste, hinweis('anLeer', t('Keine Teilnehmer.'), Visible='IsEmpty(colAnwListe)')], Visible=f'!IsBlank({Z})'), ausfall_k]
+    plan = karte('anPlanK', [
+        ueberschrift('anPlanT', t('Plan des Tages')),
+        galerie('anPlan', f'Filter(TPZuordnung, Gruppe.Id = {G}.ID && Datum = {D})', [
+            lbl('anPlanN', 'ThisItem.Plan.Value', Size='13', Color=F('Primaer'), X='0', Y='0', Width='Parent.TemplateWidth', Height='36',
+                OnSelect='Navigate(scrTPAnsicht, ScreenTransition.None, {ctxTP: LookUp(Trainingsplaene, ID = ThisItem.Plan.Id)})'),
+        ], TemplateSize='36', TemplatePadding='0', Width='Parent.Width - 32', Height='Max(CountRows(Self.AllItems), 1) * 36'),
+    ], Visible=f'!IsBlank({G}) && !IsEmpty(anPlan.AllItems)')
+    inhalt = [kopf, plan, karte('anListeK', [liste, hinweis('anLeer', t('Keine Teilnehmer.'), Visible='IsEmpty(colAnwListe)')], Visible=f'!IsBlank({Z})'), ausfall_k,
+              karte('anStatK', [knopf('anStat', t('Statistik'), 'Navigate(scrAnwStatistik, ScreenTransition.None)', art='Zweit', Width='120')])]
     zeitgeber = timer('anLader', Duration='300', Start='gAnwLaden', AutoStart='false', Repeat='false', Visible='false', OnTimerEnd='Set(gAnwLaden, false);\n' + LADEN)
     return seite(p, t('Anwesenheit'), inhalt, onvisible='UpdateContext({ctxAnwLoesch: false}); ' + NEU_LADEN, extra=[zeitgeber])
 
@@ -236,5 +244,34 @@ def springer():
     return seite(p, t('Springer'), inhalt, onvisible='Set(gSpWoche, 0);\n' + laden)
 
 
+def statistik():
+    """Anwesenheit je Person und Zeitraum (alle Sparten), auch als Saisonbericht."""
+    p = 'scrAnwStatistik'
+    g, von, bis = 'asGruppe.Selected', 'asVon.SelectedDate', 'asBis.SelectedDate'
+    rechnen = (f'ClearCollect(colAsS, ForAll(Filter(Anwesenheit, Gruppe.Id = {g}.ID && Datum >= {von} && Datum <= {bis} && !Ausgefallen), {{SId: ID, Datum: Datum}}));\n'
+               'Clear(colAsE); ForAll(colAsS As s, Collect(colAsE, ForAll(Filter(AnwesenheitEintrag, Anwesenheit.Id = s.SId), {PId: Person.Id, Rolle: Rolle.Value, Status: Status.Value})));\n'
+               f'ClearCollect(colAsP, ForAll(Filter(colPG, GId = {g}.ID) As m, With({{e: Filter(colAsE, PId = m.PId)}},\n'
+               '  {PId: m.PId, Name: LookUp(Personen, ID = m.PId).Title, Rolle: m.Rolle, Da: CountRows(Filter(e, Status = "anwesend")), Fehlt: CountRows(Filter(e, Status = "abwesend")), Entsch: CountRows(Filter(e, Status = "entschuldigt"))})))')
+    kopieren = ('Copy("Name" & Char(9) & "Rolle" & Char(9) & "anwesend" & Char(9) & "abwesend" & Char(9) & "entschuldigt" & Char(9) & "Trainings" & Char(10) & '
+                'Concat(Sort(colAsP, Name), Name & Char(9) & Rolle & Char(9) & Da & Char(9) & Fehlt & Char(9) & Entsch & Char(9) & CountRows(colAsS), Char(10))); Notify("Kopiert.", NotificationType.Success)')
+    inhalt = [karte('asK', [
+        zeile('asWahl', [
+            cbx('asGruppe', 'colGruppenSicht', DisplayFields='["Title"]', SearchFields='["Title"]', SelectMultiple='false', IsSearchable='false', DefaultSelectedItems='FirstN(colGruppenSicht, 1)', Width='220', Height='36'),
+            datum('asVon', 'Coalesce(LookUp(Saisons, Aktiv = true).Start, Date(Year(Today()), 1, 1))', Width='160', Height='36', Format='DateTimeFormat.ShortDate'),
+            datum('asBis', 'Today()', Width='160', Height='36', Format='DateTimeFormat.ShortDate'),
+            knopf('asLos', t('Auswerten'), rechnen, Width='120'),
+            knopf('asKopie', t('Für Excel kopieren'), kopieren, art='Zweit', Width='160'),
+        ], LayoutWrap='true'),
+        lbl('asSumme', '"Trainings im Zeitraum: " & CountRows(colAsS)', Size='13', Color=F('Text'), Height='24', Width='Parent.Width - 32'),
+        galerie('asListe', 'Sort(Sort(colAsP, Name), Rolle, SortOrder.Descending)', [
+            lbl('asZ1', 'ThisItem.Name & If(ThisItem.Rolle = "Trainer", " (Trainer)", "")', Size='14', FontWeight='FontWeight.Semibold', Color=F('Text'), X='8', Y='4', Width='Parent.TemplateWidth - 16', Height='22'),
+            lbl('asZ2', '"da " & ThisItem.Da & " · fehlt " & ThisItem.Fehlt & " · entsch. " & ThisItem.Entsch & " von " & CountRows(colAsS) & If(CountRows(colAsS) = 0, "", " (" & Text(ThisItem.Da / CountRows(colAsS), "0 %") & ")")',
+                Size='12', Color=F('TextGrau'), X='8', Y='26', Width='Parent.TemplateWidth - 16', Height='20'),
+            rect('asLinie', Fill=F('Linie'), Height='1', Width='Parent.TemplateWidth', Y='Parent.TemplateHeight - 1'),
+        ], TemplateSize='52', TemplatePadding='0', Width='Parent.Width - 32', Height='Max(CountRows(Self.AllItems), 1) * 52'),
+    ])]
+    return seite(p, t('Anwesenheit – Statistik'), inhalt, zurueck='Back()', onvisible='Clear(colAsP); Clear(colAsS)')
+
+
 def bauen():
-    return [anwesenheit(), springer(), trainingszeiten()]
+    return [anwesenheit(), statistik(), springer(), trainingszeiten()]

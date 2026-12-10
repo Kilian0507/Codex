@@ -1,0 +1,306 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrAnwStatistik:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: =Clear(colAsP); Clear(colAsS)
+    Children:
+    - scrAnwStatistikRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrAnwStatistikKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrAnwStatistikMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrAnwStatistikZurueck:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.ChevronLeft
+                  Color: =Farbe.Weiss
+                  Width: =40
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Back()
+                  Tooltip: ="Zurück"
+                  AccessibleLabel: ="Zurück"
+            - scrAnwStatistikTitel:
+                Control: Label
+                Properties:
+                  Text: ="Anwesenheit – Statistik"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrAnwStatistikGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrAnwStatistikGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrAnwStatistikWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrAnwStatistikInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - asK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(asWahl.Visible, asWahl.Height + 8, 0) + If(asSumme.Visible, asSumme.Height + 8, 0) + If(asListe.Visible, asListe.Height + 8, 0) - 8
+                Children:
+                - asWahl:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(asGruppe.Visible, asGruppe.Height, 0), If(asVon.Visible, asVon.Height, 0), If(asBis.Visible, asBis.Height, 0), If(asLos.Visible, asLos.Height, 0), If(asKopie.Visible, asKopie.Height, 0))
+                    Children:
+                    - asGruppe:
+                        Control: ComboBox
+                        Properties:
+                          Items: =colGruppenSicht
+                          DisplayFields: =["Title"]
+                          SearchFields: =["Title"]
+                          SelectMultiple: =false
+                          IsSearchable: =false
+                          DefaultSelectedItems: =FirstN(colGruppenSicht, 1)
+                          Width: =220
+                          Height: =36
+                    - asVon:
+                        Control: DatePicker
+                        Properties:
+                          DefaultDate: =Coalesce(LookUp(Saisons, Aktiv = true).Start, Date(Year(Today()), 1, 1))
+                          Width: =160
+                          Height: =36
+                          Format: =DateTimeFormat.ShortDate
+                    - asBis:
+                        Control: DatePicker
+                        Properties:
+                          DefaultDate: =Today()
+                          Width: =160
+                          Height: =36
+                          Format: =DateTimeFormat.ShortDate
+                    - asLos:
+                        Control: Button
+                        Properties:
+                          Text: ="Auswerten"
+                          OnSelect: |-
+                            =ClearCollect(colAsS, ForAll(Filter(Anwesenheit, Gruppe.Id = asGruppe.Selected.ID && Datum >= asVon.SelectedDate && Datum <= asBis.SelectedDate && !Ausgefallen), {SId: ID, Datum: Datum}));
+                            Clear(colAsE); ForAll(colAsS As s, Collect(colAsE, ForAll(Filter(AnwesenheitEintrag, Anwesenheit.Id = s.SId), {PId: Person.Id, Rolle: Rolle.Value, Status: Status.Value})));
+                            ClearCollect(colAsP, ForAll(Filter(colPG, GId = asGruppe.Selected.ID) As m, With({e: Filter(colAsE, PId = m.PId)},
+                              {PId: m.PId, Name: LookUp(Personen, ID = m.PId).Title, Rolle: m.Rolle, Da: CountRows(Filter(e, Status = "anwesend")), Fehlt: CountRows(Filter(e, Status = "abwesend")), Entsch: CountRows(Filter(e, Status = "entschuldigt"))})))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+                    - asKopie:
+                        Control: Button
+                        Properties:
+                          Text: ="Für Excel kopieren"
+                          OnSelect: =Copy("Name" & Char(9) & "Rolle" & Char(9) & "anwesend" & Char(9) & "abwesend" & Char(9) & "entschuldigt" & Char(9) & "Trainings" & Char(10) & Concat(Sort(colAsP, Name), Name & Char(9) & Rolle & Char(9) & Da & Char(9) & Fehlt & Char(9) & Entsch & Char(9) & CountRows(colAsS), Char(10))); Notify("Kopiert.", NotificationType.Success)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =160
+                - asSumme:
+                    Control: Label
+                    Properties:
+                      Text: '="Trainings im Zeitraum: " & CountRows(colAsS)'
+                      Size: =13
+                      Color: =Farbe.Text
+                      Height: =24
+                      Width: =Parent.Width - 32
+                - asListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Sort(Sort(colAsP, Name), Rolle, SortOrder.Descending)
+                      TemplateSize: =52
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 52
+                    Children:
+                    - asZ1:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Name & If(ThisItem.Rolle = "Trainer", " (Trainer)", "")
+                          Size: =14
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          X: =8
+                          Y: =4
+                          Width: =Parent.TemplateWidth - 16
+                          Height: =22
+                    - asZ2:
+                        Control: Label
+                        Properties:
+                          Text: ="da " & ThisItem.Da & " · fehlt " & ThisItem.Fehlt & " · entsch. " & ThisItem.Entsch & " von " & CountRows(colAsS) & If(CountRows(colAsS) = 0, "", " (" & Text(ThisItem.Da / CountRows(colAsS), "0 %") & ")")
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          X: =8
+                          Y: =26
+                          Width: =Parent.TemplateWidth - 16
+                          Height: =20
+                    - asLinie:
+                        Control: Rectangle
+                        Properties:
+                          Fill: =Farbe.Linie
+                          Height: =1
+                          Width: =Parent.TemplateWidth
+                          Y: =Parent.TemplateHeight - 1
+    - scrAnwStatistikMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrAnwStatistikMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrAnwStatistikMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Bestzeiten", Bildschirm: scrBestzeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))}, {Text: "Akte", Bildschirm: scrAkte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.akte.read")))}, {Text: "Abzeichen", Bildschirm: scrAbzeichen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read")))}, {Text: "Schwimmer-Dokumente", Bildschirm: scrSchwimmerDokumente, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.upload")))}, {Text: "Trainingspläne", Bildschirm: scrTrainingsplaene, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.trainingsplan.read")))}, {Text: "Abrechnung", Bildschirm: scrAbrechnung, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.read")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.eigen.create")))}, {Text: "Abrechnung – Verwaltung", Bildschirm: scrAbrVerwaltung, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "abrechnung.wart.read")) || !IsBlank(LookUp(colRechte, Recht = "abrechnung.kasse.read")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}, {Text: "Tickets", Bildschirm: scrTickets, Sichtbar: true}, {Text: "Atteste", Bildschirm: scrAtteste, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "attest.read")) || !IsBlank(LookUp(colRechte, Recht = "attest.edit")))}, {Text: "Trainer", Bildschirm: scrTrainer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "trainer.stammdaten.read_all")) || !IsBlank(LookUp(colRechte, Recht = "trainer.verwaltung.create")))}, {Text: "Rechte", Bildschirm: scrRechte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.update")))}, {Text: "Rechte-Vorlagen", Bildschirm: scrRechteVorlagen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.permissions.update")))}, {Text: "Protokoll", Bildschirm: scrProtokoll, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.log.read")))}, {Text: "Mein Profil", Bildschirm: scrProfil, Sichtbar: true}, {Text: "Datenschutz", Bildschirm: scrDatenschutz, Sichtbar: gIstVorstand}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrAnwStatistikMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)

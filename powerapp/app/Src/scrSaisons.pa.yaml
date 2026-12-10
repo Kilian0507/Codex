@@ -335,7 +335,8 @@ Screens:
                               With({e: If(IsBlank(ctxscrSaisonsSel), Patch(Saisons, Defaults(Saisons), {Title: scrSaisonsFTitle.Text, Start: scrSaisonsFStart.SelectedDate, Ende: scrSaisonsFEnde.SelectedDate, Aktiv: scrSaisonsFAktiv.Value}), Patch(Saisons, ctxscrSaisonsSel, {Title: scrSaisonsFTitle.Text, Start: scrSaisonsFStart.SelectedDate, Ende: scrSaisonsFEnde.SelectedDate, Aktiv: scrSaisonsFAktiv.Value}))},
                                 If(IsError(e), Notify("Speichern fehlgeschlagen: " & FirstError.Message, NotificationType.Error),
                                   UpdateContext({ctxscrSaisonsSel: e}); Notify("Gespeichert.", NotificationType.Success);
-                                  LSV07Protokoll.Run("saisons.speichern", "Verein", "Saisons", Text(e.ID), Coalesce(e.Title, ""), "")))))
+                                  LSV07Protokoll.Run("saisons.speichern", "Verein", "Saisons", Text(e.ID), Coalesce(e.Title, ""), "");
+                                  If(e.Aktiv, ClearCollect(colSaisonAndere, Filter(Saisons, Aktiv = true && ID <> e.ID)); ForAll(colSaisonAndere As a, Patch(Saisons, a, {Aktiv: false})))))))
                           Fill: =Farbe.Primaer
                           Color: =Farbe.Weiss
                           BorderColor: =Farbe.Primaer

@@ -26,6 +26,14 @@ def start():
                     '"Mannschaften: " & Coalesce(Concat(Filter(colGruppen, ID in colMeineGruppen.GruppeId), Title, ", "), "keine"))',
                     art='Gelb' if False else 'Grau'),
         ]),
+        karte('stHeuteK', [
+            ueberschrift('stHeuteT', t('Heute')),
+            galerie('stHeute', 'colHeute', [
+                lbl('stHeuteZ', 'ThisItem.Von & "–" & ThisItem.Bis & " · " & ThisItem.Gruppe & If(ThisItem.Aus, " · fällt aus", "")', Size='13', Color=F('Text'), X='0', Y='0', Width='Parent.TemplateWidth', Height='36',
+                    OnSelect='Navigate(scrAnwesenheit, ScreenTransition.None)'),
+            ], TemplateSize='36', TemplatePadding='0', Width='Parent.Width - 32', Height='Max(CountRows(Self.AllItems), 1) * 36'),
+            hinweis('stHeuteLeer', t('Heute kein Training Ihrer Mannschaften.'), Visible='IsEmpty(colHeute)'),
+        ], Visible='!IsEmpty(colMeineGruppen)'),
         kacheln,
         karte('stMitK', [
             zeile('stMitKopf', [ueberschrift('stMitT', t('Neueste Mitteilungen'), FillPortions='1'),
@@ -34,7 +42,11 @@ def start():
             hinweis('stMitLeer', t('Keine Mitteilungen.'), Visible='IsEmpty(stMitteilungen.AllItems)'),
         ]),
     ]
-    return seite(p, t('LSV07 intern'), inhalt)
+    heute = ('ClearCollect(colHeuteRoh, ForAll(Filter(Trainingszeiten, Wochentag = Weekday(Today(), StartOfWeek.Monday)) As z,\n'
+             '  {Von: z.Von, Bis: z.Bis, GId: z.Gruppe.Id, Gruppe: z.Gruppe.Value, SId: z.Saison.Id, ZId: z.ID}));\n'
+             'RemoveIf(colHeuteRoh, !(GId in colMeineGruppen.GruppeId) || SId <> LookUp(Saisons, Start <= Today() && (IsBlank(Ende) || Ende >= Today())).ID);\n'
+             'ClearCollect(colHeute, ForAll(Sort(colHeuteRoh, Von) As h, {Von: h.Von, Bis: h.Bis, Gruppe: h.Gruppe, Aus: !IsBlank(LookUp(Trainingsausfall, Trainingszeit.Id = h.ZId && Datum = Today()))}))')
+    return seite(p, t('LSV07 intern'), inhalt, onvisible=heute)
 
 
 def benachrichtigungen():

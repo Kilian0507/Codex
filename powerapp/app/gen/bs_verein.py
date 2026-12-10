@@ -11,6 +11,7 @@ def saisons():
         ['Ende', 'Ende', 'datum'],
         ['Aktiv', 'Aktiv (für neue Trainingszeiten)', 'janein'],
     ], schreiben=darf('admin.saison.manage'), sortierung='Start, SortOrder.Descending',
+        nach_speichern='If(e.Aktiv, ClearCollect(colSaisonAndere, Filter(Saisons, Aktiv = true && ID <> e.ID)); ForAll(colSaisonAndere As a, Patch(Saisons, a, {Aktiv: false})))',
         zeile2='Text(ThisItem.Start, "dd.mm.yyyy") & " – " & Text(ThisItem.Ende, "dd.mm.yyyy") & If(ThisItem.Aktiv, " · aktiv", "")')
     menue_punkt(b.name, 'Saisons', darf('admin.saison.read', 'admin.saison.manage'))
     return b

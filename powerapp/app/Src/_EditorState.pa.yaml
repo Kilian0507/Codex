@@ -11,6 +11,7 @@ EditorState:
     - scrStart
     - scrBenachrichtigungen
     - scrAnwesenheit
+    - scrAnwStatistik
     - scrSpringer
     - scrTrainingszeiten
     - scrMannschaftsbuch
