@@ -1,0 +1,801 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrMeldung:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: |-
+        =UpdateContext({ctxMeLoesch: false});
+        Set(gMeWk, LookUp(Wettkaempfe, ID = ctxMe.Wettkampf.Id));
+        ClearCollect(colMeWkl, ForAll(Sort(Filter(WettkampfListe, Wettkampf.Id = ctxMe.Wettkampf.Id), Sortierung), {Nr: Nr, Art: Art, Abschnitt: Abschnitt, Strecke: Strecke, Staffel: IstStaffel, G: Geschlecht,
+          JgVon: Coalesce(JgVon, 0), JgBis: Coalesce(JgBis, 0), Wertungen: Wertungen, Quelle: Quelle}));
+        ClearCollect(colMeOhne, IfError(ForAll(Table(ParseJSON(ctxMe.OhneWk)), {Nr: Text(ThisRecord.Value)}), Table({Nr: ""})));
+        RemoveIf(colMeOhne, IsBlank(Nr));
+        ClearCollect(colMeKader, ForAll(Filter(colPG, GId = ctxMe.Gruppe.Id && Rolle = "Sportler") As m, With({p: LookUp(Personen, ID = m.PId)},
+          {PId: m.PId, Name: p.Vorname & " " & p.Nachname, Sort: p.Title, Jg: If(IsBlank(p.Geburtsdatum), 0, Year(p.Geburtsdatum)), G: Upper(Coalesce(p.Geschlecht.Value, "")), Aktiv: p.Aktiv})));
+        RemoveIf(colMeKader, !Aktiv);
+        ClearCollect(colMeAusRoh, IfError(ForAll(Table(ParseJSON(ctxMe.AbschnitteAus)) As x, {Schl: Text(x.Value.p), A: Concat(Table(x.Value.a), Text(ThisRecord.Value), ",")}), Table({Schl: "", A: ""})));
+        ClearCollect(colMeAus, ForAll(Filter(colMeAusRoh, !IsBlank(Schl)) As x, {PId: If(IsMatch(x.Schl, "^\d+$"), Value(x.Schl), LookUp(Personen, AltID = x.Schl).ID), A: x.A}));
+        ClearCollect(colMeStarts, ForAll(Sort(Filter(MeldungStarts, Meldung.Id = ctxMe.ID), Sortierung) As s,
+          {Z: s.ID, PId: Coalesce(s.Person.Id, 0), Staffel: s.IstStaffel, Abschnitt: s.Abschnitt, WkNr: s.WettkampfNr, Strecke: s.Strecke, Meldezeit: s.Meldezeit, Name: s.Name, Jg: Coalesce(s.Jahrgang, 0)}));
+        Set(gMeZ, Max(colMeStarts, Z) + 1);
+        With({r: LSV07Attest.Run("gueltig", Concat(colMeKader, Text(PId), ","), Text(gMeWk.Bis, "yyyy-mm-dd"))},
+          ClearCollect(colMeAttest, IfError(ForAll(Table(ParseJSON(r.liste)), {PId: Value(ThisRecord.Value)}), Table({PId: -1}))))
+    Children:
+    - scrMeldungRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrMeldungKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrMeldungMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrMeldungZurueck:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.ChevronLeft
+                  Color: =Farbe.Weiss
+                  Width: =40
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Back()
+                  Tooltip: ="Zurück"
+                  AccessibleLabel: ="Zurück"
+            - scrMeldungTitel:
+                Control: Label
+                Properties:
+                  Text: ="Meldeliste"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrMeldungGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrMeldungGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrMeldungWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrMeldungInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - meKopfK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(meKopfT.Visible, meKopfT.Height + 8, 0) + If(meKopfH.Visible, meKopfH.Height + 8, 0) + If(meKopfZ.Visible, meKopfZ.Height + 8, 0) - 8
+                Children:
+                - meKopfT:
+                    Control: Label
+                    Properties:
+                      Text: =ctxMe.Wettkampf.Value & " — " & ctxMe.Gruppe.Value
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - meKopfH:
+                    Control: Label
+                    Properties:
+                      Text: =Text(gMeWk.Von, "dd.mm.yyyy") & " · " & gMeWk.Ort & If(IsBlank(gMeWk.Meldeschluss), "", " · Meldeschluss " & Text(gMeWk.Meldeschluss, "dd.mm.yyyy hh:mm"))
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                - meKopfZ:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(meKopfAbsL.Visible, meKopfAbsL.Height, 0), If(meKopfAbs.Visible, meKopfAbs.Height, 0), If(meKopfNrL.Visible, meKopfNrL.Height, 0), If(meKopfNr.Visible, meKopfNr.Height, 0))
+                    Children:
+                    - meKopfAbsL:
+                        Control: Label
+                        Properties:
+                          Text: ="Abschnitte"
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          Width: =80
+                          Height: =36
+                    - meKopfAbs:
+                        Control: TextInput
+                        Properties:
+                          Default: =Text(ctxMe.Abschnitte)
+                          Format: =TextFormat.Number
+                          Width: =60
+                          Height: =36
+                    - meKopfNrL:
+                        Control: Label
+                        Properties:
+                          Text: ="Wettkampfnummern"
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          Width: =130
+                          Height: =36
+                    - meKopfNr:
+                        Control: TextInput
+                        Properties:
+                          Default: =Text(ctxMe.Wettkampfnummern)
+                          Format: =TextFormat.Number
+                          Width: =60
+                          Height: =36
+            - meWklK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =!IsEmpty(colMeWkl)
+                  Height: =14 + 14 + If(meWklT2.Visible, meWklT2.Height + 8, 0) + If(meWkl.Visible, meWkl.Height + 8, 0) - 8
+                Children:
+                - meWklT2:
+                    Control: Label
+                    Properties:
+                      Text: ="Wettkämpfe, für die gemeldet wird"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - meWkl:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =colMeWkl
+                      TemplateSize: =32
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Min(Max(CountRows(Self.AllItems), 1), 20) * 32
+                    Children:
+                    - meWklTog:
+                        Control: Toggle
+                        Properties:
+                          Default: =!(ThisItem.Nr in colMeOhne.Nr)
+                          X: =0
+                          Y: =2
+                          Width: =56
+                          Height: =28
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)), DisplayMode.Edit, DisplayMode.Disabled)
+                          OnCheck: =RemoveIf(colMeOhne, Nr = ThisItem.Nr)
+                          OnUncheck: '=If(!(ThisItem.Nr in colMeOhne.Nr), Collect(colMeOhne, {Nr: ThisItem.Nr}))'
+                    - meWklT:
+                        Control: Label
+                        Properties:
+                          Text: ="Nr. " & ThisItem.Nr & " · " & ThisItem.Strecke & " · Abschnitt " & ThisItem.Abschnitt & If(ThisItem.JgVon > 0 || ThisItem.JgBis > 0, " · Jg. " & If(ThisItem.JgVon > 0, Text(ThisItem.JgVon), "…") & "–" & If(ThisItem.JgBis > 0, Text(ThisItem.JgBis), "…"), "") & " · " & ThisItem.G
+                          Size: =12
+                          Color: =Farbe.Text
+                          X: =62
+                          Y: =0
+                          Width: =Parent.TemplateWidth - 62
+                          Height: =32
+            - meAusK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Visible: =!IsEmpty(Distinct(Filter(colMeWkl, Quelle = "dsv7" && !IsBlank(Abschnitt)), Abschnitt))
+                  Height: =14 + 14 + If(meAusT.Visible, meAusT.Height + 8, 0) + If(meAusListe.Visible, meAusListe.Height + 8, 0) - 8
+                Children:
+                - meAusT:
+                    Control: Label
+                    Properties:
+                      Text: ="Abschnitte, in denen jemand nicht startet"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - meAusListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =Sort(colMeKader, Sort)
+                      TemplateSize: =40
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 40
+                    Children:
+                    - meAusName:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Name
+                          Size: =13
+                          Color: =Farbe.Text
+                          X: =0
+                          Y: =0
+                          Width: =200
+                          Height: =40
+                    - meAusWahl:
+                        Control: ComboBox
+                        Properties:
+                          Items: =Distinct(Filter(colMeWkl, Quelle = "dsv7" && !IsBlank(Abschnitt)), Abschnitt)
+                          DisplayFields: =["Value"]
+                          SearchFields: =["Value"]
+                          SelectMultiple: =true
+                          IsSearchable: =false
+                          InputTextPlaceholder: ="startet überall"
+                          DefaultSelectedItems: =Filter(Distinct(Filter(colMeWkl, Quelle = "dsv7" && !IsBlank(Abschnitt)), Abschnitt), Value in Split(LookUp(colMeAus, PId = ThisItem.PId).A, ",").Value)
+                          X: =208
+                          Y: =3
+                          Width: =Parent.TemplateWidth - 216
+                          Height: =34
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)), DisplayMode.Edit, DisplayMode.View)
+                          OnChange: '=RemoveIf(colMeAus, PId = ThisItem.PId); If(!IsEmpty(meAusWahl.SelectedItems), Collect(colMeAus, {PId: ThisItem.PId, A: Concat(meAusWahl.SelectedItems, Value, ",")}))'
+            - meStartsK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(meStartsT.Visible, meStartsT.Height + 8, 0) + If(meStarts.Visible, meStarts.Height + 8, 0) + If(meNeuZ.Visible, meNeuZ.Height + 8, 0) + If(meKnoepfe.Visible, meKnoepfe.Height + 8, 0) + If(meH.Visible, meH.Height + 8, 0) - 8
+                Children:
+                - meStartsT:
+                    Control: Label
+                    Properties:
+                      Text: ="Starts (" & CountRows(colMeStarts) & ")"
+                      Size: =16
+                      FontWeight: =FontWeight.Semibold
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                - meStarts:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: =colMeStarts
+                      TemplateSize: =60
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Max(CountRows(Self.AllItems), 1) * 60
+                    Children:
+                    - mePerson:
+                        Control: ComboBox
+                        Properties:
+                          Items: =Sort(colMeKader, Sort)
+                          DisplayFields: =["Name"]
+                          SearchFields: =["Name"]
+                          SelectMultiple: =false
+                          IsSearchable: =true
+                          DefaultSelectedItems: =Filter(colMeKader, PId = ThisItem.PId)
+                          InputTextPlaceholder: =If(ThisItem.Staffel, "Staffel", "Schwimmer …")
+                          X: =0
+                          Y: =4
+                          Width: =Max(160, Parent.TemplateWidth - 560)
+                          Height: =34
+                          Visible: =!ThisItem.Staffel
+                          OnChange: '=Patch(colMeStarts, ThisItem, {PId: Coalesce(mePerson.Selected.PId, 0)})'
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)), DisplayMode.Edit, DisplayMode.View)
+                    - meStaffelL:
+                        Control: Label
+                        Properties:
+                          Text: ="Staffel"
+                          Size: =13
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          X: =0
+                          Y: =4
+                          Width: =160
+                          Height: =34
+                          Visible: =ThisItem.Staffel
+                    - meNr:
+                        Control: ComboBox
+                        Properties:
+                          Items: =Filter(colMeWkl, !(Nr in colMeOhne.Nr))
+                          DisplayFields: =["Nr"]
+                          SearchFields: =["Nr"]
+                          SelectMultiple: =false
+                          IsSearchable: =true
+                          DefaultSelectedItems: =Filter(colMeWkl, Nr = ThisItem.WkNr)
+                          InputTextPlaceholder: ="Nr."
+                          X: =Max(160, Parent.TemplateWidth - 560) + 8
+                          Y: =4
+                          Width: =80
+                          Height: =34
+                          Visible: =!IsEmpty(colMeWkl)
+                          OnChange: '=With({w: meNr.Selected}, Patch(colMeStarts, ThisItem, {WkNr: w.Nr, Abschnitt: w.Abschnitt, Strecke: w.Strecke, Staffel: w.Staffel, PId: If(w.Staffel, 0, ThisItem.PId)}))'
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)), DisplayMode.Edit, DisplayMode.View)
+                    - meNrText:
+                        Control: TextInput
+                        Properties:
+                          Default: =ThisItem.WkNr
+                          HintText: ="Nr."
+                          X: =Max(160, Parent.TemplateWidth - 560) + 8
+                          Y: =4
+                          Width: =80
+                          Height: =34
+                          Visible: =IsEmpty(colMeWkl)
+                          OnChange: '=Patch(colMeStarts, ThisItem, {WkNr: Trim(meNrText.Text)})'
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)), DisplayMode.Edit, DisplayMode.View)
+                    - meAbschn:
+                        Control: TextInput
+                        Properties:
+                          Default: =ThisItem.Abschnitt
+                          HintText: ="Abschn."
+                          X: =Max(160, Parent.TemplateWidth - 560) + 96
+                          Y: =4
+                          Width: =60
+                          Height: =34
+                          OnChange: '=Patch(colMeStarts, ThisItem, {Abschnitt: Trim(meAbschn.Text)})'
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)) && IsBlank(LookUp(colMeWkl, Nr = ThisItem.WkNr)), DisplayMode.Edit, DisplayMode.View)
+                    - meStrecke:
+                        Control: TextInput
+                        Properties:
+                          Default: =ThisItem.Strecke
+                          HintText: ="Strecke"
+                          X: =Max(160, Parent.TemplateWidth - 560) + 164
+                          Y: =4
+                          Width: =150
+                          Height: =34
+                          OnChange: '=Patch(colMeStarts, ThisItem, {Strecke: Trim(meStrecke.Text)})'
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)) && IsBlank(LookUp(colMeWkl, Nr = ThisItem.WkNr)), DisplayMode.Edit, DisplayMode.View)
+                    - meZeit:
+                        Control: TextInput
+                        Properties:
+                          Default: =ThisItem.Meldezeit
+                          HintText: ="mm:ss,hh"
+                          X: =Max(160, Parent.TemplateWidth - 560) + 322
+                          Y: =4
+                          Width: =96
+                          Height: =34
+                          Visible: =!ThisItem.Staffel
+                          OnChange: '=Patch(colMeStarts, ThisItem, {Meldezeit: Trim(meZeit.Text)})'
+                          DisplayMode: =If(((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)), DisplayMode.Edit, DisplayMode.View)
+                    - meBest:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trophy
+                          Color: =Farbe.Primaer
+                          X: =Max(160, Parent.TemplateWidth - 560) + 424
+                          Y: =6
+                          Width: =30
+                          Height: =30
+                          Visible: =!ThisItem.Staffel && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId))
+                          OnSelect: |-
+                            =With({b: First(Sort(Filter(Bestzeiten, Person.Id = ThisItem.PId && Strecke = ThisItem.Strecke), Sekunden))},
+                              If(IsBlank(b), Notify("Keine Bestzeit über " & ThisItem.Strecke & ".", NotificationType.Information), Patch(colMeStarts, ThisItem, {Meldezeit: b.Zeit})))
+                          Tooltip: ="Bestzeit als Meldezeit"
+                          AccessibleLabel: ="Bestzeit übernehmen"
+                    - meAttest:
+                        Control: Label
+                        Properties:
+                          Text: =If(ThisItem.Staffel || ThisItem.PId = 0, "", If(ThisItem.PId in colMeAttest.PId, "Attest ✓", "Attest ✗"))
+                          Size: =11
+                          Color: =If(ThisItem.PId in colMeAttest.PId, Farbe.Gruen, Farbe.Rot)
+                          X: =Max(160, Parent.TemplateWidth - 560) + 458
+                          Y: =4
+                          Width: =60
+                          Height: =34
+                    - meWeg:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trash
+                          Color: =Farbe.Rot
+                          X: =Parent.TemplateWidth - 34
+                          Y: =6
+                          Width: =30
+                          Height: =30
+                          Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId))
+                          OnSelect: =Remove(colMeStarts, ThisItem)
+                          AccessibleLabel: ="Start entfernen"
+                    - meFehler:
+                        Control: Label
+                        Properties:
+                          Text: |-
+                            =With({s: ThisItem}, With({w: LookUp(colMeWkl, Lower(Substitute(Nr, " ", "")) = Lower(Substitute(s.WkNr, " ", ""))), k: LookUp(colMeKader, PId = s.PId)},
+                              If(!IsBlank(w) && w.Staffel <> s.Staffel, "Wettkampf " & w.Nr & " ist laut Wettkampfliste " & If(w.Staffel, "eine Staffel", "keine Staffel") & ".",
+                                s.Staffel, "",
+                                IsBlank(k), If(s.PId = 0, "Zeile ohne Schwimmer.", ""),
+                                !IsBlank(w) && w.Quelle = "dsv7" && !IsBlank(w.Abschnitt) && w.Abschnitt in Split(LookUp(colMeAus, PId = s.PId).A, ",").Value,
+                                  k.Name & " startet nicht in Abschnitt " & w.Abschnitt & " — Wettkampf " & w.Nr & " geht so nicht.",
+                                !IsBlank(w) && w.Quelle = "dsv7" && w.G in ["M", "W"] && k.G in ["M", "W"] && k.G <> w.G,
+                                  k.Name & " darf in Wettkampf " & w.Nr & " nicht starten (nur " & If(w.G = "M", "männlich", "weiblich") & ").",
+                                !IsBlank(w) && w.Quelle = "dsv7" && !IsBlank(w.Wertungen) && k.Jg > 0 &&
+                                  IsEmpty(Filter(IfError(ForAll(Table(ParseJSON(w.Wertungen)) As q, {V: Value(Index(Table(q.Value), 1).Value), B: Value(Index(Table(q.Value), 2).Value), G: Text(Index(Table(q.Value), 3).Value)}), Table({V: 0, B: 0, G: ""})),
+                                    (V = 0 || k.Jg >= V) && (B = 0 || k.Jg <= B) && !(G in ["M", "W"] && k.G in ["M", "W"] && G <> k.G))),
+                                  k.Name & " (Jahrgang " & k.Jg & ") passt in Wettkampf " & w.Nr & " in keine Wertung.",
+                                !IsBlank(w) && w.Quelle = "dsv7" && IsBlank(w.Wertungen) && k.Jg > 0 && ((w.JgVon > 0 && k.Jg < w.JgVon) || (w.JgBis > 0 && k.Jg > w.JgBis)),
+                                  k.Name & " (Jahrgang " & k.Jg & ") darf in Wettkampf " & w.Nr & " nicht starten.",
+                                !IsBlank(w) && CountRows(Filter(colMeStarts, PId = s.PId && !Staffel && Lower(Substitute(WkNr, " ", "")) = Lower(Substitute(w.Nr, " ", "")))) > 1,
+                                  k.Name & " ist für Wettkampf " & w.Nr & " doppelt gemeldet.",
+                                "")))
+                          Size: =11
+                          Color: =Farbe.Rot
+                          X: =0
+                          Y: =40
+                          Width: =Parent.TemplateWidth
+                          Height: =18
+                    - meLinie:
+                        Control: Rectangle
+                        Properties:
+                          Fill: =Farbe.Linie
+                          Height: =1
+                          Width: =Parent.TemplateWidth
+                          Y: =Parent.TemplateHeight - 1
+                - meNeuZ:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId))
+                      Height: =0 + 0 + Max(If(meWer.Visible, meWer.Height, 0), If(meAnzahl.Visible, meAnzahl.Height, 0), If(meZeilen.Visible, meZeilen.Height, 0), If(meStaffel.Visible, meStaffel.Height, 0))
+                    Children:
+                    - meWer:
+                        Control: ComboBox
+                        Properties:
+                          Items: =Sort(colMeKader, Sort)
+                          DisplayFields: =["Name"]
+                          SearchFields: =["Name"]
+                          SelectMultiple: =true
+                          IsSearchable: =true
+                          InputTextPlaceholder: ="Schwimmer wählen …"
+                          Width: =260
+                          Height: =36
+                    - meAnzahl:
+                        Control: TextInput
+                        Properties:
+                          Default: ="1"
+                          Format: =TextFormat.Number
+                          Width: =50
+                          Height: =36
+                          Tooltip: ="Starts je Schwimmer"
+                    - meZeilen:
+                        Control: Button
+                        Properties:
+                          Text: ="Zeilen anlegen"
+                          OnSelect: |-
+                            =ForAll(meWer.SelectedItems As k, ForAll(Sequence(Max(1, Min(10, IfError(Value(meAnzahl.Text), 1)))) As n,
+                              Collect(colMeStarts, {Z: gMeZ + CountRows(colMeKader) * n.Value + k.PId, PId: k.PId, Staffel: false, Abschnitt: "", WkNr: "", Strecke: "", Meldezeit: "", Name: k.Name, Jg: k.Jg})));
+                            Set(gMeZ, gMeZ + 100000); Reset(meWer)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =140
+                    - meStaffel:
+                        Control: Button
+                        Properties:
+                          Text: ="+ Staffel"
+                          OnSelect: '=Collect(colMeStarts, {Z: gMeZ, PId: 0, Staffel: true, Abschnitt: "", WkNr: "", Strecke: "", Meldezeit: "", Name: "", Jg: 0}); Set(gMeZ, gMeZ + 1)'
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =100
+                - meKnoepfe:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(meSpeichern.Visible, meSpeichern.Height, 0), If(meKopieren.Visible, meKopieren.Height, 0), If(meDruck.Visible, meDruck.Height, 0), If(meLoeschen.Visible, meLoeschen.Height, 0))
+                    Children:
+                    - meSpeichern:
+                        Control: Button
+                        Properties:
+                          Text: ="Speichern"
+                          OnSelect: |-
+                            =Clear(colMeFehler); ForAll(colMeStarts As s, Collect(colMeFehler, {T: With({w: LookUp(colMeWkl, Lower(Substitute(Nr, " ", "")) = Lower(Substitute(s.WkNr, " ", ""))), k: LookUp(colMeKader, PId = s.PId)},
+                              If(!IsBlank(w) && w.Staffel <> s.Staffel, "Wettkampf " & w.Nr & " ist laut Wettkampfliste " & If(w.Staffel, "eine Staffel", "keine Staffel") & ".",
+                                s.Staffel, "",
+                                IsBlank(k), If(s.PId = 0, "Zeile ohne Schwimmer.", ""),
+                                !IsBlank(w) && w.Quelle = "dsv7" && !IsBlank(w.Abschnitt) && w.Abschnitt in Split(LookUp(colMeAus, PId = s.PId).A, ",").Value,
+                                  k.Name & " startet nicht in Abschnitt " & w.Abschnitt & " — Wettkampf " & w.Nr & " geht so nicht.",
+                                !IsBlank(w) && w.Quelle = "dsv7" && w.G in ["M", "W"] && k.G in ["M", "W"] && k.G <> w.G,
+                                  k.Name & " darf in Wettkampf " & w.Nr & " nicht starten (nur " & If(w.G = "M", "männlich", "weiblich") & ").",
+                                !IsBlank(w) && w.Quelle = "dsv7" && !IsBlank(w.Wertungen) && k.Jg > 0 &&
+                                  IsEmpty(Filter(IfError(ForAll(Table(ParseJSON(w.Wertungen)) As q, {V: Value(Index(Table(q.Value), 1).Value), B: Value(Index(Table(q.Value), 2).Value), G: Text(Index(Table(q.Value), 3).Value)}), Table({V: 0, B: 0, G: ""})),
+                                    (V = 0 || k.Jg >= V) && (B = 0 || k.Jg <= B) && !(G in ["M", "W"] && k.G in ["M", "W"] && G <> k.G))),
+                                  k.Name & " (Jahrgang " & k.Jg & ") passt in Wettkampf " & w.Nr & " in keine Wertung.",
+                                !IsBlank(w) && w.Quelle = "dsv7" && IsBlank(w.Wertungen) && k.Jg > 0 && ((w.JgVon > 0 && k.Jg < w.JgVon) || (w.JgBis > 0 && k.Jg > w.JgBis)),
+                                  k.Name & " (Jahrgang " & k.Jg & ") darf in Wettkampf " & w.Nr & " nicht starten.",
+                                !IsBlank(w) && CountRows(Filter(colMeStarts, PId = s.PId && !Staffel && Lower(Substitute(WkNr, " ", "")) = Lower(Substitute(w.Nr, " ", "")))) > 1,
+                                  k.Name & " ist für Wettkampf " & w.Nr & " doppelt gemeldet.",
+                                ""))})); RemoveIf(colMeFehler, IsBlank(T));
+                            If(!IsEmpty(colMeFehler), Notify(First(colMeFehler).T & If(CountRows(colMeFehler) > 1, " (und " & (CountRows(colMeFehler) - 1) & " weitere)", ""), NotificationType.Error),
+                              CountRows(colMeStarts) > 500, Notify("Mehr als 500 Starts sind nicht vorgesehen.", NotificationType.Error),
+                              Remove(MeldungStarts, Filter(MeldungStarts, Meldung.Id = ctxMe.ID));
+                              ForAll(Sequence(CountRows(colMeStarts)) As i, With({s: Index(colMeStarts, i.Value)}, With({k: LookUp(colMeKader, PId = s.PId), w: LookUp(colMeWkl, Lower(Substitute(Nr, " ", "")) = Lower(Substitute(s.WkNr, " ", "")))},
+                                Patch(MeldungStarts, Defaults(MeldungStarts), {Title: "", Meldung: {Id: ctxMe.ID, Value: ""}, Person: If(s.Staffel || IsBlank(k), Blank(), {Id: k.PId, Value: k.Sort}), IstStaffel: s.Staffel,
+                                  Name: If(s.Staffel, "", Coalesce(k.Sort, s.Name)), Jahrgang: If(s.Staffel, Blank(), Coalesce(k.Jg, s.Jg)), Abschnitt: Coalesce(w.Abschnitt, s.Abschnitt), WettkampfNr: Coalesce(w.Nr, s.WkNr),
+                                  Strecke: Coalesce(w.Strecke, s.Strecke), Meldezeit: If(s.Staffel, "", s.Meldezeit), AttestOk: !s.Staffel && s.PId in colMeAttest.PId, Sortierung: i.Value}))));
+                              Set(gMeSpeicher, Patch(Meldungen, ctxMe, {Abschnitte: IfError(Value(meKopfAbs.Text), ctxMe.Abschnitte), Wettkampfnummern: IfError(Value(meKopfNr.Text), ctxMe.Wettkampfnummern),
+                                OhneWk: If(IsEmpty(colMeOhne), "", "[" & Concat(colMeOhne, """" & Substitute(Nr, """", "") & """", ",") & "]"),
+                                AbschnitteAus: If(IsEmpty(Filter(colMeAus, !IsBlank(A))), "", "[" & Concat(Filter(colMeAus, !IsBlank(A)) As x, "{""p"":""" & x.PId & """,""a"":[" & Concat(Split(x.A, ",") As y, """" & y.Value & """", ",") & "]}", ",") & "]")}));
+                              UpdateContext({ctxMe: gMeSpeicher});
+                              LSV07Protokoll.Run("meldung.starts", "Schwimmen", "Meldungen", Text(ctxMe.ID), ctxMe.Wettkampf.Value & " — " & ctxMe.Gruppe.Value, CountRows(colMeStarts) & " Starts gespeichert");
+                              Notify("Meldung gespeichert — " & CountRows(colMeStarts) & " Starts.", NotificationType.Success))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+                          Visible: =((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId))
+                    - meKopieren:
+                        Control: Button
+                        Properties:
+                          Text: ="Für Excel kopieren"
+                          OnSelect: |-
+                            =Copy("Schwimmer/in" & Char(9) & "Jahrgang" & Char(9) & "Attest bis Wettkampf" & Char(9) & "Abschnitt" & Char(9) & "WettkampfNr." & Char(9) & "Strecke" & Char(9) & "Meldezeit" & Char(10) &
+                              Concat(colMeStarts As s, If(s.Staffel, "Staffel" & Char(9) & Char(9) & Char(9), With({k: LookUp(colMeKader, PId = s.PId)}, Coalesce(k.Name, s.Name) & Char(9) & If(Coalesce(k.Jg, s.Jg) > 0, Text(Coalesce(k.Jg, s.Jg)), "") & Char(9) & If(s.PId in colMeAttest.PId, "ja", "nein") & Char(9))) & s.Abschnitt & Char(9) & s.WkNr & Char(9) & s.Strecke & Char(9) & If(s.Staffel, "", s.Meldezeit), Char(10)));
+                            LSV07Protokoll.Run("meldung.export", "Schwimmen", "Meldungen", Text(ctxMe.ID), ctxMe.Wettkampf.Value & " — " & ctxMe.Gruppe.Value, "Zwischenablage");
+                            Notify("Meldeliste kopiert — in Excel einfügen (Strg+V).", NotificationType.Success)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =170
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.export")))
+                    - meDruck:
+                        Control: Button
+                        Properties:
+                          Text: ="Druckansicht"
+                          OnSelect: =Navigate(scrMeldungDruck, ScreenTransition.None)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =130
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.export")))
+                    - meLoeschen:
+                        Control: Button
+                        Properties:
+                          Text: =If(ctxMeLoesch, "Wirklich löschen?", "Meldeliste löschen")
+                          OnSelect: |-
+                            =If(!ctxMeLoesch, UpdateContext({ctxMeLoesch: true}),
+                              Remove(MeldungStarts, Filter(MeldungStarts, Meldung.Id = ctxMe.ID));
+                              LSV07Protokoll.Run("meldung.delete", "Schwimmen", "Meldungen", Text(ctxMe.ID), ctxMe.Wettkampf.Value & " — " & ctxMe.Gruppe.Value, "");
+                              Remove(Meldungen, ctxMe); Back())
+                          Fill: =Farbe.Rot
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Rot
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Rot, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =170
+                          Visible: =(gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.delete"))) && ((gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read_all")) || !IsBlank(LookUp(colRechte, Recht = "personen.read"))) || ctxMe.Gruppe.Id in colMeineGruppen.GruppeId)
+                - meH:
+                    Control: Label
+                    Properties:
+                      Text: ="Änderungen an den Starts werden erst mit „Speichern“ übernommen. Rote Hinweise in einer Zeile verhindern das Speichern."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+    - scrMeldungMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrMeldungMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrMeldungMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrMeldungMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)

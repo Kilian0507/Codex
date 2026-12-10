@@ -20,6 +20,9 @@ EditorState:
     - scrWkAnwesenheit
     - scrWkStatistik
     - scrWkMailEmpfaenger
+    - scrMeldungen
+    - scrMeldung
+    - scrMeldungDruck
     - scrPersonen
     - scrPerson
     - scrPersonenImport
