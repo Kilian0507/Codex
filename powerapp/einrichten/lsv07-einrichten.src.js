@@ -133,7 +133,8 @@
   // ── Felder ──────────────────────────────────────────────────────────
   const xmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   function schemaXml(s, listIds) {
-    const o = s.opt || {}, n = s.intern, a = `DisplayName="${xmlEsc(s.anzeige)}" Name="${n}" StaticName="${n}"${o.pflicht ? ' Required="TRUE"' : ''}`;
+    // Anzeigename = interner Name: die Power App spricht Spalten über den Anzeigenamen an — schlicht hält die Formeln stabil
+    const o = s.opt || {}, n = s.intern, a = `DisplayName="${n}" Name="${n}" StaticName="${n}"${o.pflicht ? ' Required="TRUE"' : ''}`;
     switch (s.typ) {
       case 'text': return `<Field Type="Text" ${a} MaxLength="255"/>`;
       case 'note': return `<Field Type="Note" ${a} NumLines="6" RichText="FALSE" UnlimitedLengthInDocumentLibrary="TRUE"${o.anhaengen ? ' AppendOnly="TRUE"' : ''}/>`;
@@ -179,12 +180,12 @@
         log(`Liste angelegt: ${l.titel}`, 'ok');
       }
       listIds[l.name] = info.Id;
-      const einst = { Title: l.titel, Description: l.zweck, EnableVersioning: true, MajorVersionLimit: 50 };
+      const einst = { Description: l.titel + ' — ' + l.zweck, EnableVersioning: true, MajorVersionLimit: 50 };   // Titel bleibt der schlichte Name (Datenquelle der App)
       if (!l.bibliothek) einst.EnableAttachments = l.name === 'Tickets';          // Anhänge nur bei Tickets
       if (l.rechte === 'eigene') { einst.ReadSecurity = 2; einst.WriteSecurity = 2; }   // nur eigene Einträge
       await sp('POST', api(l, ''), einst, { merge: true });
       // Titel-Spalte
-      if (!l.bibliothek) await sp('POST', api(l, "/fields/getbyinternalnameortitle('Title')"), { Title: l.title_heisst === 'leer' ? 'Titel' : l.title_heisst, Required: false }, { merge: true });
+      if (!l.bibliothek) await sp('POST', api(l, "/fields/getbyinternalnameortitle('Title')"), { Required: false }, { merge: true });
       // Spalten
       const da = new Set((await sp('GET', api(l, '/fields', '$select=InternalName&$top=500'))).value.map(f => f.InternalName));
       for (const s of l.spalten) {

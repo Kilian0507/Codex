@@ -47,7 +47,7 @@ const nachAlt = (st, liste, alt) => L(st, liste).items.find(i => i.AltID === alt
       if (m.vererbt || (tr && tr.r) !== erwartet || !vs || vs.r !== 1073741829 || !m.rollen.some(r => r.p === 3)) falscheRechte.push(l.name);
       if ((l.rechte === 'eigene') !== (m.ReadSecurity === 2 && m.WriteSecurity === 2)) falscheRechte.push(l.name + ' (Elementebene)');
       if (!l.bibliothek && m.EnableAttachments !== (l.name === 'Tickets')) falscheRechte.push(l.name + ' (Anhänge)');
-      if (m.Title !== l.titel) falscheRechte.push(l.name + ' (Titel)');
+      if (m.Title !== l.name) falscheRechte.push(l.name + ' (Titel)');
     }
     zus(!fehlendeSpalten.length, 'Alle Listen mit allen Spalten' + (fehlendeSpalten.length ? ': ' + fehlendeSpalten.slice(0, 6).join(', ') : ''));
     zus(!indexFehlt.length, 'Alle Indizes gesetzt' + (indexFehlt.length ? ': ' + indexFehlt.slice(0, 6).join(', ') : ''));
