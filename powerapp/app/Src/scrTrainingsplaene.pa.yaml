@@ -1,0 +1,366 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrTrainingsplaene:
+    Properties:
+      Fill: =Farbe.Grund
+    Children:
+    - scrTrainingsplaeneRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrTrainingsplaeneKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrTrainingsplaeneMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrTrainingsplaeneTitel:
+                Control: Label
+                Properties:
+                  Text: ="Trainingspläne"
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrTrainingsplaeneGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrTrainingsplaeneGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrTrainingsplaeneWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrTrainingsplaeneInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - tlK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(tlKopf.Visible, tlKopf.Height + 8, 0) + If(tlFilter.Visible, tlFilter.Height + 8, 0) + If(tlListe.Visible, tlListe.Height + 8, 0) + If(tlLeer.Visible, tlLeer.Height + 8, 0) - 8
+                Children:
+                - tlKopf:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(tlT.Visible, tlT.Height, 0), If(tlNeu.Visible, tlNeu.Height, 0), If(tlPlanung.Visible, tlPlanung.Height, 0), If(tlVorl.Visible, tlVorl.Height, 0))
+                    Children:
+                    - tlT:
+                        Control: Label
+                        Properties:
+                          Text: ="Trainingspläne"
+                          Size: =16
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          AutoHeight: =true
+                          FillPortions: =1
+                          LayoutMinWidth: =120
+                    - tlNeu:
+                        Control: Button
+                        Properties:
+                          Text: ="+ Neuer Plan"
+                          OnSelect: |-
+                            =With({e: Patch(Trainingsplaene, Defaults(Trainingsplaene), {Title: "Neuer Plan " & Text(Today(), "dd.mm.yyyy"), Inhalt: "[]", Freigegeben: false, IstVorlage: false, UmfangM: 0, Schlagworte: "", Intensitaeten: ""})},
+                              If(IsError(e), Notify("Anlegen fehlgeschlagen.", NotificationType.Error), Navigate(scrTPEditor, ScreenTransition.None, {ctxTP: e})))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =130
+                    - tlPlanung:
+                        Control: Button
+                        Properties:
+                          Text: ="Planung"
+                          OnSelect: =Navigate(scrTPPlanung, ScreenTransition.None)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =100
+                    - tlVorl:
+                        Control: Button
+                        Properties:
+                          Text: ="Session-Vorlagen"
+                          OnSelect: =Navigate(scrTPVorlagen, ScreenTransition.None)
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =36
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =150
+                - tlFilter:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(tlAnsicht.Visible, tlAnsicht.Height, 0), If(tlSuche.Visible, tlSuche.Height, 0))
+                    Children:
+                    - tlAnsicht:
+                        Control: DropDown
+                        Properties:
+                          Items: =["Meine", "Freigegeben", "Vorlagen", "Papierkorb"]
+                          Default: ="Meine"
+                          Width: =150
+                          Height: =36
+                    - tlSuche:
+                        Control: TextInput
+                        Properties:
+                          Default: =""
+                          HintText: ="Titel, Schlagwort, Intensität …"
+                          Width: =300
+                          Height: =36
+                - tlListe:
+                    Control: Gallery
+                    Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+                    Properties:
+                      Items: |-
+                        =Sort(Filter(Switch(tlAnsicht.Selected.Value, "Freigegeben", Filter(Trainingsplaene, Freigegeben = true && IsBlank(GeloeschtAm) && 'Created By'.Email <> User().Email), "Vorlagen", Filter(Trainingsplaene, IstVorlage = true && IsBlank(GeloeschtAm)), "Papierkorb", Filter(Trainingsplaene, !IsBlank(GeloeschtAm) && (gIstVorstand || 'Created By'.Email = User().Email)), Filter(Trainingsplaene, 'Created By'.Email = User().Email && IsBlank(GeloeschtAm))) As q,
+                          IsBlank(tlSuche.Text) || tlSuche.Text in q.Title || tlSuche.Text in q.Schlagworte || Upper(tlSuche.Text) in q.Intensitaeten), Modified, SortOrder.Descending)
+                      TemplateSize: =52
+                      TemplatePadding: =0
+                      Width: =Parent.Width - 32
+                      Height: =Min(Max(CountRows(Self.AllItems), 1), 14) * 52
+                      OnSelect: |-
+                        =If(tlAnsicht.Selected.Value = "Papierkorb", Notify("Im Papierkorb: erst wiederherstellen.", NotificationType.Information),
+                          (gIstVorstand || ThisItem.'Created By'.Email = User().Email), Navigate(scrTPEditor, ScreenTransition.None, {ctxTP: ThisItem}), Navigate(scrTPAnsicht, ScreenTransition.None, {ctxTP: ThisItem}))
+                    Children:
+                    - tlZ1:
+                        Control: Label
+                        Properties:
+                          Text: =ThisItem.Title
+                          Size: =14
+                          FontWeight: =FontWeight.Semibold
+                          Color: =Farbe.Text
+                          X: =12
+                          Y: =4
+                          Width: =Parent.TemplateWidth - 180
+                          Height: =22
+                          OnSelect: =Select(Parent)
+                    - tlZ2:
+                        Control: Label
+                        Properties:
+                          Text: =Text(ThisItem.UmfangM) & " m" & If(IsBlank(ThisItem.Intensitaeten), "", " · " & ThisItem.Intensitaeten) & If(IsBlank(ThisItem.Schlagworte), "", " · " & ThisItem.Schlagworte) & " · " & ThisItem.'Created By'.DisplayName & If(ThisItem.Freigegeben, " · freigegeben", "")
+                          Size: =12
+                          Color: =Farbe.TextGrau
+                          X: =12
+                          Y: =26
+                          Width: =Parent.TemplateWidth - 180
+                          Height: =20
+                          OnSelect: =Select(Parent)
+                    - tlWieder:
+                        Control: Button
+                        Properties:
+                          Text: ="Wiederherstellen"
+                          OnSelect: '=Patch(Trainingsplaene, ThisItem, {GeloeschtAm: Blank()})'
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =30
+                          Size: =11
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          X: =Parent.TemplateWidth - 170
+                          Y: =10
+                          Width: =120
+                          Visible: =tlAnsicht.Selected.Value = "Papierkorb"
+                    - tlEndg:
+                        Control: Classic/Icon
+                        Properties:
+                          Icon: =Icon.Trash
+                          Color: =Farbe.Rot
+                          X: =Parent.TemplateWidth - 40
+                          Y: =12
+                          Width: =28
+                          Height: =28
+                          Visible: =tlAnsicht.Selected.Value = "Papierkorb"
+                          AccessibleLabel: ="Endgültig löschen"
+                          OnSelect: =Remove(TPZuordnung, Filter(TPZuordnung, Plan.Id = ThisItem.ID)); Remove(TPDateien, Filter(TPDateien, Plan.Id = ThisItem.ID)); LSV07Protokoll.Run("trainingsplan.endgueltig", "Schwimmen", "Trainingsplaene", Text(ThisItem.ID), ThisItem.Title, ""); Remove(Trainingsplaene, ThisItem)
+                    - tlLinie:
+                        Control: Rectangle
+                        Properties:
+                          Fill: =Farbe.Linie
+                          Height: =1
+                          Width: =Parent.TemplateWidth
+                          Y: =Parent.TemplateHeight - 1
+                - tlLeer:
+                    Control: Label
+                    Properties:
+                      Text: ="Keine Pläne."
+                      Color: =Farbe.TextGrau
+                      Fill: =Farbe.Transparent
+                      Size: =13
+                      AutoHeight: =true
+                      PaddingLeft: =0
+                      PaddingTop: =4
+                      PaddingBottom: =4
+                      Visible: =IsEmpty(tlListe.AllItems)
+    - scrTrainingsplaeneMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrTrainingsplaeneMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrTrainingsplaeneMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Bestzeiten", Bildschirm: scrBestzeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))}, {Text: "Akte", Bildschirm: scrAkte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.akte.read")))}, {Text: "Abzeichen", Bildschirm: scrAbzeichen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read")))}, {Text: "Schwimmer-Dokumente", Bildschirm: scrSchwimmerDokumente, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.upload")))}, {Text: "Trainingspläne", Bildschirm: scrTrainingsplaene, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.trainingsplan.read")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrTrainingsplaeneMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)

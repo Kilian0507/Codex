@@ -10,6 +10,7 @@ Die eigentlichen App-Formeln bleiben unverändert.
 import re
 from pa import _schluss
 
+ZAHL = {'ISOWeekNum'}   # Canvas kennt sie, die Bibliothek nicht
 NEUTRAL = {'Navigate', 'Back', 'Notify', 'Reset', 'Select', 'SetFocus', 'Launch', 'Copy', 'Print', 'Exit', 'Refresh', 'Download',
            'Office365Outlook.SendEmailV2', 'Revert', 'Concurrent'}
 
@@ -68,7 +69,7 @@ def umschreiben(f, fluesse):
             if f[:k.start()].count('"') % 2:
                 continue
             name = k.group(1)
-            if name in NEUTRAL or (name == 'Remove' and f[k.end():].lstrip().split(',', 1)[1:2] and f[k.end():].split(',', 1)[1].lstrip().startswith('Filter(')) or name in ('UpdateContext', 'RemoveIf', 'UpdateIf', 'Defaults', 'Choices', 'ParseJSON', 'JSON', 'Errors', 'User',
+            if name in NEUTRAL or name in ZAHL or (name == 'Remove' and f[k.end():].lstrip().split(',', 1)[1:2] and f[k.end():].split(',', 1)[1].lstrip().startswith('Filter(')) or name in ('UpdateContext', 'RemoveIf', 'UpdateIf', 'Defaults', 'Choices', 'ParseJSON', 'JSON', 'Errors', 'User',
                                            'Office365Users.SearchUser') or (name.endswith('.Run') and name[:-4] in fluesse):
                 m = k
                 break
@@ -79,6 +80,8 @@ def umschreiben(f, fluesse):
         args = _argumente(f, m.end(), ende)
         if name in NEUTRAL:
             neu = _mit(args, 'true')
+        elif name in ZAHL:
+            neu = _mit(args, '1')
         elif name == 'UpdateContext':
             neu = 'With({__ctx: ' + args[0] + '}, true)'
         elif name == 'Remove' and len(args) == 2 and args[1].startswith('Filter('):

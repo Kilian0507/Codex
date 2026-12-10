@@ -15,7 +15,7 @@ OneDriveForBusiness.CreateFile OneDriveForBusiness.ConvertFile OneDriveForBusine
 Office365Outlook.SendEmailV2
 LSV07MeineRechte.Run LSV07Protokoll.Run LSV07Kontakte.Run LSV07Attest.Run LSV07DateiHochladen.Run'''.split()
 
-STICHWORTE = '''ThisItem ThisRecord Self Parent App true false Host User FirstError AllErrors'''.split()
+STICHWORTE = '''ThisItem ThisRecord Self Parent App true false Host User FirstError AllErrors FullMatch StartMatch SubMatches'''.split()
 
 # Aufzählungen mit den verwendeten Mitgliedern (Mitglieder werden als „.Name“ geprüft)
 AUFZAEHLUNGEN = {

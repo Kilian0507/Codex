@@ -15,9 +15,9 @@ from modell import LISTEN, alle_spalten
 from stil import MENUE
 
 # Bereiche (Reihenfolge = Menü-Reihenfolge)
-import bs_start, bs_personen, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_verein
+import bs_start, bs_personen, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_tp, bs_verein
 
-BEREICHE = [bs_start, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_personen, bs_verein]
+BEREICHE = [bs_start, bs_training, bs_mb, bs_wettkampf, bs_meldung, bs_schwimmer, bs_tp, bs_personen, bs_verein]
 
 ZIEL = os.path.join(HIER, '..', 'Src')
 PRUEF = os.path.join(HIER, '..', 'pruefung')

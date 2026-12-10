@@ -27,6 +27,12 @@ EditorState:
     - scrAkte
     - scrAbzeichen
     - scrSchwimmerDokumente
+    - scrTrainingsplaene
+    - scrTPEditor
+    - scrTPAnsicht
+    - scrTPVollbild
+    - scrTPPlanung
+    - scrTPVorlagen
     - scrPersonen
     - scrPerson
     - scrPersonenImport

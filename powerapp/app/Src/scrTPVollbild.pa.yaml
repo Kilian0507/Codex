@@ -1,0 +1,321 @@
+# Erzeugt von powerapp/app/gen — nicht von Hand ändern.
+Screens:
+  scrTPVollbild:
+    Properties:
+      Fill: =Farbe.Grund
+      OnVisible: |-
+        =With({roh: IfError(Table(ParseJSON(ctxTP.Inhalt)), Table(ParseJSON("[]")))},
+          ClearCollect(colTP, ForAll(Sequence(CountRows(roh)) As i, With({z: Index(roh, i.Value).Value},
+            {Nr: i.Value * 10, Art: Coalesce(Text(z.art), "session"), Titel: Coalesce(Text(z.titel), ""), Wdh: If(Text(z.art) = "serie", Coalesce(Value(z.wdh), 2), 1),
+             Anzahl: Coalesce(Text(z.anzahl), ""), Strecke: Coalesce(Text(z.strecke), ""), Beschreibung: Coalesce(Text(z.beschreibung), ""), Ausruestung: Coalesce(Text(z.ausruestung), ""),
+             Kommentar: Coalesce(Text(z.kommentar), ""), Videos: IfError(Concat(Table(z.videos), Text(ThisRecord.Value), Char(10)), Coalesce(Text(z.videos), "")),
+             Werkzeuge: IfError(Text(z.werkzeuge), IfError(JSON(z.werkzeuge, JSONFormat.Compact), "")), Abgang: Coalesce(Value(z.abgang), 0), Intensitaet: Coalesce(Text(z.intensitaet), "")}))));
+        ClearCollect(colTPVoll, ForAll(Sequence(CountRows(Filter(colTP, Art = "session"))) As i, With({s: Index(Sort(Filter(colTP, Art = "session"), Nr), i.Value)}, {I: i.Value, Anzahl: s.Anzahl, Strecke: s.Strecke, Beschreibung: s.Beschreibung, Ausruestung: s.Ausruestung, Intensitaet: s.Intensitaet, Abgang: s.Abgang})));
+        Set(gTPI, 1); Set(gTPUhr, ""); Set(gTPLauf, false); Set(gTPRest, 0); Set(gTPStopp, 0)
+    Children:
+    - scrTPVollbildRahmen:
+        Control: GroupContainer
+        Variant: AutoLayout
+        Properties:
+          LayoutDirection: =LayoutDirection.Vertical
+          Width: =Parent.Width
+          Height: =Parent.Height
+          X: =0
+          Y: =0
+          Fill: =Farbe.Grund
+        Children:
+        - scrTPVollbildKopf:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Horizontal
+              Fill: =Farbe.Primaer
+              Height: =56
+              LayoutAlignItems: =LayoutAlignItems.Center
+              PaddingLeft: =4
+              LayoutMinHeight: =56
+              FillPortions: =0
+            Children:
+            - scrTPVollbildMenue:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.HamburgerMenu
+                  Color: =Farbe.Weiss
+                  Width: =48
+                  Height: =48
+                  PaddingLeft: =12
+                  PaddingRight: =12
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gMenue, !gMenue)
+                  Tooltip: ="Menü"
+                  AccessibleLabel: ="Menü"
+            - scrTPVollbildZurueck:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.ChevronLeft
+                  Color: =Farbe.Weiss
+                  Width: =40
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Set(gTPLauf, false); Back()
+                  Tooltip: ="Zurück"
+                  AccessibleLabel: ="Zurück"
+            - scrTPVollbildTitel:
+                Control: Label
+                Properties:
+                  Text: =ctxTP.Title
+                  Color: =Farbe.Weiss
+                  Size: =17
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+                  Height: =48
+                  LayoutMinWidth: =80
+            - scrTPVollbildGlocke:
+                Control: Classic/Icon
+                Properties:
+                  Icon: =Icon.Bell
+                  Color: =Farbe.Weiss
+                  Width: =44
+                  Height: =48
+                  PaddingTop: =12
+                  PaddingBottom: =12
+                  OnSelect: =Navigate(scrBenachrichtigungen, ScreenTransition.None)
+                  Tooltip: ="Benachrichtigungen"
+                  AccessibleLabel: ="Benachrichtigungen"
+            - scrTPVollbildGlockeZahl:
+                Control: Label
+                Properties:
+                  Text: =If(gUngelesen > 0, Text(gUngelesen), "")
+                  Color: =Farbe.Weiss
+                  Fill: =Farbe.Rot
+                  Size: =10
+                  Align: =Align.Center
+                  Width: =18
+                  Height: =18
+                  Visible: =gUngelesen > 0
+                  RadiusTopLeft: =9
+                  RadiusTopRight: =9
+                  RadiusBottomLeft: =9
+                  RadiusBottomRight: =9
+            - scrTPVollbildWer:
+                Control: Label
+                Properties:
+                  Text: =Coalesce(gIch.Vorname, User().FullName)
+                  Color: =Farbe.Weiss
+                  Size: =12
+                  Align: =Align.Right
+                  Width: =160
+                  Height: =48
+                  PaddingRight: =14
+                  Visible: =App.Width > 600
+        - scrTPVollbildInhalt:
+            Control: GroupContainer
+            Variant: AutoLayout
+            Properties:
+              LayoutDirection: =LayoutDirection.Vertical
+              FillPortions: =1
+              LayoutOverflowY: =LayoutOverflow.Scroll
+              PaddingLeft: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingRight: =Max(12, (Parent.Width - 1100) / 2)
+              PaddingTop: =12
+              PaddingBottom: =24
+              LayoutGap: =12
+              Fill: =Farbe.Grund
+            Children:
+            - tvK:
+                Control: GroupContainer
+                Variant: AutoLayout
+                Properties:
+                  LayoutDirection: =LayoutDirection.Vertical
+                  Fill: =Farbe.Karte
+                  PaddingLeft: =16
+                  PaddingRight: =16
+                  PaddingTop: =14
+                  PaddingBottom: =14
+                  LayoutGap: =8
+                  BorderColor: =Farbe.Linie
+                  BorderThickness: =1
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  FillPortions: =0
+                  LayoutMinHeight: =40
+                  Height: =14 + 14 + If(tvPos.Visible, tvPos.Height + 8, 0) + If(tvHaupt.Visible, tvHaupt.Height + 8, 0) + If(tvBeschr.Visible, tvBeschr.Height + 8, 0) + If(tvUhr.Visible, tvUhr.Height + 8, 0) + If(tvKn.Visible, tvKn.Height + 8, 0) - 8
+                Children:
+                - tvPos:
+                    Control: Label
+                    Properties:
+                      Text: ="Session " & gTPI & " von " & CountRows(colTPVoll)
+                      Size: =14
+                      Color: =Farbe.TextGrau
+                      Height: =28
+                      Width: =Parent.Width - 32
+                - tvHaupt:
+                    Control: Label
+                    Properties:
+                      Text: '=With({s: LookUp(colTPVoll, I = gTPI)}, s.Anzahl & " " & s.Strecke)'
+                      Size: =Max(28, Min(64, Parent.Width / 14))
+                      FontWeight: =FontWeight.Bold
+                      Color: =Farbe.Text
+                      Height: =Max(60, Min(140, Parent.Width / 7))
+                      Width: =Parent.Width - 32
+                - tvBeschr:
+                    Control: Label
+                    Properties:
+                      Text: '=With({s: LookUp(colTPVoll, I = gTPI)}, s.Beschreibung & If(IsBlank(s.Ausruestung), "", " · " & s.Ausruestung) & If(IsBlank(s.Intensitaet), "", " · " & s.Intensitaet))'
+                      Size: =Max(16, Min(28, Parent.Width / 30))
+                      Color: =Farbe.Text
+                      AutoHeight: =true
+                      Width: =Parent.Width - 32
+                - tvUhr:
+                    Control: Label
+                    Properties:
+                      Text: =If(gTPUhr = "countdown", Text(RoundDown(Max(0, gTPRest) / 60, 0)) & ":" & Text(Mod(Max(0, gTPRest), 60), "00"), gTPUhr = "stopp", Text(RoundDown(gTPStopp / 60, 0)) & ":" & Text(Mod(RoundDown(gTPStopp, 0), 60), "00"), "")
+                      Size: =Max(40, Min(96, Parent.Width / 9))
+                      FontWeight: =FontWeight.Bold
+                      Color: =If(gTPUhr = "countdown" && gTPRest <= 5, Farbe.Rot, Farbe.Primaer)
+                      Height: =Max(70, Min(150, Parent.Width / 6))
+                      Width: =Parent.Width - 32
+                      Align: =Align.Center
+                - tvKn:
+                    Control: GroupContainer
+                    Variant: AutoLayout
+                    Properties:
+                      LayoutDirection: =LayoutDirection.Horizontal
+                      LayoutGap: =8
+                      FillPortions: =0
+                      LayoutMinHeight: =32
+                      LayoutAlignItems: =LayoutAlignItems.Center
+                      LayoutWrap: =true
+                      Height: =0 + 0 + Max(If(tvZur.Visible, tvZur.Height, 0), If(tvAbg.Visible, tvAbg.Height, 0), If(tvStopp.Visible, tvStopp.Height, 0), If(tvWeiter.Visible, tvWeiter.Height, 0))
+                    Children:
+                    - tvZur:
+                        Control: Button
+                        Properties:
+                          Text: ="◀ zurück"
+                          OnSelect: =Set(gTPI, Max(1, gTPI - 1)); Set(gTPUhr, "")
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =48
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+                    - tvAbg:
+                        Control: Button
+                        Properties:
+                          Text: ="Abgang starten"
+                          OnSelect: =If(LookUp(colTPVoll, I = gTPI).Abgang > 0, Set(gTPRest, LookUp(colTPVoll, I = gTPI).Abgang); Set(gTPUhr, "countdown"); Set(gTPLauf, false); Set(gTPLauf, true), Notify("Keine Abgangszeit.", NotificationType.Information))
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =48
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =150
+                    - tvStopp:
+                        Control: Button
+                        Properties:
+                          Text: =If(gTPUhr = "stopp" && gTPLauf, "Stopp", "Stoppuhr")
+                          OnSelect: =If(gTPUhr = "stopp" && gTPLauf, Set(gTPLauf, false), Set(gTPStopp, 0); Set(gTPUhr, "stopp"); Set(gTPLauf, false); Set(gTPLauf, true))
+                          Fill: =Farbe.Karte
+                          Color: =Farbe.Primaer
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =48
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Karte, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =130
+                    - tvWeiter:
+                        Control: Button
+                        Properties:
+                          Text: ="weiter ▶"
+                          OnSelect: =Set(gTPI, Min(CountRows(colTPVoll), gTPI + 1)); Set(gTPUhr, "")
+                          Fill: =Farbe.Primaer
+                          Color: =Farbe.Weiss
+                          BorderColor: =Farbe.Primaer
+                          BorderThickness: =1
+                          Height: =48
+                          Size: =13
+                          RadiusTopLeft: =6
+                          RadiusTopRight: =6
+                          RadiusBottomLeft: =6
+                          RadiusBottomRight: =6
+                          HoverFill: =ColorFade(Farbe.Primaer, -10%)
+                          PaddingLeft: =12
+                          PaddingRight: =12
+                          Width: =120
+    - tvTimer:
+        Control: Timer
+        Properties:
+          Duration: =1000
+          Repeat: =true
+          AutoStart: =false
+          Start: =gTPLauf
+          Visible: =false
+          OnTimerEnd: =If(gTPUhr = "countdown", Set(gTPRest, gTPRest - 1); If(gTPRest <= 0, Set(gTPLauf, false); Set(gTPRest, 0)), gTPUhr = "stopp", Set(gTPStopp, gTPStopp + 1))
+    - scrTPVollbildMenueFlaeche:
+        Control: GroupContainer
+        Variant: ManualLayout
+        Properties:
+          Width: =Parent.Width
+          Height: =Parent.Height
+          Visible: =gMenue
+          X: =0
+          Y: =0
+        Children:
+        - scrTPVollbildMenueSchatten:
+            Control: Rectangle
+            Properties:
+              Fill: =RGBA(0, 0, 0, 0.35)
+              Width: =Parent.Width
+              Height: =Parent.Height
+              OnSelect: =Set(gMenue, false)
+        - scrTPVollbildMenueListe:
+            Control: Gallery
+            Variant: BrowseLayout_Vertical_OneTextVariant_ver5.0
+            Properties:
+              Items: '=Filter(Table({Text: "Start", Bildschirm: scrStart, Sichtbar: true}, {Text: "Anwesenheit", Bildschirm: scrAnwesenheit, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.anw.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.anw.read")))}, {Text: "Springer", Bildschirm: scrSpringer, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.springer.eintragen")))}, {Text: "Trainingszeiten", Bildschirm: scrTrainingszeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.slot.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.slot.update")))}, {Text: "Mannschaftsbuch", Bildschirm: scrMannschaftsbuch, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.read")) || !IsBlank(LookUp(colRechte, Recht = "mannschaftsbuch.edit")))}, {Text: "Wettkämpfe", Bildschirm: scrWettkaempfe, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.wettkampf.create")))}, {Text: "Meldungen", Bildschirm: scrMeldungen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.meldung.edit")))}, {Text: "Bestzeiten", Bildschirm: scrBestzeiten, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.bestzeit.import")))}, {Text: "Akte", Bildschirm: scrAkte, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.akte.read")))}, {Text: "Abzeichen", Bildschirm: scrAbzeichen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.abzeichen.verwalten")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.read")))}, {Text: "Schwimmer-Dokumente", Bildschirm: scrSchwimmerDokumente, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.datei.upload")))}, {Text: "Trainingspläne", Bildschirm: scrTrainingsplaene, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.trainingsplan.read")))}, {Text: "Personen", Bildschirm: scrPersonen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "personen.read")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.schwimmer.read")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.sportler.read")) || !IsBlank(LookUp(colRechte, Recht = "fitness.sportler.read")))}, {Text: "Saisons", Bildschirm: scrSaisons, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.saison.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.saison.manage")))}, {Text: "Mannschaften", Bildschirm: scrGruppen, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.create")) || !IsBlank(LookUp(colRechte, Recht = "schwimmen.mannschaft.update")) || !IsBlank(LookUp(colRechte, Recht = "triathlon.gruppe.update")) || !IsBlank(LookUp(colRechte, Recht = "fitness.gruppe.update")))}, {Text: "Konfiguration", Bildschirm: scrKonfiguration, Sichtbar: (gIstVorstand || !IsBlank(LookUp(colRechte, Recht = "admin.config.read")) || !IsBlank(LookUp(colRechte, Recht = "admin.config.update")))}), Sichtbar)'
+              X: =0
+              Y: =56
+              Width: =Min(300, Parent.Width - 40)
+              Height: =Parent.Height - 56
+              TemplateSize: =48
+              TemplatePadding: =0
+              Fill: =Farbe.Karte
+            Children:
+            - scrTPVollbildMenuePunkt:
+                Control: Label
+                Properties:
+                  Text: =ThisItem.Text
+                  Width: =Parent.TemplateWidth
+                  Height: =Parent.TemplateHeight
+                  PaddingLeft: =20
+                  Size: =15
+                  Color: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.Primaer, Farbe.Text)
+                  FontWeight: =If(ThisItem.Bildschirm = App.ActiveScreen, FontWeight.Semibold, FontWeight.Normal)
+                  Fill: =If(ThisItem.Bildschirm = App.ActiveScreen, Farbe.PrimaerHell, Farbe.Karte)
+                  OnSelect: =Set(gMenue, false); Navigate(ThisItem.Bildschirm, ScreenTransition.None)
