@@ -541,6 +541,13 @@ class LSV07I_Export_PowerApp {
             $this->zeile( 'WettkampfDokumente', 'wkdok:' . $r['id'], [ 'Title' => $r['dateiname'], 'Typ' => $typ ], [ 'Wettkampf' => 'Wettkaempfe|wk:' . $r['wettkampf_id'] ], [ 'datei' => $innen, 'name' => $r['dateiname'] ] );
             $this->dateien[ $innen ] = $mit_dateien && class_exists( 'LSV07I_Wettkampf_Dateien' ) ? trailingslashit( LSV07I_Wettkampf_Dateien::dir_for( $r['wettkampf_id'] ) ) . $r['gespeichert_als'] : '';
         }
+        foreach ( $this->t( 'lsv07i_wettkampf_wk' ) as $r ) {
+            $this->zeile( 'WettkampfListe', 'wkl:' . $r['id'], [
+                'Nr' => $r['nr'], 'Art' => $r['art'] ?? '', 'Abschnitt' => $r['abschnitt'], 'Strecke' => $r['strecke'], 'IstStaffel' => self::ja( $r['ist_staffel'] ),
+                'Geschlecht' => $r['geschlecht'], 'JgVon' => (int) $r['jg_von'] ?: null, 'JgBis' => (int) $r['jg_bis'] ?: null,
+                'Wertungen' => (string) ( $r['wertungen'] ?? '' ), 'Pflicht' => (string) ( $r['pflicht'] ?? '' ), 'Sortierung' => (int) $r['sortierung'], 'Quelle' => $r['quelle'],
+            ], [ 'Wettkampf' => 'Wettkaempfe|wk:' . $r['wettkampf_id'] ] );
+        }
         foreach ( $this->t( 'lsv07i_meldung' ) as $r ) {
             $this->zeile( 'Meldungen', 'meld:' . $r['id'], [ 'Abschnitte' => (int) $r['abschnitte'], 'Wettkampfnummern' => (int) $r['wettkampfnummern'] ], [ 'Wettkampf' => 'Wettkaempfe|wk:' . $r['wettkampf_id'], 'Gruppe' => self::gruppe( 's', $r['mannschaft_id'] ) ] );
         }

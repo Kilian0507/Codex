@@ -1,6 +1,6 @@
 # Listen der LSV07-Power-App
 
-50 Listen/Bibliotheken, erzeugt aus `listen.py`.
+51 Listen/Bibliotheken, erzeugt aus `listen.py`.
 
 ## Saisons (`Saisons`)
 
@@ -454,6 +454,32 @@ Ausschreibung, Meldeergebnis, Protokoll (Bibliothek).
 |---|---|---|
 | Wettkampf | Wettkampf | lookup → Wettkaempfe Pflicht |
 | Typ | Typ | wahl (ausschreibung, meldeergebnis, protokoll, sonstiges) |
+| Herkunft (alte ID) | AltID | text |
+
+Indiziert: Wettkampf, AltID
+
+## Wettkampf – Wettkampfliste (`WettkampfListe`)
+
+Die einzelnen Wettkämpfe (Nr., Strecke, Jahrgänge, Pflichtzeiten) einer Veranstaltung — aus der DSV7-Ausschreibung oder von Hand.
+
+* Rechte: Trainer + Vorstand bearbeiten
+* Titel-Feld: leer
+
+| Spalte | intern | Typ |
+|---|---|---|
+| Veranstaltung | Wettkampf | lookup → Wettkaempfe Pflicht |
+| Nr. | Nr | text |
+| Art (V/Z/F/E) | Art | text |
+| Abschnitt | Abschnitt | text |
+| Strecke | Strecke | text |
+| Staffel | IstStaffel | janein |
+| Geschlecht (M/W/X/D) | Geschlecht | text |
+| Jahrgang von | JgVon | zahl |
+| Jahrgang bis | JgBis | zahl |
+| Wertungen (JSON) | Wertungen | note |
+| Pflichtzeiten (JSON) | Pflicht | note |
+| Sortierung | Sortierung | zahl |
+| Quelle (dsv7/hand) | Quelle | text |
 | Herkunft (alte ID) | AltID | text |
 
 Indiziert: Wettkampf, AltID

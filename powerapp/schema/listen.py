@@ -244,6 +244,22 @@ liste('WettkampfDokumente', 'Wettkampf-Dokumente', 'team', 'Ausschreibung, Melde
     ('Typ', 'Typ', 'wahl', {'werte': ['ausschreibung', 'meldeergebnis', 'protokoll', 'sonstiges']}),
 ], ['Wettkampf'], bibliothek=True)
 
+liste('WettkampfListe', 'Wettkampf – Wettkampfliste', 'team', 'Die einzelnen Wettkämpfe (Nr., Strecke, Jahrgänge, Pflichtzeiten) einer Veranstaltung — aus der DSV7-Ausschreibung oder von Hand.', 'leer', [
+    ('Wettkampf', 'Veranstaltung', 'lookup', {'liste': 'Wettkaempfe', 'pflicht': True}),
+    ('Nr', 'Nr.', 'text'),
+    ('Art', 'Art (V/Z/F/E)', 'text'),
+    ('Abschnitt', 'Abschnitt', 'text'),
+    ('Strecke', 'Strecke', 'text'),
+    ('IstStaffel', 'Staffel', 'janein'),
+    ('Geschlecht', 'Geschlecht (M/W/X/D)', 'text'),
+    ('JgVon', 'Jahrgang von', 'zahl'),
+    ('JgBis', 'Jahrgang bis', 'zahl'),
+    ('Wertungen', 'Wertungen (JSON)', 'note'),
+    ('Pflicht', 'Pflichtzeiten (JSON)', 'note'),
+    ('Sortierung', 'Sortierung', 'zahl'),
+    ('Quelle', 'Quelle (dsv7/hand)', 'text'),
+], ['Wettkampf'])
+
 liste('Meldungen', 'Meldungen', 'team', 'Meldung einer Mannschaft zu einem Wettkampf.', 'leer', [
     ('Wettkampf', 'Wettkampf', 'lookup', {'liste': 'Wettkaempfe', 'pflicht': True}),
     ('Gruppe', 'Mannschaft', 'lookup', {'liste': 'Gruppen', 'pflicht': True}),

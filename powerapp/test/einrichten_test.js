@@ -32,7 +32,7 @@ const nachAlt = (st, liste, alt) => L(st, liste).items.find(i => i.AltID === alt
     console.log('— Einrichten —');
     await p.click('#lsv07-einrichten [data-a="einrichten"]');
     let t = await warte(/Fertig: \d+ Listen/);
-    zus(/Fertig: 50 Listen eingerichtet/.test(t), 'Einrichten abgeschlossen' + (/Abgebrochen/.test(t) ? ': ' + t.split('\n').filter(z => /Abgebrochen/.test(z)).join() : ''));
+    zus(new RegExp('Fertig: ' + SCHEMA.listen.length + ' Listen eingerichtet').test(t), 'Einrichten abgeschlossen' + (/Abgebrochen/.test(t) ? ': ' + t.split('\n').filter(z => /Abgebrochen/.test(z)).join() : ''));
     let st = await zustand();
     zus(st.gruppen.some(g => g.Title === 'LSV07 Vorstand') && st.gruppen.some(g => g.Title === 'LSV07 Trainer'), 'Gruppen Vorstand und Trainer angelegt');
     const fehlendeSpalten = [], falscheRechte = [], indexFehlt = [];
@@ -58,7 +58,7 @@ const nachAlt = (st, liste, alt) => L(st, liste).items.find(i => i.AltID === alt
     await p.click('#lsv07-einrichten [data-a="einrichten"]');
     t = await warte(/Fertig: \d+ Listen/);
     st = await zustand();
-    zus(/Fertig: 50/.test(t) && !/Abgebrochen/.test(t) && Object.keys(st.listen).length === 50, 'Zweites Einrichten: nichts doppelt, kein Fehler');
+    zus(new RegExp('Fertig: ' + SCHEMA.listen.length).test(t) && !/Abgebrochen/.test(t) && Object.keys(st.listen).length === SCHEMA.listen.length, 'Zweites Einrichten: nichts doppelt, kein Fehler');
 
     console.log('— Import —');
     await p.click('#lsv07-einrichten [data-a="importwahl"]');
@@ -70,7 +70,7 @@ const nachAlt = (st, liste, alt) => L(st, liste).items.find(i => i.AltID === alt
     await p.fill('#lsv07-einrichten [data-a="pw"]', 'export-passwort-123');
     await p.click('#lsv07-einrichten [data-a="oeffnen"]');
     t = await warte(/Geöffnet:/, 60000);
-    zus(/Geöffnet: \d+ Einträge in 50 Listen/.test(t), 'Datei im Browser entschlüsselt und gelesen');
+    zus(new RegExp('Geöffnet: \\d+ Einträge in ' + SCHEMA.listen.length + ' Listen').test(t), 'Datei im Browser entschlüsselt und gelesen');
     zus(await p.inputValue('#lsv07-einrichten [data-a="pw"]') === '', 'Passwort-Feld danach geleert');
     const zuordnung = { pa_trainera: 'teresa@verein.test', pa_trainerb: 'bodo@verein.test', pa_fittrainer: 'fiona@verein.test', admin: 'admin@verein.test' };
     const zeilen = await p.locator('#lsv07-einrichten [data-a="konten"] tr').all();

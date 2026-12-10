@@ -1440,6 +1440,107 @@
    ]
   },
   {
+   "name": "WettkampfListe",
+   "titel": "Wettkampf – Wettkampfliste",
+   "rechte": "team",
+   "zweck": "Die einzelnen Wettkämpfe (Nr., Strecke, Jahrgänge, Pflichtzeiten) einer Veranstaltung — aus der DSV7-Ausschreibung oder von Hand.",
+   "title_heisst": "leer",
+   "bibliothek": false,
+   "spalten": [
+    {
+     "intern": "Wettkampf",
+     "anzeige": "Veranstaltung",
+     "typ": "lookup",
+     "opt": {
+      "liste": "Wettkaempfe",
+      "pflicht": true
+     }
+    },
+    {
+     "intern": "Nr",
+     "anzeige": "Nr.",
+     "typ": "text",
+     "opt": {}
+    },
+    {
+     "intern": "Art",
+     "anzeige": "Art (V/Z/F/E)",
+     "typ": "text",
+     "opt": {}
+    },
+    {
+     "intern": "Abschnitt",
+     "anzeige": "Abschnitt",
+     "typ": "text",
+     "opt": {}
+    },
+    {
+     "intern": "Strecke",
+     "anzeige": "Strecke",
+     "typ": "text",
+     "opt": {}
+    },
+    {
+     "intern": "IstStaffel",
+     "anzeige": "Staffel",
+     "typ": "janein",
+     "opt": {}
+    },
+    {
+     "intern": "Geschlecht",
+     "anzeige": "Geschlecht (M/W/X/D)",
+     "typ": "text",
+     "opt": {}
+    },
+    {
+     "intern": "JgVon",
+     "anzeige": "Jahrgang von",
+     "typ": "zahl",
+     "opt": {}
+    },
+    {
+     "intern": "JgBis",
+     "anzeige": "Jahrgang bis",
+     "typ": "zahl",
+     "opt": {}
+    },
+    {
+     "intern": "Wertungen",
+     "anzeige": "Wertungen (JSON)",
+     "typ": "note",
+     "opt": {}
+    },
+    {
+     "intern": "Pflicht",
+     "anzeige": "Pflichtzeiten (JSON)",
+     "typ": "note",
+     "opt": {}
+    },
+    {
+     "intern": "Sortierung",
+     "anzeige": "Sortierung",
+     "typ": "zahl",
+     "opt": {}
+    },
+    {
+     "intern": "Quelle",
+     "anzeige": "Quelle (dsv7/hand)",
+     "typ": "text",
+     "opt": {}
+    },
+    {
+     "intern": "AltID",
+     "anzeige": "Herkunft (alte ID)",
+     "typ": "text",
+     "opt": {}
+    }
+   ],
+   "indizes": [
+    "Wettkampf",
+    "AltID"
+   ]
+  },
+  {
    "name": "Meldungen",
    "titel": "Meldungen",
    "rechte": "team",
