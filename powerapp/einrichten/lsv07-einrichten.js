@@ -55,7 +55,7 @@
     <button class="x" title="Schließen" data-a="zu">✕</button>
     <h2>LSV07 Intern → SharePoint</h2>
     <div data-a="site"></div>
-    <div><button data-a="einrichten">1. Einrichten</button><button class="zweit" data-a="importwahl">2. Import …</button></div>
+    <div><button data-a="einrichten">1. Einrichten</button><button class="zweit" data-a="importwahl">2. Import …</button><button class="zweit" data-a="oeffentlich" title="Nur auf der Site „LSV07 Öffentlich“ ausführen">Öffentliche Site</button></div>
     <div data-a="import" hidden>
       <p>Export-Datei (<code>.lsv07exp</code>) aus „Admin → Daten einlesen → Power-App-Export“:</p>
       <input type="file" data-a="datei" accept=".lsv07exp">
@@ -202,6 +202,25 @@
       if (l.rechte === 'vorstand') { try { await sp('POST', api(l, `/roleassignments/removeroleassignment(principalid=${trainer},roledefid=${R.beitragen})`)); } catch (e) {} }
     }
     log(`Fertig: ${n} Listen eingerichtet. Jetzt in „Website-Einstellungen → Personen und Gruppen“ die Mitglieder von „${GRUPPE_VORSTAND}“ und „${GRUPPE_TRAINER}“ eintragen.`, 'ok');
+  }
+
+  // ── Öffentliche Site (nur freigegebene Wettkämpfe, keine Personendaten) ─
+  // Auf der Site „LSV07 Öffentlich“ ausführen. Die Liste füllt der Ablauf „LSV07WettkampfVeroeffentlichen“,
+  // die Website liest sie mit einer App-Registrierung, die nur diese Site lesen darf (Sites.Selected).
+  const OEFFENTLICH = { name: 'Wettkaempfe', titel: 'Wettkämpfe (öffentlich)', bibliothek: false, zweck: 'Freigegebene Wettkämpfe für die Website — ohne Personendaten.',
+    spalten: [['QuelleID', 'text'], ['Ort', 'text'], ['Von', 'datum'], ['Bis', 'datum'], ['Meldeschluss', 'zeitpunkt'], ['Mannschaften', 'note'], ['Links', 'note'], ['Dokumente', 'note']]
+      .map(([intern, typ]) => ({ intern, typ, opt: {} })), indizes: ['QuelleID'] };
+  async function oeffentlichEinrichten() {
+    const web = await sp('GET', '/_api/web?$select=Title,Url');
+    if (/intern/i.test(web.Url) && !confirm(`Diese Site heißt „${web.Title}“. Die öffentliche Liste gehört auf eine eigene Site (z. B. „LSV07 Öffentlich“). Trotzdem hier anlegen?`)) { log('Abgebrochen.', 'fehler'); return; }
+    const l = OEFFENTLICH;
+    let info = await sp('GET', api(l, '', '$select=Id,Title'), undefined, { null404: true });
+    if (!info) { await sp('POST', '/_api/web/lists', { Title: l.name, BaseTemplate: 100, Description: l.zweck }); info = await sp('GET', api(l, '', '$select=Id,Title')); log('Liste angelegt: ' + l.titel, 'ok'); }
+    await sp('POST', api(l, ''), { Description: l.titel + ' — ' + l.zweck, EnableAttachments: false }, { merge: true });
+    const da = new Set((await sp('GET', api(l, '/fields', '$select=InternalName&$top=500'))).value.map(f => f.InternalName));
+    for (const s of l.spalten) if (!da.has(s.intern)) await sp('POST', api(l, '/fields/CreateFieldAsXml'), { parameters: { SchemaXml: schemaXml(s, {}), Options: 8 + 16 } });
+    for (const ix of l.indizes) await sp('POST', api(l, `/fields/getbyinternalnameortitle('${ix}')`), { Indexed: true }, { merge: true });
+    log(`Fertig: Liste „${l.name}“ und die Bibliothek „Dokumente“ der Site sind bereit. Mitglieder dieser Site sollten nur das Dienstkonto und die Besitzer sein.`, 'ok');
   }
 
   // ── Export-Datei lesen ──────────────────────────────────────────────
@@ -403,6 +422,7 @@
   }
   $('einrichten').onclick = () => schritt(einrichten);
   $('importwahl').onclick = () => { $('import').hidden = !$('import').hidden; };
+  $('oeffentlich').onclick = () => schritt(oeffentlichEinrichten);
   $('oeffnen').onclick = () => schritt(oeffnen);
   log('Bereit. „1. Einrichten“ legt Listen und Rechte an; danach „2. Import“.');
 })();

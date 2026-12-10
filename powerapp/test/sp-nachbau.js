@@ -6,7 +6,7 @@
 'use strict';
 const http = require('http');
 const PORT = +(process.argv[2] || 8097);
-const WEB = '/sites/intern';
+const WEB = process.argv[3] || '/sites/intern';
 const DIGEST = 'digest-123';
 let S;
 function reset() {
@@ -94,6 +94,7 @@ function bearbeiten(methode, rohPfad, kopf, body) {
   const json = () => { if (body === undefined || body === null || !body.length) return {}; const t = Buffer.isBuffer(body) ? body.toString('utf8') : body; return JSON.parse(t); };
   const merge = (kopf['x-http-method'] || '').toUpperCase() === 'MERGE';
   if (r === '/contextinfo') return { FormDigestValue: DIGEST, FormDigestTimeoutSeconds: 1800 };
+  if (r === '/web') return { Title: WEB.split('/').pop(), Url: 'http://127.0.0.1' + WEB };
   if (r === '/web/currentuser') return { Id: 1, Title: 'Admin', IsSiteAdmin: true };
   if (r === '/web/associatedownergroup') return { Id: 3 };
   let m;
