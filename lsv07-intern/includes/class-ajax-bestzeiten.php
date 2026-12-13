@@ -32,6 +32,8 @@ class LSV07I_Ajax_Bestzeiten {
         add_action( 'wp_ajax_lsv07i_bz_paste_commit',    [ __CLASS__, 'paste_commit'    ] );
         add_action( 'wp_ajax_lsv07i_bz_export',          [ __CLASS__, 'export'          ] );
         add_action( 'wp_ajax_lsv07i_bz_swimmers',        [ __CLASS__, 'swimmers'        ] );
+        add_action( 'wp_ajax_lsv07i_bz_verlauf',         [ __CLASS__, 'verlauf'         ] );
+        add_action( 'wp_ajax_lsv07i_bz_datei_text',      [ __CLASS__, 'datei_text'      ] );
     }
 
 // ── Nach erfolgreichem Import: Mail an Trainer ─────────────────────────────
@@ -47,6 +49,93 @@ class LSV07I_Ajax_Bestzeiten {
     }
 
     // ── Bestzeiten laden ──────────────────────────────────────────────────────
+    /* ── Mannschaften der Schwimmer: LIVE, wie im Mannschaftsbuch ─────────
+       Bis 9.29 galt für eine Bestzeit die Mannschaft, die beim Import in
+       der Zeile gespeichert wurde. Wechselte jemand die Mannschaft oder kam
+       eine Zusatz-Mannschaft dazu, stimmte die Rangliste nicht mehr. Seit
+       9.30.0 gehört eine Zeit dem SCHWIMMER; in welchen Mannschaften sie
+       zählt, ergibt sich jedes Mal neu aus seiner Hauptmannschaft (team_id)
+       und seinen Zusatz-Mannschaften (lsv07i_swimmer_gruppen) — dieselbe
+       Regel wie LSV07I_DB::get_schwimmer(). Wer in zwei Mannschaften ist,
+       steht mit denselben Zeiten in beiden. Die gespeicherte mannschaft_id
+       zählt nur noch für Altzeilen ohne Schwimmer-Nummer. */
+
+    /** [ swimmer_id => [ gruppe_id => name, … ] ] für die genannten Schwimmer (null = alle). */
+    public static function mannschaften_von( $sids = null ) {
+        global $wpdb; $p = $wpdb->prefix;
+        $in = '';
+        if ( $sids !== null ) {
+            $sids = array_values( array_unique( array_filter( array_map( 'intval', (array) $sids ) ) ) );
+            if ( ! $sids ) return [];
+            $in = implode( ',', $sids );
+        }
+        $sg = $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_swimmer_gruppen'" )
+            ? " UNION SELECT sg.swimmer_id AS sid, sg.gruppe_id AS gid FROM {$p}lsv07i_swimmer_gruppen sg" . ( $in !== '' ? " WHERE sg.swimmer_id IN ($in)" : '' )
+            : '';
+        $rows = $wpdb->get_results(
+            "SELECT x.sid, x.gid, g.name FROM (
+                 SELECT s.id AS sid, s.team_id AS gid FROM {$p}mv_swimmers s WHERE s.team_id > 0" . ( $in !== '' ? " AND s.id IN ($in)" : '' ) . "
+                 $sg ) x
+               JOIN {$p}lsv07_gruppen g ON g.id = x.gid
+           ORDER BY g.sort_order ASC, g.name ASC", ARRAY_A );
+        $aus = [];
+        foreach ( (array) $rows as $r ) $aus[ (int) $r['sid'] ][ (int) $r['gid'] ] = $r['name'];
+        return $aus;
+    }
+
+    /** Aktive Schwimmer, die (live) in mindestens einer der Mannschaften sind. */
+    public static function schwimmer_in( array $gids ) {
+        global $wpdb; $p = $wpdb->prefix;
+        $gids = array_values( array_unique( array_filter( array_map( 'intval', $gids ) ) ) );
+        if ( ! $gids ) return [];
+        $in = implode( ',', $gids );
+        $sg = $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_swimmer_gruppen'" )
+            ? " OR EXISTS ( SELECT 1 FROM {$p}lsv07i_swimmer_gruppen sg WHERE sg.swimmer_id = s.id AND sg.gruppe_id IN ($in) )" : '';
+        return array_map( 'intval', (array) $wpdb->get_col(
+            "SELECT s.id FROM {$p}mv_swimmers s WHERE s.active = 1 AND ( s.team_id IN ($in)$sg )" ) );
+    }
+
+    /**
+     * WHERE-Teil für Bestzeiten-Abfragen (Alias b): gewählte Mannschaft und,
+     * für Trainer, nur Schwimmer ihrer Mannschaften. null = nichts sichtbar.
+     */
+    private static function sichtbar_where( $mannschaft_id ) {
+        $sieht_alle = LSV07I_Access::is_admin_raw() || LSV07I_Access::is_schwimmwart();
+        $teile = [];
+        $filter = function ( array $gids ) {
+            $sids = self::schwimmer_in( $gids );
+            $gin  = implode( ',', array_map( 'intval', $gids ) );
+            return '( ' . ( $sids ? 'b.swimmer_id IN (' . implode( ',', $sids ) . ') OR ' : '' )
+                 . "( b.swimmer_id = 0 AND b.mannschaft_id IN ($gin) ) )";
+        };
+        if ( $mannschaft_id ) $teile[] = $filter( [ (int) $mannschaft_id ] );
+        if ( ! $sieht_alle ) {
+            $tid  = (int) LSV07I_Access::get_trainer_id();
+            $mids = array_filter( array_map( 'intval', (array) ( $tid ? LSV07I_DB::get_trainer_mannschaften( $tid ) : [] ) ), fn( $i ) => $i > 0 );
+            if ( ! $mids ) return null;
+            $teile[] = $filter( $mids );
+        }
+        return $teile ? implode( ' AND ', $teile ) : '1=1';
+    }
+
+    /** Mannschaftsnamen live an Zeilen hängen ('mannschaft_name' = „A, B"). */
+    private static function mannschaften_anhaengen( array $rows ) {
+        $live = self::mannschaften_von( array_map( fn( $r ) => (int) $r['swimmer_id'], $rows ) );
+        foreach ( $rows as &$r ) {
+            $sid = (int) $r['swimmer_id'];
+            if ( $sid > 0 ) {
+                $m = $live[ $sid ] ?? [];
+                $r['mannschaft_ids']  = array_keys( $m );
+                $r['mannschaft_name'] = implode( ', ', $m );
+                $r['mannschaft_id']   = $m ? (int) array_key_first( $m ) : (int) $r['mannschaft_id'];
+            } else {
+                $r['mannschaft_ids'] = [ (int) $r['mannschaft_id'] ];
+            }
+        }
+        unset( $r );
+        return $rows;
+    }
+
     public static function get() {
         LSV07I_Access::check( 'sw_bz_read' );
         global $wpdb;
@@ -54,38 +143,27 @@ class LSV07I_Ajax_Bestzeiten {
         $mannschaft_id = absint( $_POST['mannschaft_id'] ?? 0 );
         $strecke       = sanitize_text_field( $_POST['strecke'] ?? '' );
 
-        // Berechtigungsfilter:
-        //  - Admin/Schwimmwart: sehen alle Bestzeiten
-        //  - Trainer: nur Bestzeiten von Schwimmern in ihren Mannschaften
-        $sieht_alle = LSV07I_Access::is_admin_raw() || LSV07I_Access::is_schwimmwart();
-
-        $where = '1=1';
+        $sicht = self::sichtbar_where( $mannschaft_id );
+        if ( $sicht === null ) { wp_send_json_success( [ 'eintraege' => [], 'strecken' => self::STRECKEN ] ); return; }
+        $where = $sicht;
         $args  = [];
-        if ( $mannschaft_id ) { $where .= ' AND b.mannschaft_id = %d'; $args[] = $mannschaft_id; }
         if ( $strecke && isset( self::STRECKEN[$strecke] ) ) { $where .= ' AND b.strecke = %s'; $args[] = $strecke; }
 
-        if ( ! $sieht_alle ) {
-            // Trainer-Mannschaften ermitteln
-            $tid = (int) LSV07I_Access::get_trainer_id();
-            $trainer_manns = $tid ? LSV07I_DB::get_trainer_mannschaften( $tid ) : [];
-            $mann_ids = array_filter( array_map( 'intval', (array) $trainer_manns ), fn( $i ) => $i > 0 );
-            if ( empty( $mann_ids ) ) {
-                wp_send_json_success( [ 'eintraege' => [], 'strecken' => self::STRECKEN ] );
-                return;
-            }
-            $where .= ' AND b.mannschaft_id IN (' . implode( ',', $mann_ids ) . ')';
-        }
-
-        $sql = "SELECT b.swimmer_id, b.mannschaft_id, b.swimmer_name, b.strecke, b.zeit_raw,
-                       b.zeit_sek, b.importiert_am, g.name AS mannschaft_name
+        $sql = "SELECT b.id, b.swimmer_id, b.mannschaft_id, b.swimmer_name, b.strecke, b.zeit_raw,
+                       b.zeit_sek, b.datum, b.bahn, b.wettkampf, b.importiert_am, g.name AS mannschaft_name
                   FROM {$p}lsv07i_bestzeiten b
              LEFT JOIN {$p}lsv07_gruppen g ON g.id = b.mannschaft_id
-                 WHERE $where ORDER BY b.strecke ASC, b.zeit_sek ASC";
+                 WHERE $where ORDER BY b.strecke ASC, b.zeit_sek ASC, b.datum ASC";
+        // Schwimmer in mehreren Mannschaften stehen einmal in der Liste — mit allen Mannschaften.
 
         $rows = $args
             ? $wpdb->get_results( $wpdb->prepare( $sql, ...$args ), ARRAY_A )
             : $wpdb->get_results( $sql, ARRAY_A );
 
+        /* Seit 9.30.0 stehen mehrere Zeiten je Schwimmer und Strecke in der
+           Tabelle (Verlauf). Die Rangliste zeigt je Schwimmer die schnellste;
+           „anzahl" sagt, wie viele Zeiten es auf dieser Strecke gibt. */
+        $rows    = self::mannschaften_anhaengen( self::nur_beste( $rows ) );
         $grouped = [];
         foreach ( $rows as $r ) $grouped[ $r['strecke'] ][] = $r;
 
@@ -108,15 +186,12 @@ class LSV07I_Ajax_Bestzeiten {
         $mannschaft_id = absint( $_POST['mannschaft_id'] ?? 0 );
         $swimmer_val   = sanitize_text_field( $_POST['swimmer_id'] ?? '' );     // 'id:<n>' oder 'name:<name>'
 
-        $sieht_alle = LSV07I_Access::is_admin_raw() || LSV07I_Access::is_schwimmwart();
-
-        $where = '1=1';
+        $sicht = self::sichtbar_where( $scope === 'mannschaft' ? $mannschaft_id : 0 );
+        if ( $sicht === null ) { wp_send_json_error( [ 'message' => 'Keine Mannschaften zugeordnet.' ] ); return; }
+        $where = $sicht;
         $args  = [];
 
-        // Scope-Filter
-        if ( $scope === 'mannschaft' && $mannschaft_id ) {
-            $where .= ' AND b.mannschaft_id = %d'; $args[] = $mannschaft_id;
-        } elseif ( $scope === 'schwimmer' && $swimmer_val !== '' ) {
+        if ( $scope === 'schwimmer' && $swimmer_val !== '' ) {
             // Wert kann 'id:<n>' oder 'name:<name>' sein (oder eine reine Zahl als Fallback)
             if ( strpos( $swimmer_val, 'name:' ) === 0 ) {
                 $where .= ' AND b.swimmer_name = %s'; $args[] = substr( $swimmer_val, 5 );
@@ -125,24 +200,6 @@ class LSV07I_Ajax_Bestzeiten {
             } else {
                 $where .= ' AND b.swimmer_id = %d'; $args[] = (int) $swimmer_val;
             }
-        }
-
-        // Berechtigungsfilter: Trainer nur eigene Mannschaften
-        if ( ! $sieht_alle ) {
-            $tid = (int) LSV07I_Access::get_trainer_id();
-            // get_trainer_mannschaften() liefert eine FLACHE Liste von IDs
-            // (z.B. [5, 12, 18]) via $wpdb->get_col() — kein Array von
-            // Zeilen mit ['id']-Schlüssel. Der bisherige Zugriff auf
-            // $m['id'] löste in PHP 8 einen fatalen TypeError aus, sobald
-            // ein Trainer (nicht Admin/Schwimmwart) exportieren wollte —
-            // das war die Ursache für "Es ist ein Fehler aufgetreten".
-            $trainer_manns = $tid ? LSV07I_DB::get_trainer_mannschaften( $tid ) : [];
-            $mann_ids = array_filter( array_map( 'intval', (array) $trainer_manns ), fn( $i ) => $i > 0 );
-            if ( empty( $mann_ids ) ) {
-                wp_send_json_error( [ 'message' => 'Keine Mannschaften zugeordnet.' ] );
-                return;
-            }
-            $where .= ' AND b.mannschaft_id IN (' . implode( ',', $mann_ids ) . ')';
         }
 
         $sql = "SELECT b.swimmer_id, b.mannschaft_id, b.swimmer_name, b.strecke, b.zeit_raw,
@@ -160,6 +217,8 @@ class LSV07I_Ajax_Bestzeiten {
             wp_send_json_error( [ 'message' => 'Keine Bestzeiten für die gewählte Auswahl gefunden.' ] );
             return;
         }
+        $rows = self::mannschaften_anhaengen( $rows );   // Mannschaften live, „A, B"
+        usort( $rows, fn( $a, $b ) => strcasecmp( (string) $a['mannschaft_name'], (string) $b['mannschaft_name'] ) ?: strcasecmp( $a['swimmer_name'], $b['swimmer_name'] ) );
 
         // Nach Schwimmer gruppieren: pro Schwimmer eine Zeile, Strecken als Spalten.
         // Schlüssel ist die swimmer_id, wenn vorhanden — sonst der Name. So werden
@@ -225,40 +284,39 @@ class LSV07I_Ajax_Bestzeiten {
         LSV07I_Access::check( 'sw_bz_read' );
         global $wpdb;
         $p = $wpdb->prefix;
+        $sicht = self::sichtbar_where( 0 );
+        if ( $sicht === null ) { wp_send_json_success( [] ); return; }
 
-        $sieht_alle = LSV07I_Access::is_admin_raw() || LSV07I_Access::is_schwimmwart();
-        $where = "1=1";
-        if ( ! $sieht_alle ) {
-            $tid = (int) LSV07I_Access::get_trainer_id();
-            $trainer_manns = $tid ? LSV07I_DB::get_trainer_mannschaften( $tid ) : [];
-            $mann_ids = array_filter( array_map( 'intval', (array) $trainer_manns ), fn( $i ) => $i > 0 );
-            if ( empty( $mann_ids ) ) { wp_send_json_success( [] ); return; }
-            $where .= ' AND b.mannschaft_id IN (' . implode( ',', $mann_ids ) . ')';
+        /* Je Schwimmer EIN Eintrag — auch wenn er in mehreren Mannschaften
+           ist oder seine Zeiten unter verschiedenen Mannschaften eingelesen
+           wurden. Name und Jahrgang aus den Stammdaten, Mannschaften live. */
+        $ids = array_map( 'intval', (array) $wpdb->get_col( "SELECT DISTINCT b.swimmer_id FROM {$p}lsv07i_bestzeiten b WHERE b.swimmer_id > 0 AND $sicht" ) );
+        $out = []; $namen = [];
+        if ( $ids ) {
+            $sw = $wpdb->get_results( "SELECT id, first_name, last_name, birth_date FROM {$p}mv_swimmers WHERE id IN (" . implode( ',', $ids ) . ")", ARRAY_A );
+            $live = self::mannschaften_von( $ids );
+            foreach ( (array) $sw as $r ) {
+                $name = trim( $r['last_name'] . ', ' . $r['first_name'], ', ' );
+                $namen[ mb_strtolower( $name ) ] = true;
+                $namen[ mb_strtolower( trim( $r['first_name'] . ' ' . $r['last_name'] ) ) ] = true;
+                $jg = $r['birth_date'] ? ' (' . substr( $r['birth_date'], 0, 4 ) . ')' : '';
+                $m  = $live[ (int) $r['id'] ] ?? [];
+                $out[] = [ 'id' => 'id:' . (int) $r['id'], 'name' => $name . $jg . ( $m ? ' – ' . implode( ', ', $m ) : '' ), 'sort' => $name ];
+            }
         }
-
-        $rows = $wpdb->get_results(
-            "SELECT DISTINCT b.swimmer_id, b.swimmer_name, g.name AS mannschaft_name
-               FROM {$p}lsv07i_bestzeiten b
-          LEFT JOIN {$p}lsv07_gruppen g ON g.id = b.mannschaft_id
-              WHERE $where
-           ORDER BY b.swimmer_name ASC", ARRAY_A );
-
-        // Eindeutiger Wert: 'id:<n>' wenn swimmer_id vorhanden, sonst 'name:<name>'.
-        // Nach diesem Wert dedupliziert (mehrere Strecken pro Schwimmer).
-        $seen = [];
-        $out  = [];
-        foreach ( (array) $rows as $r ) {
-            $sid = (int) $r['swimmer_id'];
-            $val = $sid > 0 ? 'id:' . $sid : 'name:' . $r['swimmer_name'];
-            if ( isset( $seen[ $val ] ) ) continue;
-            $seen[ $val ] = true;
-            $out[] = [
-                'id'   => $val,
-                'name' => $r['swimmer_name'] . ( $r['mannschaft_name'] ? ' (' . $r['mannschaft_name'] . ')' : '' ),
-            ];
+        // Altzeilen ohne Schwimmer-Nummer nur, wenn der Name nicht schon oben steht
+        $alt = $wpdb->get_results( "SELECT DISTINCT b.swimmer_name, g.name AS mannschaft_name FROM {$p}lsv07i_bestzeiten b
+                                     LEFT JOIN {$p}lsv07_gruppen g ON g.id = b.mannschaft_id WHERE b.swimmer_id = 0 AND $sicht", ARRAY_A );
+        $gesehen = [];
+        foreach ( (array) $alt as $r ) {
+            $n = preg_replace( '/\s*\(\d{4}\)\s*$/', '', (string) $r['swimmer_name'] );
+            $k = mb_strtolower( $n );
+            if ( isset( $namen[ $k ] ) || isset( $gesehen[ $k ] ) ) continue;
+            $gesehen[ $k ] = true;
+            $out[] = [ 'id' => 'name:' . $r['swimmer_name'], 'name' => $r['swimmer_name'] . ( $r['mannschaft_name'] ? ' – ' . $r['mannschaft_name'] : '' ), 'sort' => $n ];
         }
-
-        wp_send_json_success( $out );
+        usort( $out, fn( $a, $b ) => strcasecmp( $a['sort'], $b['sort'] ) );
+        wp_send_json_success( array_map( fn( $o ) => [ 'id' => $o['id'], 'name' => $o['name'] ], $out ) );
     }
 
     private static function slugify( $text ) {
@@ -434,6 +492,14 @@ class LSV07I_Ajax_Bestzeiten {
             wp_send_json_error( [ 'message' => 'Keine Berechtigung.' ] );
         }
         global $wpdb;
+        // Seit 9.30.0: eine einzelne Zeit aus dem Verlauf (per Nummer)
+        $bz_id = absint( $_POST['id'] ?? 0 );
+        if ( $bz_id ) {
+            $deleted = $wpdb->delete( $wpdb->prefix . 'lsv07i_bestzeiten', [ 'id' => $bz_id ], [ '%d' ] );
+            if ( $deleted === false ) wp_send_json_error( [ 'message' => 'Datenbankfehler beim Löschen.' ] );
+            if ( class_exists( 'LSV07I_Log' ) ) LSV07I_Log::write( 'bestzeiten.loeschen', [ 'bereich' => 'Schwimmen', 'ziel_id' => $bz_id ] );
+            wp_send_json_success( [ 'deleted' => (int) $deleted ] );
+        }
         $mid     = absint( $_POST['mannschaft_id'] ?? 0 );
         $name    = sanitize_text_field( $_POST['swimmer_name'] ?? '' );
         $strecke = sanitize_text_field( $_POST['strecke'] ?? '' );
@@ -564,13 +630,19 @@ class LSV07I_Ajax_Bestzeiten {
         // Schwimmer mannschaftsübergreifend laden (samt aktueller Mannschaft)
         global $wpdb;
         $p = $wpdb->prefix;
+        /* Nur aktive Schwimmer: Ausgetretene standen sonst ein zweites Mal
+           zur Auswahl (gleicher Name, alter Datensatz). Mannschaften live. */
         $schwimmer = $wpdb->get_results(
             "SELECT s.id, s.first_name, s.last_name, s.birth_date,
                     s.team_id AS mannschaft_id,
                     g.name   AS mannschaft_name
                FROM {$p}mv_swimmers s
           LEFT JOIN {$p}lsv07_gruppen g ON g.id = s.team_id
+              WHERE s.active = 1
               ORDER BY s.last_name, s.first_name", ARRAY_A );
+        $live_m = self::mannschaften_von( array_map( fn( $x ) => (int) $x['id'], (array) $schwimmer ) );
+        foreach ( $schwimmer as &$sx ) { if ( ! empty( $live_m[ (int) $sx['id'] ] ) ) $sx['mannschaft_name'] = implode( ', ', $live_m[ (int) $sx['id'] ] ); }
+        unset( $sx );
 
         // Match jede geparste Zeile
         $rows_out = [];
@@ -608,6 +680,9 @@ class LSV07I_Ajax_Bestzeiten {
 
         wp_send_json_success( [
             'strecken'  => $parsed['strecken'],
+            'aufbau'    => $parsed['aufbau'] ?? 'tabelle',
+            'mit_datum' => (int) ( $parsed['mit_datum'] ?? 0 ),
+            'unlesbar'  => (int) ( $parsed['unlesbar'] ?? 0 ),
             'rows'      => $rows_out,
             // Für die manuelle Zuordnung im Frontend: Liste aller Schwimmer
             // (mannschaftsübergreifend, mit Mannschaft als Zusatzinfo)
@@ -625,14 +700,16 @@ class LSV07I_Ajax_Bestzeiten {
     }
 
     /**
-     * Speichert die zuvor in der Vorschau bestätigten Daten.
+     * Speichert die zuvor in der Vorschau bestätigten Zeiten.
      * Erwartet ein JSON-Array mit Einträgen:
-     *   { schwimmer_id, name, zeiten: { 50F: '0:34,63', 100F: '...', ... } }
+     *   { schwimmer_id, name, zeiten: [ { strecke, raw, datum, bahn, wettkampf }, … ] }
+     * (die alte Form zeiten: { 50F: '0:34,63', … } wird weiter angenommen).
      *
-     * Vorgehensweise:
-     *   - Pro Schwimmer werden alle alten Bestzeiten dieser Mannschaft gelöscht
-     *   - Danach werden die neuen Zeiten geschrieben
-     *   - Schwimmer ohne ID werden übersprungen
+     * Seit 9.30.0 wird NICHTS mehr überschrieben: Jede Zeit kommt als eigene
+     * Zeile in den Verlauf. Doppelt eingelesene Zeiten (gleicher Schwimmer,
+     * gleiche Strecke, gleiche Zeit, gleiches Datum) werden übersprungen. Hat
+     * eine vorhandene gleiche Zeit noch kein Datum, bekommt sie das Datum aus
+     * dem neuen Import (Altdaten von vor 9.30.0).
      */
     public static function paste_commit() {
         $nonce = $_REQUEST['nonce'] ?? '';
@@ -652,182 +729,414 @@ class LSV07I_Ajax_Bestzeiten {
         global $wpdb;
         $p       = $wpdb->prefix;
         $user_id = get_current_user_id();
-        $imported        = 0;
-        $skipped_swimmer = 0;
-        $skipped_zeiten  = 0;
-        $ersetzt         = 0;   // vorhandene Zeiten, die überschrieben wurden
-        $schwimmer_ok    = 0;   // Schwimmer, für die mindestens eine Zeit ankam
+        $neu = $doppelt = $datiert = $skipped_swimmer = $skipped_zeiten = $schwimmer_ok = 0;
 
         foreach ( $rows as $r ) {
             $sid  = absint( $r['schwimmer_id'] ?? 0 );
             $name = sanitize_text_field( $r['name'] ?? '' );
-            if ( ! $sid || $name === '' ) {
-                $skipped_swimmer++;
-                continue;
-            }
+            if ( ! $sid || $name === '' ) { $skipped_swimmer++; continue; }
+            // Gibt es den Schwimmer? Seine aktuelle Mannschaft gilt.
+            $sw = $wpdb->get_row( $wpdb->prepare( "SELECT id, team_id FROM {$p}mv_swimmers WHERE id = %d", $sid ), ARRAY_A );
+            if ( ! $sw ) { $skipped_swimmer++; continue; }
+            $mannschaft_id = (int) $sw['team_id'];
 
-            // Mannschaft des Schwimmers automatisch aus mv_swimmers ziehen
-            // (das ist die "aktuelle" Mannschaft — fester swimmer_id bleibt, mannschaft_id folgt)
-            $mannschaft_id = (int) $wpdb->get_var( $wpdb->prepare(
-                "SELECT team_id FROM {$p}mv_swimmers WHERE id = %d", $sid
-            ) );
-            if ( ! $mannschaft_id ) {
-                // Schwimmer ohne Mannschaft → trotzdem importieren, mannschaft_id=0
-                $mannschaft_id = 0;
-            }
-
-            // Alte Zeiten dieses Schwimmers komplett löschen (per swimmer_id,
-            // NICHT per Name). Die Anzahl merken, damit die Rückmeldung sagen
-            // kann, wie viele bestehende Zeiten tatsächlich ersetzt wurden.
-            $vorher = (int) $wpdb->get_var( $wpdb->prepare(
-                "SELECT COUNT(*) FROM {$p}lsv07i_bestzeiten WHERE swimmer_id = %d", $sid
-            ) );
-            if ( $vorher > 0 ) {
-                $wpdb->query( $wpdb->prepare(
-                    "DELETE FROM {$p}lsv07i_bestzeiten WHERE swimmer_id = %d", $sid
-                ) );
-                $ersetzt += $vorher;
-            }
-
-            $zeiten = (array) ( $r['zeiten'] ?? [] );
-            $dieser_schwimmer = 0;
-            foreach ( $zeiten as $strecke => $raw ) {
-                if ( ! isset( self::STRECKEN[ $strecke ] ) ) continue;
-                $raw = trim( (string) $raw );
-                if ( $raw === '' || $raw === '0' ) { $skipped_zeiten++; continue; }
+            $zeiten = self::zeiten_liste( $r['zeiten'] ?? [] );
+            $dieser = 0;
+            foreach ( $zeiten as $z ) {
+                $strecke = (string) ( $z['strecke'] ?? '' );
+                if ( ! isset( self::STRECKEN[ $strecke ] ) ) { $skipped_zeiten++; continue; }
+                $raw = self::text_kurz( $z['raw'] ?? '', 20 );
                 $sek = self::zeit_zu_sekunden( $raw );
-                if ( $sek <= 0 ) { $skipped_zeiten++; continue; }
+                if ( $raw === '' || $sek <= 0 ) { $skipped_zeiten++; continue; }
+                $datum     = self::datum_lesen( (string) ( $z['datum'] ?? '' ) );
+                $bahn      = self::bahn_lesen( (string) ( $z['bahn'] ?? '' ) );
+                $wettkampf = self::text_kurz( $z['wettkampf'] ?? '', 200 );
 
-                $wpdb->insert( $p . 'lsv07i_bestzeiten', [
+                // Schon da? Gleiche Zeit auf derselben Strecke …
+                $gleich = $wpdb->get_results( $wpdb->prepare(
+                    "SELECT id, datum FROM {$p}lsv07i_bestzeiten
+                      WHERE swimmer_id = %d AND strecke = %s AND ABS( zeit_sek - %f ) < 0.0005",
+                    $sid, $strecke, $sek ), ARRAY_A );
+                $treffer = null; $ohne_datum = null;
+                foreach ( $gleich as $g ) {
+                    if ( (string) $g['datum'] === (string) $datum ) { $treffer = $g; break; }
+                    if ( $g['datum'] === null ) $ohne_datum = $g;
+                }
+                if ( ! $treffer && $datum === null && $gleich ) $treffer = $gleich[0];   // ohne Datum: gleiche Zeit reicht
+                if ( $treffer ) { $doppelt++; continue; }
+                if ( $ohne_datum && $datum !== null ) {
+                    $wpdb->update( $p . 'lsv07i_bestzeiten',
+                        [ 'datum' => $datum, 'bahn' => $bahn, 'wettkampf' => $wettkampf ],
+                        [ 'id' => (int) $ohne_datum['id'] ], [ '%s', $bahn === null ? null : '%d', '%s' ], [ '%d' ] );
+                    $datiert++; $dieser++;
+                    continue;
+                }
+                $zeile = [
                     'swimmer_id'     => $sid,
                     'mannschaft_id'  => $mannschaft_id,
                     'swimmer_name'   => $name,
                     'strecke'        => $strecke,
                     'zeit_raw'       => $raw,
                     'zeit_sek'       => $sek,
+                    'datum'          => $datum,
+                    'bahn'           => $bahn,
+                    'wettkampf'      => $wettkampf,
                     'importiert_von' => $user_id,
-                ], [ '%d', '%d', '%s', '%s', '%s', '%f', '%d' ] );
-                $imported++;
-                $dieser_schwimmer++;
+                ];
+                $ok = $wpdb->insert( $p . 'lsv07i_bestzeiten', $zeile,
+                    [ '%d', '%d', '%s', '%s', '%s', '%f', $datum === null ? null : '%s', $bahn === null ? null : '%d', '%s', '%d' ] );
+                if ( $ok ) { $neu++; $dieser++; } else { $skipped_zeiten++; }
             }
-            if ( $dieser_schwimmer > 0 ) $schwimmer_ok++;
+            if ( $dieser > 0 ) $schwimmer_ok++;
         }
 
-        // Rückmeldung in Klartext — sie erscheint im Erfolgs-Kasten der Vorschau
-        $teile = [];
-        $teile[] = $imported === 1 ? '1 Zeit gespeichert' : "$imported Zeiten gespeichert";
-        $teile[] = $schwimmer_ok === 1 ? 'für 1 Schwimmer' : "für $schwimmer_ok Schwimmer";
-        $satz = implode( ' ', $teile ) . '.';
-        if ( $ersetzt > 0 ) {
-            $satz .= $ersetzt === 1
-                ? ' 1 bestehende Zeit wurde dabei ersetzt.'
-                : " $ersetzt bestehende Zeiten wurden dabei ersetzt.";
-        }
-        if ( $skipped_swimmer > 0 ) {
-            $satz .= $skipped_swimmer === 1
-                ? ' 1 Zeile ohne Zuordnung wurde übersprungen.'
-                : " $skipped_swimmer Zeilen ohne Zuordnung wurden übersprungen.";
-        }
-        if ( $skipped_zeiten > 0 ) {
-            $satz .= $skipped_zeiten === 1
-                ? ' 1 Zeitangabe war leer oder unlesbar.'
-                : " $skipped_zeiten Zeitangaben waren leer oder unlesbar.";
-        }
+        if ( class_exists( 'LSV07I_Log' ) ) LSV07I_Log::write( 'bestzeiten.import', [
+            'bereich' => 'Schwimmen', 'details' => "neu $neu, doppelt $doppelt, Datum ergänzt $datiert" ] );
+
+        $satz = ( $neu === 1 ? '1 neue Zeit' : "$neu neue Zeiten" ) . ' gespeichert'
+              . ( $schwimmer_ok ? ( $schwimmer_ok === 1 ? ' für 1 Schwimmer.' : " für $schwimmer_ok Schwimmer." ) : '.' );
+        if ( $datiert )         $satz .= $datiert === 1 ? ' Bei 1 vorhandenen Zeit wurde das Datum ergänzt.' : " Bei $datiert vorhandenen Zeiten wurde das Datum ergänzt.";
+        if ( $doppelt )         $satz .= $doppelt === 1 ? ' 1 Zeit war schon da.' : " $doppelt Zeiten waren schon da.";
+        $satz .= ' Ältere Zeiten bleiben im Verlauf erhalten.';
+        if ( $skipped_swimmer ) $satz .= $skipped_swimmer === 1 ? ' 1 Zeile ohne Zuordnung wurde übersprungen.' : " $skipped_swimmer Zeilen ohne Zuordnung wurden übersprungen.";
+        if ( $skipped_zeiten )  $satz .= $skipped_zeiten === 1 ? ' 1 Zeitangabe war leer oder unlesbar.' : " $skipped_zeiten Zeitangaben waren leer oder unlesbar.";
 
         wp_send_json_success( [
-            'imported'        => $imported,
+            'imported'        => $neu,
+            'neu'             => $neu,
+            'doppelt'         => $doppelt,
+            'datiert'         => $datiert,
             'schwimmer'       => $schwimmer_ok,
-            'ersetzt'         => $ersetzt,
+            'ersetzt'         => 0,
             'skipped_swimmer' => $skipped_swimmer,
             'skipped_zeiten'  => $skipped_zeiten,
             'message'         => $satz,
         ] );
     }
 
+    /** Zeiten aus der Vorschau: neue Liste oder alte Form { strecke: zeit }. */
+    private static function zeiten_liste( $z ) {
+        if ( ! is_array( $z ) ) return [];
+        if ( $z && array_keys( $z ) !== range( 0, count( $z ) - 1 ) ) {
+            $aus = [];
+            foreach ( $z as $strecke => $raw ) $aus[] = [ 'strecke' => (string) $strecke, 'raw' => (string) $raw ];
+            return $aus;
+        }
+        return array_values( array_filter( $z, 'is_array' ) );
+    }
+
+    private static function text_kurz( $v, $max ) {
+        $v = sanitize_text_field( (string) $v );
+        return function_exists( 'mb_substr' ) ? mb_substr( $v, 0, $max ) : substr( $v, 0, $max );
+    }
+
+    /** Datum in vielen Schreibweisen → 'Y-m-d' oder null. Plausibel: 1950 bis morgen. */
+    public static function datum_lesen( $t ) {
+        $t = trim( (string) $t );
+        if ( $t === '' ) return null;
+        $j = $m = $d = 0;
+        if ( preg_match( '/^(\d{4})-(\d{1,2})-(\d{1,2})/', $t, $x ) ) { $j = (int) $x[1]; $m = (int) $x[2]; $d = (int) $x[3]; }
+        elseif ( preg_match( '/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})$/', $t, $x ) ) {
+            $d = (int) $x[1]; $m = (int) $x[2]; $j = (int) $x[3];
+            if ( $j < 100 ) $j += ( $j > (int) date( 'y' ) + 1 ) ? 1900 : 2000;
+        }
+        elseif ( preg_match( '/^\d{5}(\.\d+)?$/', $t ) ) {           // Excel-Seriennummer
+            $ts = ( (int) $t - 25569 ) * 86400;
+            $j = (int) gmdate( 'Y', $ts ); $m = (int) gmdate( 'n', $ts ); $d = (int) gmdate( 'j', $ts );
+        }
+        else return null;
+        if ( ! checkdate( $m, $d, $j ) || $j < 1950 ) return null;
+        $iso = sprintf( '%04d-%02d-%02d', $j, $m, $d );
+        if ( $iso > gmdate( 'Y-m-d', time() + 86400 ) ) return null;
+        return $iso;
+    }
+
+    /** Bahnlänge: 25 (Kurzbahn) oder 50 (Langbahn), sonst null. */
+    public static function bahn_lesen( $t ) {
+        $t = strtolower( trim( (string) $t ) );
+        if ( $t === '' ) return null;
+        if ( preg_match( '/^25\s*m?$|kurz|^kb$|^scm$|^sc$/', $t ) ) return 25;
+        if ( preg_match( '/^50\s*m?$|lang|^lb$|^lcm$|^lc$/', $t ) ) return 50;
+        return null;
+    }
+
     /**
-     * Parst Paste-Text (Tab-getrennt aus Excel) in strukturierte Daten.
+     * Strecke in vielen Schreibweisen → Code wie '100F'. Lage optional extra.
+     * „100m Freistil", „100 F", „100F", „Freistil 100", „100 Delphin",
+     * „200 Lagen", „100 Rü", dazu Lage in eigener Spalte („Brust", „B").
+     */
+    public static function strecke_code( $text, $lage = '' ) {
+        $t = strtolower( trim( (string) $text . ' ' . (string) $lage ) );
+        $t = strtr( $t, [ 'ü' => 'u', 'ä' => 'a', 'ö' => 'o' ] );
+        if ( ! preg_match( '/(?<!\d)(\d{2,4})(?!\d)\s*(?:m(?![a-z]))?/', $t, $x ) ) return null;
+        $dist = (int) $x[1];
+        $rest = trim( str_replace( $x[0], ' ', $t ) );
+        $l = null;
+        if ( preg_match( '/freistil|kraul|\bfr?\b|\bf\b/', $rest ) ) $l = 'F';
+        elseif ( preg_match( '/brust|\bb\b|\bbr\b/', $rest ) ) $l = 'B';
+        elseif ( preg_match( '/rucken|\br\b|\bru\b/', $rest ) ) $l = 'R';
+        elseif ( preg_match( '/schmetterling|delphin|delfin|butterfly|\bs\b|\bd\b|\bsch\b/', $rest ) ) $l = 'S';
+        elseif ( preg_match( '/lagen|\bl\b|\bim\b/', $rest ) ) $l = 'L';
+        elseif ( preg_match( '/^(\d{2,4})\s*([fbrsl])$/', str_replace( ' ', '', $t ), $y ) ) $l = strtoupper( $y[2] );
+        if ( ! $l ) return null;
+        $code = $dist . $l;
+        return isset( self::STRECKEN[ $code ] ) ? $code : null;
+    }
+
+    /**
+     * Liest Bestzeiten aus eingefügtem Text (Excel, CSV, DSV-Bestzeitenexport).
+     *
+     * Zwei Aufbauten werden erkannt:
+     *  1. Tabelle je Schwimmer: erste Spalte „Name", dann Strecken als
+     *     Spalten (50F, 100F, … oder „100m Freistil"). Das Datum kann
+     *     – in einer eigenen Spalte direkt rechts neben der Strecke stehen
+     *       („Datum", „50F Datum" …),
+     *     – in einer Spalte „Datum" für die ganze Zeile,
+     *     – oder in der Zelle hinter der Zeit („0:34,63 (12.05.2024)").
+     *  2. Liste je Zeit (so liefern es Bestzeiten-Exporte in der Regel):
+     *     Spalten für Name (oder Nachname + Vorname), Jahrgang, Strecke (oder
+     *     Strecke + Lage), Zeit, Datum, dazu wahlweise Bahn und Wettkampf/Ort.
+     * Trennzeichen: Tabulator, Semikolon oder Komma. Die Kopfzeile darf
+     * irgendwo in den ersten Zeilen stehen.
      */
     private static function parse_paste( $text ) {
-        // Newlines normalisieren
-        $text  = str_replace( [ "\r\n", "\r" ], "\n", $text );
-        $lines = explode( "\n", $text );
+        $text  = str_replace( [ "\r\n", "\r" ], "\n", (string) $text );
+        $text  = preg_replace( '/^\xEF\xBB\xBF/', '', $text );
+        $lines = array_values( array_filter( explode( "\n", $text ), fn( $l ) => trim( $l ) !== '' ) );
+        if ( ! $lines ) return new WP_Error( 'leer', 'Kein Text empfangen.' );
 
-        // Header-Zeile finden: erste Zeile, die mit "Name" beginnt
-        $header_idx = null;
-        $header     = null;
-        foreach ( $lines as $i => $line ) {
-            $cols = explode( "\t", $line );
-            if ( isset( $cols[0] ) && strtolower( trim( $cols[0] ) ) === 'name' ) {
-                $header_idx = $i;
-                $header     = $cols;
-                break;
+        $trenner = "\t";
+        $probe   = implode( "\n", array_slice( $lines, 0, 10 ) );
+        if ( strpos( $probe, "\t" ) === false ) $trenner = substr_count( $probe, ';' ) >= substr_count( $probe, ',' ) ? ';' : ',';
+        $tab = array_map( fn( $l ) => array_map( 'trim', $trenner === "\t" ? explode( "\t", $l ) : str_getcsv( $l, $trenner, '"', '' ) ), $lines );
+
+        // Kopfzeile suchen (erste 15 Zeilen)
+        for ( $i = 0; $i < min( 15, count( $tab ) ); $i++ ) {
+            $kopf = $tab[ $i ];
+            $liste = self::kopf_liste( $kopf );
+            if ( $liste ) return self::parse_liste( $tab, $i, $liste );
+            $matrix = self::kopf_matrix( $kopf );
+            if ( $matrix ) return self::parse_matrix( $tab, $i, $matrix );
+        }
+        return new WP_Error( 'no_header',
+            'Keine Kopfzeile erkannt. Erwartet wird entweder eine Tabelle mit „Name" in der ersten Spalte und den Strecken '
+          . '(50F, 100F, … oder „100m Freistil") als Spalten, oder eine Liste mit Spalten für Name, Strecke, Zeit und Datum. '
+          . 'Bitte die ganze Tabelle samt Überschrift kopieren.' );
+    }
+
+    private static function kopf_norm( $h ) {
+        $h = strtolower( trim( (string) $h ) );
+        return strtr( $h, [ 'ü' => 'ue', 'ä' => 'ae', 'ö' => 'oe', 'ß' => 'ss' ] );
+    }
+
+    /** Listen-Kopf: Spalte für Zeit UND für Strecke nötig. Liefert Spaltennummern oder null. */
+    private static function kopf_liste( $kopf ) {
+        $s = [];
+        foreach ( $kopf as $ci => $h ) {
+            $n = self::kopf_norm( $h );
+            if ( $n === '' ) continue;
+            if ( ! isset( $s['zeit'] ) && preg_match( '/^(zeit|endzeit|bestzeit|schwimmzeit|time|ergebnis)$/', $n ) ) $s['zeit'] = $ci;
+            elseif ( ! isset( $s['strecke'] ) && preg_match( '/^(strecke|disziplin|wettkampfart|distanz|event)$/', $n ) ) $s['strecke'] = $ci;
+            elseif ( ! isset( $s['lage'] ) && preg_match( '/^(lage|schwimmart|stil|stroke)$/', $n ) ) $s['lage'] = $ci;
+            elseif ( ! isset( $s['datum'] ) && preg_match( '/^(datum|date|wettkampfdatum|tag)$/', $n ) ) $s['datum'] = $ci;
+            elseif ( ! isset( $s['nachname'] ) && preg_match( '/^(nachname|familienname|name, vorname|last ?name)$/', $n ) ) $s['nachname'] = $ci;
+            elseif ( ! isset( $s['vorname'] ) && preg_match( '/^(vorname|first ?name)$/', $n ) ) $s['vorname'] = $ci;
+            elseif ( ! isset( $s['name'] ) && preg_match( '/^(name|schwimmer|schwimmerin|sportler|athlet)$/', $n ) ) $s['name'] = $ci;
+            elseif ( ! isset( $s['jahrgang'] ) && preg_match( '/^(jahrgang|jg\.?|geburtsjahr|jahr)$/', $n ) ) $s['jahrgang'] = $ci;
+            elseif ( ! isset( $s['bahn'] ) && preg_match( '/^(bahn|bahnlaenge|becken|beckenlaenge|kurz\/lang|course)$/', $n ) ) $s['bahn'] = $ci;
+            elseif ( ! isset( $s['wettkampf'] ) && preg_match( '/^(wettkampf|veranstaltung|meet|ort|wettkampfort|veranstaltungsort)$/', $n ) ) $s['wettkampf'] = $ci;
+        }
+        if ( ! isset( $s['zeit'], $s['strecke'] ) ) return null;
+        if ( ! isset( $s['name'] ) && ! isset( $s['nachname'] ) ) return null;
+        return $s;
+    }
+
+    /** Tabellen-Kopf: „Name" vorn und mindestens eine Strecke. */
+    private static function kopf_matrix( $kopf ) {
+        if ( self::kopf_norm( $kopf[0] ?? '' ) !== 'name' ) return null;
+        $str = []; $dat = []; $zeile_datum = null;
+        foreach ( $kopf as $ci => $h ) {
+            if ( $ci === 0 ) continue;
+            $n = self::kopf_norm( $h );
+            if ( isset( self::STRECKEN[ trim( (string) $h ) ] ) ) { $str[ $ci ] = trim( (string) $h ); continue; }
+            if ( preg_match( '/datum|date/', $n ) ) {
+                $code = self::strecke_code( preg_replace( '/datum|date/', '', $n ) );
+                if ( ! $code && preg_match( '/^(\d{2,4}[fbrsl])\b/i', trim( (string) $h ), $x ) && isset( self::STRECKEN[ strtoupper( $x[1] ) ] ) ) $code = strtoupper( $x[1] );
+                if ( $code ) { $dat[ $code ] = $ci; continue; }
+                if ( $n === 'datum' || $n === 'date' ) {
+                    if ( isset( $str[ $ci - 1 ] ) && ! isset( $dat[ $str[ $ci - 1 ] ] ) ) $dat[ $str[ $ci - 1 ] ] = $ci;  // rechts neben der Strecke
+                    else $zeile_datum = $ci;
+                }
+                continue;
             }
+            $code = self::strecke_code( $h );
+            if ( $code ) $str[ $ci ] = $code;
         }
-        if ( $header_idx === null ) {
-            return new WP_Error( 'no_header',
-                'Header-Zeile mit "Name" als erster Spalte nicht gefunden. ' .
-                'Bitte ganze Tabelle inklusive Überschrift kopieren.'
-            );
-        }
+        if ( ! $str ) return null;
+        return [ 'strecken' => $str, 'datum' => $dat, 'zeile_datum' => $zeile_datum ];
+    }
 
-        // Strecken-Spalten erkennen
-        $strecken_map = [];
-        foreach ( $header as $ci => $h ) {
-            $h = trim( (string) $h );
-            if ( isset( self::STRECKEN[ $h ] ) ) {
-                $strecken_map[ $ci ] = $h;
-            }
-        }
-        if ( empty( $strecken_map ) ) {
-            return new WP_Error( 'no_strecken',
-                'Keine Strecken-Spalten erkannt (50F, 100F, 50B, ...). ' .
-                'Header-Zeile prüfen.'
-            );
-        }
+    /** Zeit und Datum aus einer Zelle: „0:34,63", „0:34,63 (12.05.2024)", „0:34,63 12.05.24". */
+    private static function zelle_zeit( $zelle ) {
+        $z = trim( (string) $zelle ); $datum = null;
+        if ( preg_match( '/^(\S+)\s*\(?\s*(\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{2}-\d{2})\s*\)?$/', $z, $x ) ) { $z = $x[1]; $datum = self::datum_lesen( $x[2] ); }
+        return [ $z, $datum ];
+    }
 
-        // Datenzeilen
+    private static function zeit_eintrag( $strecke, $raw, $datum, $bahn = null, $wettkampf = '' ) {
+        $sek = self::zeit_zu_sekunden( $raw );
+        return [ 'strecke' => $strecke, 'raw' => $raw, 'sek' => $sek, 'gueltig' => $sek > 0,
+                 'datum' => $datum, 'bahn' => $bahn, 'wettkampf' => $wettkampf ];
+    }
+
+    private static function name_jahrgang( $name_raw ) {
+        $jahrgang = null; $name = trim( (string) $name_raw );
+        if ( preg_match( '/^(.+?)\s*\((\d{4})\)\s*$/', $name, $m ) ) { $name = trim( $m[1] ); $jahrgang = (int) $m[2]; }
+        return [ $name, $jahrgang ];
+    }
+
+    private static function parse_matrix( $tab, $hi, $k ) {
         $rows = [];
-        for ( $i = $header_idx + 1; $i < count( $lines ); $i++ ) {
-            $line = $lines[ $i ];
-            if ( trim( $line ) === '' ) continue;
-            $cols = explode( "\t", $line );
+        for ( $i = $hi + 1; $i < count( $tab ); $i++ ) {
+            $cols = $tab[ $i ];
             $name_raw = trim( (string) ( $cols[0] ?? '' ) );
             if ( $name_raw === '' ) continue;
-
-            // Geburtsjahr aus dem Namen extrahieren: "Vorname Nachname (2005)" oder "Nachname, Vorname (2005)"
-            $jahrgang = null;
-            $name_clean = $name_raw;
-            if ( preg_match( '/^(.+?)\s*\((\d{4})\)\s*$/', $name_raw, $m ) ) {
-                $name_clean = trim( $m[1] );
-                $jahrgang   = (int) $m[2];
-            }
-
-            // Zeiten einsammeln
+            [ $name, $jahrgang ] = self::name_jahrgang( $name_raw );
+            $zd = $k['zeile_datum'] !== null ? self::datum_lesen( $cols[ $k['zeile_datum'] ] ?? '' ) : null;
             $zeiten = [];
-            foreach ( $strecken_map as $ci => $strecke ) {
-                $raw = isset( $cols[ $ci ] ) ? trim( (string) $cols[ $ci ] ) : '';
-                if ( $raw === '' || $raw === '0' ) continue;
-                $sek = self::zeit_zu_sekunden( $raw );
-                $zeiten[] = [
-                    'strecke'  => $strecke,
-                    'raw'      => $raw,
-                    'sek'      => $sek,
-                    'gueltig'  => $sek > 0,
-                ];
+            foreach ( $k['strecken'] as $ci => $strecke ) {
+                [ $raw, $datum ] = self::zelle_zeit( $cols[ $ci ] ?? '' );
+                if ( $raw === '' || $raw === '0' || $raw === '-' ) continue;
+                if ( isset( $k['datum'][ $strecke ] ) ) $datum = self::datum_lesen( $cols[ $k['datum'][ $strecke ] ] ?? '' ) ?: $datum;
+                $zeiten[] = self::zeit_eintrag( $strecke, $raw, $datum ?: $zd );
             }
+            $rows[] = [ 'name_raw' => $name_raw, 'name' => $name, 'jahrgang' => $jahrgang, 'zeiten' => $zeiten ];
+        }
+        return [ 'strecken' => array_values( array_unique( $k['strecken'] ) ), 'rows' => $rows, 'aufbau' => 'tabelle',
+                 'mit_datum' => self::zaehle_datum( $rows ) ];
+    }
 
-            $rows[] = [
-                'name_raw'  => $name_raw,
-                'name'      => $name_clean,
-                'jahrgang'  => $jahrgang,
-                'zeiten'    => $zeiten,
+    private static function parse_liste( $tab, $hi, $s ) {
+        $je = []; $strecken = []; $unlesbar = 0;
+        for ( $i = $hi + 1; $i < count( $tab ); $i++ ) {
+            $c = $tab[ $i ];
+            $g = fn( $f ) => isset( $s[ $f ] ) ? trim( (string) ( $c[ $s[ $f ] ] ?? '' ) ) : '';
+            if ( isset( $s['nachname'] ) ) {
+                $nn = $g( 'nachname' ); $vn = $g( 'vorname' );
+                $name_raw = $vn !== '' && strpos( $nn, ',' ) === false ? $nn . ', ' . $vn : $nn;
+            } else $name_raw = $g( 'name' );
+            if ( trim( $name_raw ) === '' ) continue;
+            [ $name, $jahrgang ] = self::name_jahrgang( $name_raw );
+            $jg = (int) preg_replace( '/\D/', '', $g( 'jahrgang' ) );
+            if ( $jg >= 1900 && $jg <= 2100 ) $jahrgang = $jg;
+            elseif ( $jg > 0 && $jg < 100 ) $jahrgang = $jg + ( $jg > (int) date( 'y' ) ? 1900 : 2000 );
+            $code = self::strecke_code( $g( 'strecke' ), $g( 'lage' ) );
+            $raw  = $g( 'zeit' );
+            if ( ! $code || $raw === '' ) { $unlesbar++; continue; }
+            $key = mb_strtolower( $name ) . '|' . (int) $jahrgang;
+            if ( ! isset( $je[ $key ] ) ) {
+                $je[ $key ] = [ 'name_raw' => $jahrgang ? $name . ' (' . $jahrgang . ')' : $name, 'name' => $name, 'jahrgang' => $jahrgang, 'zeiten' => [] ];
+            }
+            $je[ $key ]['zeiten'][] = self::zeit_eintrag( $code, $raw, self::datum_lesen( $g( 'datum' ) ),
+                self::bahn_lesen( $g( 'bahn' ) ), self::text_kurz( $g( 'wettkampf' ), 200 ) );
+            $strecken[ $code ] = true;
+        }
+        if ( ! $je ) return new WP_Error( 'leer', 'In der Liste wurde keine lesbare Zeit gefunden. Stehen Strecke (z. B. „100m Freistil") und Zeit (z. B. „1:05,23") in den erkannten Spalten?' );
+        $order = array_keys( self::STRECKEN );
+        $str = array_keys( $strecken ); usort( $str, fn( $a, $b ) => array_search( $a, $order ) - array_search( $b, $order ) );
+        $rows = array_values( $je );
+        return [ 'strecken' => $str, 'rows' => $rows, 'aufbau' => 'liste', 'unlesbar' => $unlesbar,
+                 'mit_datum' => self::zaehle_datum( $rows ) ];
+    }
+
+    private static function zaehle_datum( $rows ) {
+        $n = 0; foreach ( $rows as $r ) foreach ( $r['zeiten'] as $z ) if ( ! empty( $z['datum'] ) ) $n++;
+        return $n;
+    }
+
+    /**
+     * Aus vielen Zeilen (Verlauf) je Schwimmer und Strecke die schnellste —
+     * bei gleicher Zeit die frühere. Schwimmer ohne Nummer (Altdaten) über
+     * den Namen. Hängt „anzahl" (Zeiten auf dieser Strecke) an.
+     */
+    public static function nur_beste( array $rows ) {
+        $beste = []; $anzahl = [];
+        foreach ( $rows as $r ) {
+            $k = ( (int) ( $r['swimmer_id'] ?? 0 ) > 0 ? 'id:' . (int) $r['swimmer_id'] : 'name:' . ( $r['swimmer_name'] ?? '' ) ) . '|' . $r['strecke'];
+            $anzahl[ $k ] = ( $anzahl[ $k ] ?? 0 ) + 1;
+            $sek = (float) $r['zeit_sek'];
+            if ( $sek <= 0 && isset( $beste[ $k ] ) ) continue;
+            if ( ! isset( $beste[ $k ] ) || ( $sek > 0 && ( (float) $beste[ $k ]['zeit_sek'] <= 0 || $sek < (float) $beste[ $k ]['zeit_sek']
+                 || ( abs( $sek - (float) $beste[ $k ]['zeit_sek'] ) < 0.0005 && (string) ( $r['datum'] ?? '' ) !== '' && ( (string) ( $beste[ $k ]['datum'] ?? '' ) === '' || $r['datum'] < $beste[ $k ]['datum'] ) ) ) ) ) {
+                $beste[ $k ] = $r;
+            }
+        }
+        $aus = [];
+        foreach ( $beste as $k => $r ) { $r['anzahl'] = $anzahl[ $k ]; $aus[] = $r; }
+        usort( $aus, fn( $a, $b ) => strcmp( $a['strecke'], $b['strecke'] ) ?: ( (float) $a['zeit_sek'] <=> (float) $b['zeit_sek'] ) );
+        return $aus;
+    }
+
+    /**
+     * Verlauf eines Schwimmers: alle Zeiten (je Strecke) mit Datum — für die
+     * Grafik. Trainer sehen nur Schwimmer ihrer Mannschaften.
+     */
+    public static function verlauf() {
+        LSV07I_Access::check( 'sw_bz_read' );
+        global $wpdb;
+        $p   = $wpdb->prefix;
+        $sid = absint( $_POST['swimmer_id'] ?? 0 );
+        if ( ! $sid ) wp_send_json_error( [ 'message' => 'Schwimmer fehlt.' ] );
+        $sw = $wpdb->get_row( $wpdb->prepare( "SELECT id, first_name, last_name, birth_date, team_id FROM {$p}mv_swimmers WHERE id = %d", $sid ), ARRAY_A );
+        if ( ! $sw ) wp_send_json_error( [ 'message' => 'Diesen Schwimmer gibt es nicht.' ] );
+        if ( ! ( LSV07I_Access::is_admin_raw() || LSV07I_Access::is_schwimmwart() ) ) {
+            $tid  = (int) LSV07I_Access::get_trainer_id();
+            $mids = array_map( 'intval', (array) ( $tid ? LSV07I_DB::get_trainer_mannschaften( $tid ) : [] ) );
+            $hat  = array_keys( self::mannschaften_von( [ $sid ] )[ $sid ] ?? [] );   // live, wie im Mannschaftsbuch
+            if ( ! array_intersect( $mids, array_map( 'intval', $hat ) ) ) wp_send_json_error( [ 'message' => 'Keine Berechtigung für diesen Schwimmer.' ], 403 );
+        }
+        $rows = $wpdb->get_results( $wpdb->prepare(
+            "SELECT id, strecke, zeit_raw, zeit_sek, datum, bahn, wettkampf, DATE(importiert_am) AS importiert
+               FROM {$p}lsv07i_bestzeiten WHERE swimmer_id = %d AND zeit_sek > 0
+           ORDER BY strecke ASC, COALESCE( datum, DATE(importiert_am) ) ASC, zeit_sek ASC", $sid ), ARRAY_A );
+        $je = [];
+        foreach ( (array) $rows as $r ) {
+            $je[ $r['strecke'] ][] = [
+                'id' => (int) $r['id'], 'zeit' => $r['zeit_raw'], 'sek' => (float) $r['zeit_sek'],
+                'datum' => $r['datum'], 'ohne_datum' => $r['datum'] === null, 'tag' => $r['datum'] ?: $r['importiert'],
+                'bahn' => $r['bahn'] === null ? null : (int) $r['bahn'], 'wettkampf' => $r['wettkampf'],
             ];
         }
+        $order = array_keys( self::STRECKEN );
+        uksort( $je, fn( $a, $b ) => array_search( $a, $order ) - array_search( $b, $order ) );
+        wp_send_json_success( [
+            'name' => trim( $sw['first_name'] . ' ' . $sw['last_name'] ),
+            'mannschaften' => array_values( self::mannschaften_von( [ $sid ] )[ $sid ] ?? [] ),
+            'jahrgang' => $sw['birth_date'] ? (int) substr( $sw['birth_date'], 0, 4 ) : 0,
+            'strecken' => self::STRECKEN, 'verlauf' => $je,
+            'darf_loeschen' => LSV07I_Access::is_admin_raw() || LSV07I_Access::is_schwimmwart(),
+        ] );
+    }
 
-        return [
-            'strecken' => array_values( $strecken_map ),
-            'rows'     => $rows,
-        ];
+    /** Hochgeladene CSV- oder Excel-Datei als Text (Tabulator-getrennt) für die Vorschau. */
+    public static function datei_text() {
+        if ( ! check_ajax_referer( 'lsv07i_nonce', 'nonce', false ) ) LSV07I_Access::schluessel_abgelehnt();
+        if ( ! self::darf_importieren() ) wp_send_json_error( [ 'message' => 'Keine Berechtigung zum Import von Bestzeiten.' ] );
+        $f = $_FILES['datei'] ?? null;
+        if ( ! $f || ! empty( $f['error'] ) || ! is_uploaded_file( $f['tmp_name'] ) ) wp_send_json_error( [ 'message' => 'Keine Datei empfangen.' ] );
+        if ( (int) $f['size'] > 5 * 1024 * 1024 ) wp_send_json_error( [ 'message' => 'Die Datei ist größer als 5 MB.' ] );
+        $endung = strtolower( pathinfo( (string) $f['name'], PATHINFO_EXTENSION ) );
+        if ( $endung === 'xlsx' ) {
+            $tab = self::xlsx_to_array( $f['tmp_name'] );
+            if ( is_wp_error( $tab ) ) wp_send_json_error( [ 'message' => $tab->get_error_message() ] );
+            $text = implode( "\n", array_map( fn( $z ) => implode( "\t", array_map( fn( $c ) => str_replace( [ "\t", "\n", "\r" ], ' ', (string) $c ), (array) $z ) ), $tab ) );
+        } elseif ( in_array( $endung, [ 'csv', 'txt', 'tsv' ], true ) ) {
+            $text = (string) file_get_contents( $f['tmp_name'] );
+            if ( ! mb_check_encoding( $text, 'UTF-8' ) ) $text = mb_convert_encoding( $text, 'UTF-8', 'Windows-1252' );
+        } else {
+            wp_send_json_error( [ 'message' => 'Bitte eine CSV- oder Excel-Datei (.xlsx) wählen.' ] );
+        }
+        wp_send_json_success( [ 'text' => $text ] );
     }
 
     /**

@@ -88,14 +88,25 @@ class LSV07I_Reflexion {
         if ( ! $sw ) return [];
 
         // Alle Bestzeiten dieser Mannschaft laden
+        /* 9.30.0: Zeiten gehören dem Schwimmer, gleich unter welcher
+           Mannschaft sie eingelesen wurden. Über den Namen nur noch Altzeilen
+           ohne Schwimmer-Nummer dieser Mannschaft. */
+        $eigene = $wpdb->get_results( $wpdb->prepare(
+            "SELECT strecke, zeit_raw, zeit_sek FROM {$p}lsv07i_bestzeiten
+              WHERE swimmer_id = %d AND zeit_sek > 0 ORDER BY zeit_sek ASC", $swimmer_id ), ARRAY_A );
         $alle = $wpdb->get_results( $wpdb->prepare(
             "SELECT swimmer_name, strecke, zeit_raw, zeit_sek
                FROM {$p}lsv07i_bestzeiten
-              WHERE mannschaft_id = %d
+              WHERE mannschaft_id = %d AND swimmer_id = 0
               ORDER BY zeit_sek ASC",
             $mannschaft_id
         ), ARRAY_A );
-        if ( empty( $alle ) ) return [];
+        if ( empty( $alle ) ) {
+            $schon = []; $aus = [];
+            foreach ( (array) $eigene as $bz ) { if ( isset( $schon[ $bz['strecke'] ] ) ) continue; $schon[ $bz['strecke'] ] = true;
+                $aus[] = [ 'strecke' => $bz['strecke'], 'zeit_raw' => $bz['zeit_raw'], 'zeit_sek' => $bz['zeit_sek'] ]; }
+            return $aus;
+        }
 
         // Distinct swimmer_names ermitteln und gegen den Schwimmer matchen
         $passende_namen = [];
@@ -112,12 +123,15 @@ class LSV07I_Reflexion {
             // 'ambiguous' hat keine id; bei nur einem Vergleichs-Schwimmer ohnehin unmöglich.
             if ( $match && ! empty( $match['id'] ) ) $passende_namen[ $name ] = true;
         }
-        if ( empty( $passende_namen ) ) return [];
-
-        // Bestzeiten der passenden Namen zurückgeben
-        $result = [];
+        // Bestzeiten: zuerst die eigenen (per Nummer), dann Altzeilen der passenden Namen
+        $result = []; $schon = [];
+        $alle = array_merge( array_map( fn( $b ) => $b + [ 'swimmer_name' => "\0eigen" ], (array) $eigene ), $alle );
+        $passende_namen[ "\0eigen" ] = true;
+        usort( $alle, fn( $a, $b ) => (float) $a['zeit_sek'] <=> (float) $b['zeit_sek'] );
         foreach ( $alle as $bz ) {
-            if ( isset( $passende_namen[ $bz['swimmer_name'] ] ) ) {
+            // $alle ist nach Zeit sortiert: die erste je Strecke ist die schnellste (Verlauf seit 9.30.0)
+            if ( isset( $passende_namen[ $bz['swimmer_name'] ] ) && ! isset( $schon[ $bz['strecke'] ] ) ) {
+                $schon[ $bz['strecke'] ] = true;
                 $result[] = [
                     'strecke'  => $bz['strecke'],
                     'zeit_raw' => $bz['zeit_raw'],

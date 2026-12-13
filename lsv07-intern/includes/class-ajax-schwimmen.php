@@ -272,20 +272,20 @@ class LSV07I_Ajax_Schwimmen {
         $ln = trim( (string) $swimmer['last_name'] );
         if ( $fn !== '' && $ln !== '' ) {
             $bestzeiten = $wpdb->get_results( $wpdb->prepare(
-                "SELECT strecke, zeit_raw, zeit_sek, importiert_am
+                "SELECT strecke, zeit_raw, zeit_sek, datum, importiert_am
                    FROM {$p}lsv07i_bestzeiten
                   WHERE swimmer_id = %d
                      OR swimmer_name = %s
                      OR swimmer_name = %s
-               ORDER BY strecke ASC",
+               ORDER BY strecke ASC, zeit_sek ASC",
                 $swimmer_id, $ln . ', ' . $fn, $fn . ' ' . $ln
             ), ARRAY_A );
         } else {
             $bestzeiten = $wpdb->get_results( $wpdb->prepare(
-                "SELECT strecke, zeit_raw, zeit_sek, importiert_am
+                "SELECT strecke, zeit_raw, zeit_sek, datum, importiert_am
                    FROM {$p}lsv07i_bestzeiten
                   WHERE swimmer_id = %d
-               ORDER BY strecke ASC",
+               ORDER BY strecke ASC, zeit_sek ASC",
                 $swimmer_id
             ), ARRAY_A );
         }

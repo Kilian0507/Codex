@@ -760,13 +760,15 @@ window.lsv07iIsolate();
    <div class="i-card-hd">Bestzeiten importieren</div>
    <div class="i-card-bd">
     <div style="margin-bottom:14px">
-     <label class="i-lbl" style="margin-top:0">Tabelle aus Excel einfügen (Strg+V)</label>
-     <textarea id="bz-paste" class="i-ctl" rows="6" placeholder="Tabelle aus Excel kopieren (Strg+C) und hier einfügen (Strg+V).&#10;Erste Zeile muss 'Name' und die Strecken (50F, 100F, …) enthalten.&#10;Schwimmer-Format: 'Vorname Nachname (JJJJ)' oder 'Nachname, Vorname (JJJJ)'." style="font-family:ui-monospace,monospace;font-size:12px;white-space:pre"></textarea>
-     <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+     <label class="i-lbl" style="margin-top:0">DSV-Bestzeitenexport oder Tabelle einfügen (Strg+V) – oder Datei wählen</label>
+     <textarea id="bz-paste" class="i-ctl" rows="6" placeholder="Tabelle kopieren (Strg+C) und hier einfügen (Strg+V), oder unten eine CSV-/Excel-Datei wählen.&#10;Liste je Zeit: Spalten Name (oder Nachname/Vorname), Jahrgang, Strecke (oder Strecke + Lage), Zeit, Datum – Bahn und Wettkampf wahlweise.&#10;Tabelle je Schwimmer: erste Spalte 'Name', dann die Strecken (50F, 100F, …); das Datum in einer Spalte 'Datum' rechts neben der Zeit." style="font-family:ui-monospace,monospace;font-size:12px;white-space:pre"></textarea>
+     <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
       <button id="bz-paste-vorschau" class="i-btn i-btn-p">Vorschau prüfen</button>
+      <label class="i-btn i-btn-g i-btn-sm" for="bz-datei" style="cursor:pointer">Datei wählen (CSV, Excel)</label>
+      <input type="file" id="bz-datei" accept=".csv,.txt,.tsv,.xlsx" hidden data-no-save>
       <button id="bz-paste-clear" class="i-btn i-btn-g i-btn-sm">Leeren</button>
      </div>
-     <div class="i-muted" style="font-size:11px;margin-top:6px">Der Schwimmer wird mannschaftsübergreifend zugeordnet — seine aktuelle Mannschaft wird automatisch übernommen. <strong>Bestehende Zeiten dieses Schwimmers werden komplett ersetzt.</strong></div>
+     <div class="i-muted" style="font-size:11px;margin-top:6px">Der Schwimmer wird mannschaftsübergreifend zugeordnet — seine aktuelle Mannschaft wird automatisch übernommen. <strong>Nichts wird überschrieben:</strong> Jede Zeit kommt mit ihrem Datum in den Verlauf; schon vorhandene Zeiten werden übersprungen.</div>
     </div>
     <div id="bz-paste-vorschau-box" style="display:none">
      <div id="bz-paste-vorschau-content"></div>
@@ -2965,6 +2967,7 @@ if($cT||$cV):
    <button type="button" id="tpv-weiter" class="tpv-btn tpv-btn-pfeil" hidden aria-label="Nächste Übung">›</button>
    <button type="button" id="tpv-split" class="tpv-btn">Splitscreen</button>
    <button type="button" id="tpv-badeuhr-btn" class="tpv-btn" aria-pressed="true" title="Badeuhr ein-/ausblenden">Badeuhr</button>
+   <button type="button" id="tpv-presenter-btn" class="tpv-btn" aria-expanded="false" aria-controls="tpv-presenter" title="Bedienung mit einem Presenter (Fernbedienung)">Presenter</button>
    <button type="button" id="tpv-einklappen" class="tpv-btn tpv-btn-pfeil" aria-expanded="true" aria-controls="tpv-kopf" title="Menüleiste einklappen (Doppelklick holt sie zurück)" aria-label="Menüleiste einklappen">⌃</button>
    <button type="button" id="tpv-schliessen" class="tpv-btn tpv-btn-x" aria-label="Vollbild schließen">✕</button>
   </div>
@@ -2976,6 +2979,29 @@ if($cT||$cV):
  <div class="tpv-inhalt" id="tpv-inhalt"></div>
  <?php /* Badeuhr (Pace Clock) — schwebt oben rechts. Ein Tipp ändert die Grösse. */ ?>
  <div class="tpv-badeuhr" id="tpv-badeuhr" hidden title="Tippen: Grösse ändern"></div>
+ <?php /* Presenter: kurze Rückmeldung je Tastendruck, freie Stoppuhr, Hilfe. */ ?>
+ <div class="tpv-meldung" id="tpv-meldung" role="status" aria-live="polite" hidden></div>
+ <div class="tpv-frei" id="tpv-frei" hidden><span class="tpv-frei-name">Stoppuhr</span><span class="tpv-frei-zeit" id="tpv-frei-zeit">0:00,0</span></div>
+ <div class="tpv-waehler tpv-presenter" id="tpv-presenter" hidden>
+  <div class="tpv-waehler-box">
+   <div class="tpv-waehler-kopf">
+    <span>Bedienung mit einem Presenter</span>
+    <button type="button" id="tpv-presenter-zu" class="tpv-btn tpv-btn-mini tpv-btn-x" aria-label="Hilfe schließen">✕</button>
+   </div>
+   <div class="tpv-presenter-text">
+    <table class="tpv-presenter-tab">
+     <tr><th>Taste am Presenter</th><th>Wirkung</th></tr>
+     <tr><td>Weiter (Bild ab, →)</td><td>nächste Übung – aus der Übersicht die erste; bei PDFs die nächste Datei</td></tr>
+     <tr><td>Zurück (Bild auf, ←)</td><td>vorherige Übung – von der ersten zurück zur Übersicht</td></tr>
+     <tr><td>Bildschirm schwarz (B oder .)</td><td>gewähltes Werkzeug starten / stoppen (Stoppuhr, Countdown, Startsignal). Hat die Übung keins: freie Stoppuhr</td></tr>
+     <tr><td>Bildschirm schwarz, zweimal schnell</td><td>zurücksetzen (Stoppuhr, Countdown) bzw. Startsignal abbrechen</td></tr>
+     <tr><td>Präsentation starten (F5)</td><td>nächstes Werkzeug der Übung wählen (blau umrandet)</td></tr>
+    </table>
+    <label class="tpv-presenter-esc"><input type="checkbox" id="tpv-presenter-esc"> Meine Start-Taste sendet abwechselnd F5 und Esc: Esc wählt dann ebenfalls das nächste Werkzeug (statt zurück zur Übersicht)</label>
+    <p class="tpv-presenter-hinweis">Die Einstellung merkt sich dieses Gerät. Sendet die Taste Esc, verlässt der Browser sein echtes Vollbild; der Plan bleibt trotzdem bildschirmfüllend offen.</p>
+   </div>
+  </div>
+ </div>
  <!-- Plan-Auswahl für den Splitscreen. Liegt bewusst INNERHALB der
       Vollbild-Ebene: im echten Vollbild zeichnet der Browser nur deren
       Teilbaum — ein normales Modal wäre unsichtbar. -->
@@ -3307,6 +3333,13 @@ if($cT||$cV):
  <div class="i-mhd"><span id="m-sw-bz-ttl">Bestzeiten</span><button class="i-mx" data-close="m-sw-bz">&#10005;</button></div>
  <div class="i-mbd" id="m-sw-bz-bd"></div>
  <div class="i-mft"><button class="i-btn i-btn-r" data-close="m-sw-bz">Schließen</button></div>
+</div></div>
+
+<!-- Bestzeiten-Verlauf als Grafik (9.30.0) -->
+<div id="m-bz-verlauf" class="i-ov"><div class="i-modal" style="max-width:820px">
+ <div class="i-mhd"><span id="m-bz-verlauf-ttl">Bestzeiten-Verlauf</span><button class="i-mx" data-close="m-bz-verlauf">&#10005;</button></div>
+ <div class="i-mbd" id="m-bz-verlauf-bd"></div>
+ <div class="i-mft"><button class="i-btn i-btn-r" data-close="m-bz-verlauf">Schließen</button></div>
 </div></div>
 
 <!-- DSV-Ausschreibung (Format 7/8): Vorschau vor dem Übernehmen -->

@@ -820,11 +820,16 @@ class LSV07I_Ajax_Anwesenheit {
         $bestzeiten = [];
         if ( $darf_bz ) {
             $bestzeiten = $wpdb->get_results( $wpdb->prepare(
-                "SELECT swimmer_name, strecke, zeit_raw
+                "SELECT swimmer_id, swimmer_name, strecke, zeit_raw, zeit_sek, datum
                    FROM {$p}lsv07i_bestzeiten
-                  WHERE mannschaft_id = %d
+                  WHERE ( swimmer_id = 0 AND mannschaft_id = %d )"
+                  . ( ( $bz_sids = LSV07I_Ajax_Bestzeiten::schwimmer_in( [ $mid ] ) ) ? ' OR swimmer_id IN (' . implode( ',', $bz_sids ) . ')' : '' ) . "
                ORDER BY swimmer_name ASC, strecke ASC",
                 $mid ), ARRAY_A );
+            // Verlauf (9.30.0): je Schwimmer und Strecke nur die schnellste Zeit
+            $bestzeiten = LSV07I_Ajax_Bestzeiten::nur_beste( (array) $bestzeiten );
+            usort( $bestzeiten, fn( $a, $b ) => strcmp( $a['swimmer_name'], $b['swimmer_name'] ) ?: strcmp( $a['strecke'], $b['strecke'] ) );
+            $bestzeiten = array_map( fn( $b ) => [ 'swimmer_name' => $b['swimmer_name'], 'strecke' => $b['strecke'], 'zeit_raw' => $b['zeit_raw'] ], $bestzeiten );
         }
 
         wp_send_json_success( [

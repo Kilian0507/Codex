@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.27.0
+ * Version:     9.30.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.27.0' );
+define( 'LSV07I_VERSION',  '9.30.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -416,6 +416,35 @@ add_action( 'plugins_loaded', function () {
             // beim nächsten Import korrigieren.
         }
     }
+    /* 9.30.0: Bestzeiten als Verlauf. Jede Zeit bleibt mit Datum (und, wenn
+       bekannt, Bahn und Wettkampf) stehen; ein Import überschreibt nichts
+       mehr. Dafür fällt der eindeutige Index „eine Zeit je Schwimmer und
+       Strecke" weg. Läuft NACH dem Nachrüsten der swimmer_id oben, das bei
+       sehr alten Installationen den Index noch einmal anlegt. */
+    if ( get_option( 'lsv07i_bz_verlauf' ) !== '1' && $wpdb->get_var( "SHOW TABLES LIKE '$bz_tbl'" ) ) {
+        $bz_neu = [
+            'datum'     => "DATE DEFAULT NULL AFTER zeit_sek",
+            'bahn'      => "TINYINT UNSIGNED DEFAULT NULL AFTER datum",
+            'wettkampf' => "VARCHAR(200) NOT NULL DEFAULT '' AFTER bahn",
+        ];
+        foreach ( $bz_neu as $bz_col => $bz_def ) {
+            if ( empty( $wpdb->get_results( "SHOW COLUMNS FROM $bz_tbl LIKE '$bz_col'" ) ) ) {
+                $wpdb->query( "ALTER TABLE $bz_tbl ADD COLUMN $bz_col $bz_def" );
+            }
+        }
+        foreach ( [ 'uq_bz_swimmer', 'uq_bz' ] as $bz_ix ) {
+            if ( $wpdb->get_results( "SHOW INDEX FROM $bz_tbl WHERE Key_name = '$bz_ix'" ) ) {
+                $wpdb->query( "ALTER TABLE $bz_tbl DROP INDEX $bz_ix" );
+            }
+        }
+        if ( empty( $wpdb->get_results( "SHOW INDEX FROM $bz_tbl WHERE Key_name = 'idx_bz_strecke'" ) ) ) {
+            $wpdb->query( "ALTER TABLE $bz_tbl ADD KEY idx_bz_strecke (swimmer_id, strecke, zeit_sek)" );
+        }
+        $bz_fertig = ! empty( $wpdb->get_results( "SHOW COLUMNS FROM $bz_tbl LIKE 'wettkampf'" ) )
+                  && empty( $wpdb->get_results( "SHOW INDEX FROM $bz_tbl WHERE Non_unique = 0 AND Key_name <> 'PRIMARY'" ) );
+        if ( $bz_fertig ) update_option( 'lsv07i_bz_verlauf', '1', false );
+    }
+
     // Slot-Tabellen aller drei Sparten bekommen eine saison_id-Spalte. Existierende
     // Slots werden auf die Migrations-Saison "Bestehende Trainingszeiten" gemappt.
     $slot_tables = [ 'lsv07i_training_slots', 'lsv07i_tri_slots', 'lsv07i_fit_slots' ];

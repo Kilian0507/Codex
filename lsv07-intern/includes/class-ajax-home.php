@@ -519,15 +519,27 @@ class LSV07I_Ajax_Home {
         if ( empty( $mannschaften ) ) wp_send_json_success( [ 'swimmer' => [] ] );
         $mids = implode( ',', array_map( fn( $m ) => (int) $m['id'], $mannschaften ) );
 
-        // Alle Bestzeiten der erlaubten Mannschaften, je Strecke aufsteigend
-        $rows = $wpdb->get_results(
-            "SELECT b.swimmer_id, b.swimmer_name, b.mannschaft_id, b.strecke, b.zeit_sek,
-                    g.name AS mannschaft_name
-               FROM {$p}lsv07i_bestzeiten b
-          LEFT JOIN {$p}lsv07_gruppen g ON g.id = b.mannschaft_id
-              WHERE b.mannschaft_id IN ($mids) AND b.zeit_sek > 0
-           ORDER BY b.mannschaft_id ASC, b.strecke ASC, b.zeit_sek ASC", ARRAY_A );
+        /* Mannschaften live wie im Mannschaftsbuch (9.30.0): Wer in zwei
+           Mannschaften ist, wird in beiden gewertet — mit denselben Zeiten.
+           Je Schwimmer und Strecke zählt nur die schnellste Zeit (Verlauf). */
+        $namen = []; $mitglieder = []; $alle = [];
+        foreach ( $mannschaften as $m ) {
+            $gid = (int) $m['id']; $namen[ $gid ] = $m['name'] ?? '';
+            $mitglieder[ $gid ] = LSV07I_Ajax_Bestzeiten::schwimmer_in( [ $gid ] );
+            $alle = array_merge( $alle, $mitglieder[ $gid ] );
+        }
+        $alle = array_values( array_unique( $alle ) );
+        if ( ! $alle ) wp_send_json_success( [ 'swimmer' => [] ] );
+        $bz = LSV07I_Ajax_Bestzeiten::nur_beste( (array) $wpdb->get_results(
+            "SELECT swimmer_id, swimmer_name, strecke, zeit_sek, datum FROM {$p}lsv07i_bestzeiten
+              WHERE swimmer_id IN (" . implode( ',', $alle ) . ") AND zeit_sek > 0", ARRAY_A ) );
+        $rows = [];
+        foreach ( $mitglieder as $gid => $sids ) {
+            $drin = array_flip( $sids );
+            foreach ( $bz as $r ) if ( isset( $drin[ (int) $r['swimmer_id'] ] ) ) $rows[] = $r + [ 'mannschaft_id' => $gid, 'mannschaft_name' => $namen[ $gid ] ];
+        }
         if ( empty( $rows ) ) wp_send_json_success( [ 'swimmer' => [] ] );
+        usort( $rows, fn( $a, $b ) => ( $a['mannschaft_id'] <=> $b['mannschaft_id'] ) ?: strcmp( $a['strecke'], $b['strecke'] ) ?: ( (float) $a['zeit_sek'] <=> (float) $b['zeit_sek'] ) );
 
         // Je Mannschaft und Strecke die ersten drei Plätze werten
         $punkte_je_platz = [ 3, 2, 1 ];

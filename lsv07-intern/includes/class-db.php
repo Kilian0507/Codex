@@ -261,12 +261,15 @@ class LSV07I_DB {
                 strecke       VARCHAR(10)  NOT NULL DEFAULT '',
                 zeit_raw      VARCHAR(20)  NOT NULL DEFAULT '',
                 zeit_sek      DECIMAL(10,3) NOT NULL DEFAULT 0.000,
+                datum         DATE DEFAULT NULL,
+                bahn          TINYINT UNSIGNED DEFAULT NULL,
+                wettkampf     VARCHAR(200) NOT NULL DEFAULT '',
                 importiert_am DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 importiert_von INT UNSIGNED NOT NULL DEFAULT 0,
                 PRIMARY KEY (id),
                 KEY idx_mann (mannschaft_id),
                 KEY idx_swimmer (swimmer_id),
-                UNIQUE KEY uq_bz_swimmer (swimmer_id, strecke),
+                KEY idx_bz_strecke (swimmer_id, strecke, zeit_sek),
                 KEY idx_bz_name (mannschaft_id, swimmer_name(100), strecke)
             ) $charset",
 

@@ -225,12 +225,14 @@ class LSV07I_Ajax_Akte {
         $namen_in   = implode( ',', array_map( fn( $n ) => "'" . esc_sql( $n ) . "'", $alle_namen ) );
 
         $bz_rows = $wpdb->get_results(
-            "SELECT swimmer_id, swimmer_name, strecke, zeit_raw
+            "SELECT swimmer_id, swimmer_name, strecke, zeit_raw, zeit_sek, datum
                FROM {$p}lsv07i_bestzeiten
               WHERE swimmer_id IN ($sw_in)" . ( $namen_in !== '' ? " OR ( swimmer_id = 0 AND swimmer_name IN ($namen_in) )" : '' ) . "
            ORDER BY strecke ASC",
             ARRAY_A
         );
+        // Seit 9.30.0 mehrere Zeiten je Strecke (Verlauf): nur die schnellste.
+        $bz_rows = LSV07I_Ajax_Bestzeiten::nur_beste( (array) $bz_rows );
         $bz_by_swimmer = [];
         foreach ( $bz_rows as $r ) {
             $sid = (int) $r['swimmer_id'];

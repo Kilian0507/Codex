@@ -6514,6 +6514,8 @@ function renderBzPasteVorschau(d){
   if(ambig>0)  summary.push('<span style="color:#9333ea">'+ambig+' bitte zuordnen</span>');
   if(unbekannt>0)summary.push('<span style="color:#b91c1c">'+unbekannt+' nicht gefunden</span>');
   summary.push(zeitenGes+' Zeiten');
+  summary.push((d.mit_datum||0)===zeitenGes?'alle mit Datum':(d.mit_datum||0)+' mit Datum');
+  if(d.aufbau)summary.push(d.aufbau==='liste'?'erkannt: Liste je Zeit':'erkannt: Tabelle je Schwimmer');
   var h='<div style="margin-bottom:8px">'+summary.join(' · ')+'</div>';
 
   // Bei fuzzy/ambiguous: Hinweis-Banner
@@ -6554,7 +6556,9 @@ function renderBzPasteVorschau(d){
     if(r.hinweis) matchedCell+='<div class="i-muted" style="font-size:10px;margin-top:2px">'+esc(r.hinweis)+'</div>';
     var zlist=$.map(r.zeiten||[],function(z){
       var col=z.gueltig?'#16a34a':'#b91c1c';
-      return '<span style="color:'+col+';margin-right:6px">'+esc(z.strecke)+': '+esc(z.raw)+'</span>';
+      return '<span style="color:'+col+';margin-right:8px;white-space:nowrap">'+esc(z.strecke)+': '+esc(z.raw)
+        +(z.datum?' <span class="i-muted">'+esc(de(z.datum))+'</span>':'')
+        +(z.bahn?' <span class="i-muted">'+z.bahn+'&nbsp;m</span>':'')+'</span>';
     }).join('');
     h+='<tr style="'+bgColor+'">'
       +'<td data-label="Name (Eingabe)">'+esc(r.name_raw)+'</td>'
@@ -6570,7 +6574,7 @@ function renderBzPasteVorschau(d){
     +'<div id="bz-stand" class="bz-stand"></div>'
     +'<div class="bz-fuss-aktion">'
     +'<button id="bz-paste-uebernehmen" class="i-btn i-btn-p">Zeiten importieren</button>'
-    +'<span class="i-muted" style="font-size:11px">Bestehende Zeiten der zugeordneten Schwimmer werden dabei ersetzt.</span>'
+    +'<span class="i-muted" style="font-size:11px">Nichts wird überschrieben: neue Zeiten kommen in den Verlauf, schon vorhandene werden übersprungen.</span>'
     +'</div>'
     +'</div>';
   $('#bz-paste-vorschau-content').html(h);
@@ -6756,9 +6760,9 @@ $(document).on('click','#bz-paste-uebernehmen',function(){
   var commitRows=[];
   $.each(_bzPasteRows,function(i,r){
     if(!r.matched||!r.matched.id)return;
-    var zeiten={};
+    var zeiten=[];
     $.each(r.zeiten||[],function(j,z){
-      if(z.gueltig)zeiten[z.strecke]=z.raw;
+      if(z.gueltig)zeiten.push({strecke:z.strecke,raw:z.raw,datum:z.datum||'',bahn:z.bahn||'',wettkampf:z.wettkampf||''});
     });
     commitRows.push({
       schwimmer_id:r.matched.id,
@@ -6847,10 +6851,10 @@ $('#bz-loeschen').on('click',function(){
 $(document).on('click','.bz-row-del',function(e){
   e.preventDefault();
   var $btn=$(this);
-  var mann=$btn.data('mann'), name=$btn.data('name'), strecke=$btn.data('strecke');
-  if(!confirm('Bestzeit von '+name+' ('+strecke+') löschen?'))return;
+  var mann=$btn.data('mann'), name=$btn.data('name'), strecke=$btn.data('strecke'), bzid=parseInt($btn.data('id'),10)||0;
+  if(!confirm(bzid?'Diese Zeit von '+name+' ('+strecke+') löschen? Ältere Zeiten bleiben im Verlauf.':'Bestzeit von '+name+' ('+strecke+') löschen?'))return;
   $btn.prop('disabled',true).html('…');
-  ajax('lsv07i_bz_loeschen_einzeln',{mannschaft_id:mann,swimmer_name:name,strecke:strecke}).done(function(r){
+  ajax('lsv07i_bz_loeschen_einzeln',bzid?{id:bzid}:{mannschaft_id:mann,swimmer_name:name,strecke:strecke}).done(function(r){
     if(r.success){
       toast('Eintrag gelöscht.');
       $('#bz-laden').trigger('click');
@@ -6863,6 +6867,158 @@ $(document).on('click','.bz-row-del',function(e){
     $btn.prop('disabled',false).html('×');
   });
 });
+
+// ─── Datei statt Einfügen (CSV oder Excel) ─────────────────────────────
+$(document).on('change','#bz-datei',function(){
+  var datei=this.files&&this.files[0]; this.value='';
+  if(!datei)return;
+  if(datei.size>5*1024*1024){toast('Die Datei ist größer als 5 MB.','err');return;}
+  if(!/\.(csv|txt|tsv|xlsx)$/i.test(datei.name)){toast('Bitte eine CSV- oder Excel-Datei (.xlsx) wählen.','err');return;}
+  var fd=new FormData();
+  fd.append('action','lsv07i_bz_datei_text'); fd.append('nonce',LSV07I.nonce); fd.append('datei',datei);
+  $.ajax({url:LSV07I.ajax_url,type:'POST',data:fd,processData:false,contentType:false,dataType:'json',timeout:30000})
+    .done(function(r){
+      if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Datei konnte nicht gelesen werden.','err');return;}
+      $('#bz-paste').val(r.data.text||'');
+      $('#bz-paste-vorschau').trigger('click');
+    }).fail(function(xhr){toast(errMsg(xhr),'err');});
+});
+
+/* ─── Bestzeiten-Verlauf als Grafik ───────────────────────────────────
+   Je Strecke eine Linie über die Zeit; schneller steht oben. Kurz- und
+   Langbahn sind getrennte Linien (Zeiten sind nicht vergleichbar), Zeiten
+   ohne Bahnangabe eine dritte. Zeiten ohne Datum stehen hohl am Tag des
+   Einlesens. Darunter alle Zeiten als Tabelle. */
+var BZV={daten:null,strecke:''};
+var BZV_SERIEN=[{bahn:25,name:'Kurzbahn (25 m)',farbe:'#257de0'},{bahn:50,name:'Langbahn (50 m)',farbe:'#f47230'},{bahn:null,name:'Bahn unbekannt',farbe:'#00b894'}];
+function bzSekText(sek){
+  sek=Math.round(sek*100)/100;
+  var m=Math.floor(sek/60), r=sek-m*60, t=r.toFixed(2).replace('.',',');
+  if(r<10&&m>0)t='0'+t;
+  return m>0?m+':'+t:t;
+}
+$(document).on('click','.bz-verlauf-btn',function(){
+  var sid=parseInt($(this).data('sw'),10)||0; if(!sid)return;
+  BZV.strecke=String($(this).data('strecke')||'');
+  $('#m-bz-verlauf-ttl').text('Bestzeiten-Verlauf');
+  skel($('#m-bz-verlauf-bd'),'block');
+  openModal('m-bz-verlauf');
+  ajax('lsv07i_bz_verlauf',{swimmer_id:sid}).done(function(r){
+    if(!r||!r.success){$('#m-bz-verlauf-bd').html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>');return;}
+    BZV.daten=r.data; BZV.daten.swimmer_id=sid;
+    $('#m-bz-verlauf-ttl').text('Bestzeiten-Verlauf – '+r.data.name+(r.data.jahrgang?' ('+r.data.jahrgang+')':'')+((r.data.mannschaften||[]).length?' · '+r.data.mannschaften.join(', '):''));
+    var keys=Object.keys(r.data.verlauf||{});
+    if(!BZV.strecke||!r.data.verlauf[BZV.strecke]){
+      BZV.strecke=''; var max=0;
+      $.each(keys,function(_,k){ if(r.data.verlauf[k].length>max){max=r.data.verlauf[k].length;BZV.strecke=k;} });
+    }
+    bzvRendern();
+  }).fail(function(xhr){$('#m-bz-verlauf-bd').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>');});
+});
+$(document).on('click','.bzv-strecke',function(){ BZV.strecke=String($(this).data('k')); bzvRendern(); });
+$(document).on('click','.bzv-del',function(){
+  var id=parseInt($(this).data('id'),10)||0; if(!id)return;
+  if(!confirm('Diese Zeit aus dem Verlauf löschen?'))return;
+  ajax('lsv07i_bz_loeschen_einzeln',{id:id}).done(function(r){
+    if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler.','err');return;}
+    toast('Zeit gelöscht.');
+    var v=BZV.daten.verlauf[BZV.strecke]||[];
+    BZV.daten.verlauf[BZV.strecke]=$.grep(v,function(e){return e.id!==id;});
+    if(!BZV.daten.verlauf[BZV.strecke].length)delete BZV.daten.verlauf[BZV.strecke];
+    if(!BZV.daten.verlauf[BZV.strecke])BZV.strecke=Object.keys(BZV.daten.verlauf)[0]||'';
+    bzvRendern();
+    if($('#bz-content').children().length)$('#bz-laden').trigger('click');
+  }).fail(function(xhr){toast(errMsg(xhr),'err');});
+});
+function bzvRendern(){
+  var d=BZV.daten||{}, v=d.verlauf||{}, keys=Object.keys(v);
+  if(!keys.length){$('#m-bz-verlauf-bd').html('<span class="i-muted">Noch keine Zeiten erfasst.</span>');return;}
+  var h='<div class="bzv-strecken" role="tablist">';
+  $.each(keys,function(_,k){
+    h+='<button type="button" role="tab" aria-selected="'+(k===BZV.strecke)+'" class="bzv-strecke'+(k===BZV.strecke?' an':'')+'" data-k="'+esc(k)+'">'
+      +esc((d.strecken&&d.strecken[k])||k)+' <span>'+v[k].length+'</span></button>';
+  });
+  h+='</div>';
+  var e=v[BZV.strecke]||[];
+  h+=bzvGrafik(e,(d.strecken&&d.strecken[BZV.strecke])||BZV.strecke);
+  // Tabelle: neueste zuerst
+  var best=null; $.each(e,function(_,x){ if(!best||x.sek<best.sek)best=x; });
+  var t=e.slice().sort(function(a,b){ return a.tag<b.tag?1:a.tag>b.tag?-1:a.sek-b.sek; });
+  h+='<div class="i-twrap" style="margin-top:10px"><table class="i-tbl"><thead><tr><th>Datum</th><th>Zeit</th><th>Bahn</th><th>Wettkampf</th>'+(d.darf_loeschen?'<th style="width:36px"></th>':'')+'</tr></thead><tbody>';
+  $.each(t,function(_,x){
+    h+='<tr'+(x===best?' class="bzv-best"':'')+'><td data-label="Datum">'+(x.ohne_datum?'<span class="i-muted">ohne Datum (eingel. '+esc(de(x.tag))+')</span>':esc(de(x.datum)))+'</td>'
+      +'<td data-label="Zeit" style="font-family:monospace;font-weight:700">'+esc(x.zeit)+(x===best?' <span class="i-bdg" style="background:rgba(37,125,224,.14);color:#1b64be">Bestzeit</span>':'')+'</td>'
+      +'<td data-label="Bahn">'+(x.bahn?x.bahn+' m':'<span class="i-muted">–</span>')+'</td>'
+      +'<td data-label="Wettkampf">'+(x.wettkampf?esc(x.wettkampf):'<span class="i-muted">–</span>')+'</td>'
+      +(d.darf_loeschen?'<td><button type="button" class="bz-row-del bzv-del" data-id="'+x.id+'" title="Diese Zeit löschen" style="background:transparent;border:1px solid #b91c1c;color:#b91c1c;width:24px;height:24px;border-radius:4px;cursor:pointer;font-size:14px;line-height:1;padding:0">×</button></td>':'')
+      +'</tr>';
+  });
+  h+='</tbody></table></div>';
+  $('#m-bz-verlauf-bd').html(h);
+}
+function bzvTag(t){ var p=String(t).split('-'); return Date.UTC(+p[0],+p[1]-1,+p[2]); }
+/** Linien-Grafik als SVG. Eine Achse: Zeit in Sekunden, schneller oben. */
+function bzvGrafik(e,titel){
+  if(!e.length)return '';
+  var W=680,H=290,L=62,R=18,T=26,B=38, w=W-L-R, hh=H-T-B;
+  var xs=$.map(e,function(x){return bzvTag(x.tag);}), ys=$.map(e,function(x){return x.sek;});
+  var x0=Math.min.apply(null,xs), x1=Math.max.apply(null,xs);
+  if(x1-x0<30*864e5){ x0-=15*864e5; x1+=15*864e5; }
+  var y0=Math.min.apply(null,ys), y1=Math.max.apply(null,ys), pad=Math.max((y1-y0)*0.12,0.5);
+  y0=Math.max(0,y0-pad); y1+=pad;
+  var X=function(t){return L+(t-x0)/(x1-x0)*w;}, Y=function(s){return T+(s-y0)/(y1-y0)*hh;};
+  var svg='<svg class="bzv-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc('Verlauf '+titel+': '+e.length+' Zeiten')+'">';
+  // Raster und Achsen (zurückhaltend)
+  /* Runde Schritte auf der Zeitachse (0,5 s, 1 s, 2 s …), höchstens 6 Linien. */
+  var schritte=[0.1,0.2,0.5,1,2,5,10,15,30,60,120], st=schritte[schritte.length-1];
+  for(var si=0;si<schritte.length;si++){ if((y1-y0)/schritte[si]<=5){ st=schritte[si]; break; } }
+  for(var s=Math.ceil(y0/st-1e-9)*st; s<=y1+1e-9; s+=st){
+    var yy=Y(s);
+    svg+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" class="bzv-raster"/>'
+      +'<text x="'+(L-8)+'" y="'+(yy+4)+'" class="bzv-achse" text-anchor="end">'+esc(bzSekText(s))+'</text>';
+  }
+  var monate=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  for(var j=0;j<=4;j++){
+    var tt=x0+(x1-x0)*j/4, dd=new Date(tt), xx=X(tt);
+    svg+='<text x="'+xx+'" y="'+(H-B+20)+'" class="bzv-achse" text-anchor="'+(j===0?'start':j===4?'end':'middle')+'">'+monate[dd.getUTCMonth()]+' '+dd.getUTCFullYear()+'</text>';
+  }
+  svg+='<text x="'+L+'" y="'+(T-10)+'" class="bzv-achse">schneller ↑</text>';
+  // Serien
+  var serien=[], best=null;
+  $.each(e,function(_,x){ if(!best||x.sek<best.sek)best=x; });
+  $.each(BZV_SERIEN,function(_,sr){
+    var pkt=$.grep(e,function(x){ return (x.bahn||null)===sr.bahn; }).sort(function(a,b){return bzvTag(a.tag)-bzvTag(b.tag);});
+    if(pkt.length)serien.push({sr:sr,pkt:pkt});
+  });
+  $.each(serien,function(_,se){
+    if(se.pkt.length>1){
+      svg+='<polyline fill="none" stroke="'+se.sr.farbe+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="'
+        +$.map(se.pkt,function(x){return X(bzvTag(x.tag)).toFixed(1)+','+Y(x.sek).toFixed(1);}).join(' ')+'"/>';
+    }
+  });
+  $.each(serien,function(_,se){
+    $.each(se.pkt,function(_,x){
+      var cx=X(bzvTag(x.tag)).toFixed(1), cy=Y(x.sek).toFixed(1);
+      var tip=(x.ohne_datum?'ohne Datum (eingelesen '+de(x.tag)+')':de(x.datum))+' · '+x.zeit+(x.bahn?' · '+x.bahn+' m':'')+(x.wettkampf?' · '+x.wettkampf:'');
+      svg+='<g class="bzv-pkt"><title>'+esc(tip)+'</title>'
+        +'<circle cx="'+cx+'" cy="'+cy+'" r="12" fill="transparent"/>'
+        +'<circle cx="'+cx+'" cy="'+cy+'" r="5" fill="'+(x.ohne_datum?'#fff':se.sr.farbe)+'" stroke="'+(x.ohne_datum?se.sr.farbe:'#fff')+'" stroke-width="2"/></g>';
+    });
+  });
+  if(best){
+    var bx=X(bzvTag(best.tag)), by=Y(best.sek), rechts=bx<L+w*0.7;
+    svg+='<circle cx="'+bx.toFixed(1)+'" cy="'+by.toFixed(1)+'" r="9" fill="none" class="bzv-best-ring"/>'
+      +'<text x="'+(bx+(rechts?14:-14)).toFixed(1)+'" y="'+(by+4).toFixed(1)+'" class="bzv-best-text" text-anchor="'+(rechts?'start':'end')+'">Bestzeit '+esc(best.zeit)+'</text>';
+  }
+  svg+='</svg>';
+  var leg='';
+  if(serien.length>1){
+    leg='<div class="bzv-legende">'+$.map(serien,function(se){ return '<span><i style="background:'+se.sr.farbe+'"></i>'+esc(se.sr.name)+'</span>'; }).join('')+'</div>';
+  }
+  var hinweis=e.length<2?'<div class="i-muted" style="font-size:12px">Bisher eine Zeit auf dieser Strecke – mit der nächsten entsteht eine Linie.</div>':'';
+  if($.grep(e,function(x){return x.ohne_datum;}).length)hinweis+='<div class="i-muted" style="font-size:12px">Hohle Punkte: Zeit ohne Datum, eingetragen am Tag des Einlesens.</div>';
+  return '<div class="bzv-grafik"><div class="bzv-titel">'+esc(titel)+'</div>'+leg+svg+hinweis+'</div>';
+}
 
 function renderBestzeiten(eintraege,strecken,filterStrecke){
   // Eine Antwort ohne Einträge oder Streckennamen darf die Seite nicht abstürzen lassen
@@ -6879,17 +7035,20 @@ function renderBestzeiten(eintraege,strecken,filterStrecke){
     if(filterStrecke&&filterStrecke!==sk)return;
     var label=strecken[sk]||sk;
     var rows=grouped[sk];
-    var mannName=rows[0].mannschaft_name||'';
+    /* Mannschaften live (9.30.0): Überschrift = gewählte Mannschaft, je Zeile alle Mannschaften des Schwimmers. */
+    var mannName=$('#bz-mann-filter').val()?$('#bz-mann-filter option:selected').text():'Alle Mannschaften';
     h+='<div style="margin-bottom:22px">';
     h+='<div style="font-size:12px;font-weight:700;color:#6b6e85;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">'+esc(label)+' &mdash; '+esc(mannName)+'</div>';
-    h+='<div class="i-twrap"><table class="i-tbl"><thead><tr><th style="width:44px">Platz</th><th>Name</th><th>Bestzeit</th><th>Stand</th>'+(canDel?'<th style="width:36px"></th>':'')+'</tr></thead><tbody>';
+    h+='<div class="i-twrap"><table class="i-tbl"><thead><tr><th style="width:44px">Platz</th><th>Name</th><th>Mannschaft</th><th>Bestzeit</th><th>Datum</th><th>Verlauf</th>'+(canDel?'<th style="width:36px"></th>':'')+'</tr></thead><tbody>';
     $.each(rows,function(j,r){
       var bg=r.platz===1?'background:rgba(217,119,6,0.20)':r.platz===2?'background:rgba(255,255,255,0.06)':r.platz===3?'background:rgba(217,119,6,0.15)':'';
       var medal=r.platz===1?'🥇 ':r.platz===2?'🥈 ':r.platz===3?'🥉 ':'';
-      var delBtn=canDel?'<td style="text-align:center"><button class="bz-row-del" title="Diesen Eintrag löschen" data-mann="'+r.mannschaft_id+'" data-name="'+esc(r.swimmer_name).replace(/"/g,'&quot;')+'" data-strecke="'+esc(r.strecke)+'" style="background:transparent;border:1px solid #b91c1c;color:#b91c1c;width:24px;height:24px;border-radius:4px;cursor:pointer;font-size:14px;line-height:1;padding:0">×</button></td>':'';
+      var delBtn=canDel?'<td style="text-align:center"><button class="bz-row-del" title="Diese Zeit löschen (ältere bleiben im Verlauf)" data-id="'+(parseInt(r.id,10)||0)+'" data-mann="'+r.mannschaft_id+'" data-name="'+esc(r.swimmer_name).replace(/"/g,'&quot;')+'" data-strecke="'+esc(r.strecke)+'" style="background:transparent;border:1px solid #b91c1c;color:#b91c1c;width:24px;height:24px;border-radius:4px;cursor:pointer;font-size:14px;line-height:1;padding:0">×</button></td>':'';
       h+='<tr style="'+bg+'"><td data-label="Platz" style="font-weight:700">'+r.platz+'.</td><td data-label="Name">'+medal+esc(r.swimmer_name)+'</td>'
+        +'<td data-label="Mannschaft" style="font-size:12px;color:#6b6e85">'+(r.mannschaft_name?esc(r.mannschaft_name):'–')+'</td>'
         +'<td data-label="Bestzeit" style="font-weight:700;font-family:monospace;color:#5b94ff;letter-spacing:.5px">'+esc(r.zeit_raw)+'</td>'
-        +'<td data-label="Stand" style="font-size:12px;color:#6b6e85">'+(r.importiert_am?r.importiert_am.slice(0,10):'')+'</td>'
+        +'<td data-label="Datum" style="font-size:12px;color:#6b6e85">'+(r.datum?esc(de(r.datum)):'<span title="Ohne Datum eingelesen">eingel. '+esc(r.importiert_am?de(r.importiert_am.slice(0,10)):'')+'</span>')+'</td>'
+        +'<td data-label="Verlauf">'+((parseInt(r.swimmer_id,10)||0)>0?'<button type="button" class="i-btn i-btn-g i-btn-sm bz-verlauf-btn" data-sw="'+parseInt(r.swimmer_id,10)+'" data-strecke="'+esc(r.strecke)+'">'+((parseInt(r.anzahl,10)||1)>1?r.anzahl+' Zeiten':'Grafik')+'</button>':'<span class="i-muted">–</span>')+'</td>'
         +delBtn+'</tr>';
     });
     h+='</tbody></table></div></div>';
@@ -10074,10 +10233,11 @@ function renderSwProfil(d){
       bzPopupH+='<div style="background:rgba(91,148,255,0.12);border-radius:6px;padding:8px 10px">'
         +'<div style="font-size:11px;color:#6b6e85">'+esc(STRECKEN_LABELS[b.strecke]||b.strecke)+'</div>'
         +'<div style="font-size:15px;font-weight:700;font-family:monospace;color:#5b94ff;letter-spacing:.5px">'+esc(b.zeit_raw)+'</div>'
-        +'<div style="font-size:10px;color:#7c7f94">'+de(b.importiert_am?b.importiert_am.slice(0,10):'')+'</div>'
+        +'<div style="font-size:10px;color:#7c7f94">'+(b.datum?de(b.datum):'eingel. '+de(b.importiert_am?b.importiert_am.slice(0,10):''))+'</div>'
         +'</div>';
     });
     bzPopupH+='</div>';
+    if(s.id)bzPopupH+='<button type="button" class="i-btn i-btn-p bz-verlauf-btn" data-sw="'+parseInt(s.id,10)+'" style="width:100%;margin-top:10px">Verlauf als Grafik</button>';
   }else{bzPopupH='<span style="color:#6b6e85;font-size:13px">Keine Bestzeiten erfasst.</span>';}
   // Inhalt fürs Popup zwischenspeichern, Button öffnet es
   SW_PROFIL_BZ=bzPopupH;
@@ -16055,19 +16215,19 @@ function tpwHtml(w,k){
   }
   if(w.start&&!z.st.cfg) z.st.cfg=tpwStCfg(w);
   if(w.countdown){
-    h+='<div class="tpv-wz"><div class="tpv-wz-name">Countdown</div>'
+    h+='<div class="tpv-wz" data-wz="cd"><div class="tpv-wz-name">Countdown</div>'
       +'<div class="tpv-wz-zeit" data-anz="cd">'+tpwCdText(z)+'</div>'
       +'<div class="tpv-wz-knoepfe"><button type="button" class="tpv-wz-btn tpv-wz-haupt" data-tw="cd">'+(z.cd.laeuft?'Pause':'Start')+'</button>'
       +'<button type="button" class="tpv-wz-btn" data-tw="cd-zurueck">Zurück</button></div></div>';
   }
   if(w.stoppuhr){
-    h+='<div class="tpv-wz"><div class="tpv-wz-name">Stoppuhr</div>'
+    h+='<div class="tpv-wz" data-wz="su"><div class="tpv-wz-name">Stoppuhr</div>'
       +'<div class="tpv-wz-zeit" data-anz="su">'+tpwSuText(z)+'</div>'
       +'<div class="tpv-wz-knoepfe"><button type="button" class="tpv-wz-btn tpv-wz-haupt" data-tw="su">'+(z.su.laeuft?'Stopp':'Start')+'</button>'
       +'<button type="button" class="tpv-wz-btn" data-tw="su-zurueck">Zurück</button></div></div>';
   }
   if(w.start){
-    h+='<div class="tpv-wz tpv-wz-start"><div class="tpv-wz-name">Startsignal</div>'
+    h+='<div class="tpv-wz tpv-wz-start" data-wz="st"><div class="tpv-wz-name">Startsignal</div>'
       +'<div class="tpv-wz-zeit tpv-wz-status" data-anz="st">'+esc(tpwStText(z))+'</div>'
       +'<div class="tpv-wz-info" data-anz="st-info">'+esc(tpwStInfo(z))+'</div>'
       +'<div class="tpv-wz-knoepfe"><button type="button" class="tpv-wz-btn tpv-wz-haupt" data-tw="st">'+(z.st.laeuft?'Abbrechen':'Startsignal')+'</button></div>'
@@ -16199,6 +16359,145 @@ $(document).on('click','#tp-vollbild .tpv-wz-btn',function(e){
     $w.find('[data-anz="st-info"]').text(tpwStInfo(z));
   }
   tpwUhrAn();
+});
+
+/* ── Presenter (Fernbedienung) im Vollbild ────────────────────────────
+   Ein Presenter sendet nur wenige Tasten: Weiter/Zurück (Bild ab/auf oder
+   Pfeile), „Bildschirm schwarz" (B oder .) und „Präsentation starten"
+   (F5, bei manchen abwechselnd F5 und Esc). Daraus wird:
+     Weiter/Zurück   Übungen blättern (Übersicht ↔ erste Übung)
+     Schwarz         gewähltes Werkzeug der Übung starten/stoppen;
+                     ohne Werkzeug eine freie Stoppuhr
+     2× Schwarz      zurücksetzen (innerhalb von TPP_DOPPEL ms). Der erste
+                     Druck wirkt sofort — die Stoppuhr hält ohne Verzögerung
+                     an —, der zweite nimmt ihn zurück und setzt auf null.
+     Start (F5)      nächstes Werkzeug der Übung wählen
+   Pfeiltasten der Tastatur gehen denselben Weg. */
+var TPP_DOPPEL=450, TPV_PR_KEY='lsv07i_tp_presenter_esc';
+var TPP={escWechselt:false,gewaehlt:{},letzte:0,letzteZiel:'',frei:{laeuft:false,zeit:0,start:0},freiUhr:null,meldTimer:null};
+function tppLaden(){ try{ TPP.escWechselt=localStorage.getItem(TPV_PR_KEY)==='1'; }catch(e){ TPP.escWechselt=false; } }
+function tppZuruecksetzen(){
+  TPP.gewaehlt={}; TPP.letzte=0; TPP.letzteZiel='';
+  TPP.frei={laeuft:false,zeit:0,start:0};
+  if(TPP.freiUhr){ clearInterval(TPP.freiUhr); TPP.freiUhr=null; }
+  if(TPP.meldTimer){ clearTimeout(TPP.meldTimer); TPP.meldTimer=null; }
+  $('#tpv-frei,#tpv-meldung').prop('hidden',true);
+  tppHilfe(false);
+}
+/** Welche Presenter-Aktion meint diese Taste? null = keine. */
+function tppTaste(e){
+  if(e.altKey||e.ctrlKey||e.metaKey)return null;
+  if($(e.target).closest('input,textarea,select,[contenteditable="true"]').length)return null;
+  var k=e.key;
+  if(k==='PageDown'||k==='ArrowRight')return 'weiter';
+  if(k==='PageUp'||k==='ArrowLeft')return 'zurueck';
+  if(k==='b'||k==='B'||k==='.'||k===',')return 'aktion';
+  if(k==='F5')return 'wechsel';
+  if(k==='Escape'&&TPP.escWechselt)return 'wechsel';
+  return null;
+}
+function tppMeldung(t){
+  var $m=$('#tpv-meldung').text(t).prop('hidden',false);
+  if(TPP.meldTimer)clearTimeout(TPP.meldTimer);
+  TPP.meldTimer=setTimeout(function(){ $m.prop('hidden',true); TPP.meldTimer=null; },1600);
+}
+/** Die gerade angezeigte Übung der aktiven Spur: {k, $w, tools} oder null. */
+function tppZiel(){
+  var p=TPV.aktiv, sp=tpvSpur(p);
+  if(sp.pdf>=0||sp.fokus<0||!sp.sessions[sp.fokus])return null;
+  var k=p+'-'+sp.fokus, $w=$('#tp-vollbild .tpv-werkzeuge[data-k="'+k+'"]');
+  var tools=$w.find('.tpv-wz[data-wz]').map(function(){ return $(this).data('wz'); }).get();
+  return tools.length?{k:k,$w:$w,tools:tools}:null;
+}
+function tppGewaehlt(z){
+  var g=TPP.gewaehlt[z.k];
+  if(z.tools.indexOf(g)<0) g=TPP.gewaehlt[z.k]=(z.tools.indexOf('su')>=0?'su':z.tools[0]);
+  return g;
+}
+function tppMarkieren(){
+  $('#tp-vollbild .tpv-wz').removeClass('tpv-wz-gewaehlt');
+  var z=tppZiel(); if(!z)return;
+  z.$w.find('.tpv-wz[data-wz="'+tppGewaehlt(z)+'"]').addClass('tpv-wz-gewaehlt');
+}
+var TPP_NAME={cd:'Countdown',su:'Stoppuhr',st:'Startsignal'};
+function tppNavi(r){
+  var p=TPV.aktiv, sp=tpvSpur(p);
+  if(sp.pdf>=0){ tpvPdfBlaettern(r,p); return; }
+  var n=sp.sessions.length;
+  if(!n){ tppMeldung('Dieser Plan hat keine Übungen'); return; }
+  if(sp.fokus<0){
+    if(r<0){ tppMeldung('Übersicht'); return; }
+    sp.fokus=0;
+  } else if(r<0&&sp.fokus===0){ sp.fokus=-1; }
+  else if(r>0&&sp.fokus>=n-1){ tppMeldung('Letzte Übung'); return; }
+  else sp.fokus+=r;
+  tpvRendern();
+  tppMeldung(sp.fokus<0?'Übersicht':'Übung '+(sp.fokus+1)+' von '+n);
+}
+function tppFreiText(){ var ms=TPP.frei.laeuft?TPP.frei.zeit+Date.now()-TPP.frei.start:TPP.frei.zeit, s=Math.floor(ms/1000);
+  return Math.floor(s/60)+':'+tpvZwei(s%60)+','+Math.floor((ms%1000)/100); }
+function tppFreiZeigen(){ $('#tpv-frei-zeit').text(tppFreiText()); }
+function tppFrei(zuruecksetzen){
+  var f=TPP.frei;
+  if(zuruecksetzen){
+    f.laeuft=false; f.zeit=0;
+    if(TPP.freiUhr){ clearInterval(TPP.freiUhr); TPP.freiUhr=null; }
+    $('#tpv-frei').prop('hidden',true); tppMeldung('Stoppuhr zurückgesetzt'); return;
+  }
+  if(f.laeuft){ f.zeit+=Date.now()-f.start; f.laeuft=false; if(TPP.freiUhr){ clearInterval(TPP.freiUhr); TPP.freiUhr=null; } }
+  else { f.start=Date.now(); f.laeuft=true; if(!TPP.freiUhr)TPP.freiUhr=setInterval(tppFreiZeigen,100); }
+  $('#tpv-frei').prop('hidden',false); tppFreiZeigen();
+  tppMeldung(f.laeuft?'Stoppuhr läuft':'Stoppuhr angehalten');
+}
+function tppAktion(){
+  var z=tppZiel(), jetzt=Date.now();
+  var ziel=z?z.k+'|'+tppGewaehlt(z):'frei';
+  var doppelt=TPP.letzte&&jetzt-TPP.letzte<=TPP_DOPPEL&&TPP.letzteZiel===ziel;
+  TPP.letzte=doppelt?0:jetzt; TPP.letzteZiel=ziel;
+  if(!z){ tppFrei(doppelt); return; }
+  var g=tppGewaehlt(z), zs=tpwZ(z.k);
+  if(doppelt){
+    if(g==='cd') z.$w.find('[data-tw="cd-zurueck"]').trigger('click');
+    else if(g==='su') z.$w.find('[data-tw="su-zurueck"]').trigger('click');
+    else if(g==='st'&&zs.st.laeuft) z.$w.find('[data-tw="st"]').trigger('click');
+    tppMeldung(g==='st'?'Startsignal abgebrochen':TPP_NAME[g]+' zurückgesetzt');
+    return;
+  }
+  z.$w.find('[data-tw="'+g+'"]').trigger('click');
+  if(g==='su') tppMeldung(zs.su.laeuft?'Stoppuhr läuft':'Stoppuhr angehalten');
+  else if(g==='cd') tppMeldung(zs.cd.laeuft?'Countdown läuft':'Countdown angehalten');
+  else tppMeldung(zs.st.laeuft?'Startsignal läuft':'Startsignal abgebrochen');
+}
+function tppWechsel(){
+  var z=tppZiel();
+  if(!z){ tppMeldung('Diese Ansicht hat kein Werkzeug'); return; }
+  var i=z.tools.indexOf(tppGewaehlt(z));
+  TPP.gewaehlt[z.k]=z.tools[(i+1)%z.tools.length];
+  TPP.letzte=0;
+  tppMarkieren();
+  tppMeldung('Gewählt: '+TPP_NAME[TPP.gewaehlt[z.k]]);
+}
+function tppAusfuehren(was){
+  if(was==='weiter')tppNavi(1);
+  else if(was==='zurueck')tppNavi(-1);
+  else if(was==='aktion')tppAktion();
+  else if(was==='wechsel')tppWechsel();
+}
+function tppHilfe(an){
+  $('#tpv-presenter').prop('hidden',!an);
+  $('#tpv-presenter-btn').attr('aria-expanded',an?'true':'false');
+  if(an)$('#tpv-presenter-esc').prop('checked',TPP.escWechselt);
+}
+$(document).on('click','#tpv-presenter-btn',function(){ tppHilfe($('#tpv-presenter').prop('hidden')); });
+$(document).on('click','#tpv-presenter-zu',function(){ tppHilfe(false); });
+$(document).on('change','#tpv-presenter-esc',function(){
+  TPP.escWechselt=$(this).is(':checked');
+  try{ localStorage.setItem(TPV_PR_KEY,TPP.escWechselt?'1':'0'); }catch(e){}
+});
+/* Ein Klick auf ein Werkzeug wählt es auch für den Presenter. */
+$(document).on('click','#tp-vollbild .tpv-wz[data-wz]',function(){
+  var k=String($(this).closest('.tpv-werkzeuge').data('k'));
+  TPP.gewaehlt[k]=$(this).data('wz'); tppMarkieren();
 });
 
 /* ── Badeuhr (Pace Clock) oben rechts im Vollbild ─────────────────────
@@ -16527,7 +16826,7 @@ function tpvSpurKopfHtml(spurIdx){
 }
 
 /* Nach jedem Zeichnen: Badeuhr je nach angezeigter Session. */
-function tpvRendern(){ tpvRendernInhalt(); tpvBuAnwenden(); }
+function tpvRendern(){ tpvRendernInhalt(); tpvBuAnwenden(); tppMarkieren(); }
 function tpvRendernInhalt(){
   var $box=$('#tpv-inhalt'), $wrap=$('#tp-vollbild');
   var geteilt=tpvGeteilt();
@@ -16625,6 +16924,7 @@ function tpvUhrAn(){ tpvUhrAus(); tpvUhrStellen(); }
 function tpvUhrAus(){ if(TPV_UHR){ clearTimeout(TPV_UHR); TPV_UHR=null; } }
 
 function tpvOeffnen(plan,pdfIndex){
+  tppLaden();
   tpvUhrAn();
   tpvBuLaden();
   tpvPdfFreigeben();
@@ -16646,6 +16946,7 @@ function tpvOeffnen(plan,pdfIndex){
 }
 
 function tpvSchliessen(){
+  tppZuruecksetzen();
   tpvUhrAus();
   tpvBuAus();
   tpwAllesStoppen();
@@ -16867,6 +17168,12 @@ $(document).on('keydown',function(e){
     if(e.key==='Escape'){e.preventDefault();$('#tpv-waehler').prop('hidden',true);}
     return;
   }
+  if(!$('#tpv-presenter').prop('hidden')){
+    if(e.key==='Escape'){e.preventDefault();tppHilfe(false);}
+    return;
+  }
+  var pt=tppTaste(e);
+  if(pt){ e.preventDefault(); tppAusfuehren(pt); return; }
   var sp=tpvSpur(TPV.aktiv);
   if(e.key==='Escape'){
     e.preventDefault();
@@ -16884,8 +17191,7 @@ $(document).on('keydown',function(e){
        der Tastatur (Tabulator). */
     tpvChromeZeigen();
   }
-  else if(e.key==='ArrowRight'){ e.preventDefault(); sp.pdf>=0?tpvPdfBlaettern(1,TPV.aktiv):tpvBlaettern(1,TPV.aktiv); }
-  else if(e.key==='ArrowLeft'){ e.preventDefault(); sp.pdf>=0?tpvPdfBlaettern(-1,TPV.aktiv):tpvBlaettern(-1,TPV.aktiv); }
+
   else if(e.key==='+'||e.key==='='){ e.preventDefault(); tpvSkalaAendern(1); }
   else if(e.key==='-'||e.key==='_'){ e.preventDefault(); tpvSkalaAendern(-1); }
 });

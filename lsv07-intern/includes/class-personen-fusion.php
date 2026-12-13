@@ -73,7 +73,8 @@ class LSV07I_Personen_Fusion {
             [ 'lsv07i_wettkampf_anw_eintraege', 'teilnehmer_id', "teilnehmer_typ = 'schwimmer'", [ 'wk_anwesenheit_id' ], 'a', 'Anwesenheiten bei Wettkämpfen' ],
             [ 'lsv07i_mb_anwesenheit', 'schwimmer_id', '', [ 'tag_id' ], 'a', 'Mannschaftsbuch: Anwesenheit' ],
             [ 'lsv07i_mb_eintrag', 'schwimmer_id', '', [], 'frei', 'Mannschaftsbuch: Einträge' ],
-            [ 'lsv07i_bestzeiten', 'swimmer_id', '', [ 'strecke' ], 'schneller', 'Bestzeiten' ],
+            /* 9.30.0: Bestzeiten sind ein Verlauf — alle Zeiten beider Personen bleiben, nur exakt gleiche (Strecke, Zeit, Datum) fallen weg. */
+            [ 'lsv07i_bestzeiten', 'swimmer_id', '', [ 'strecke', 'zeit_sek', 'datum' ], 'weg', 'Bestzeiten' ],
             [ 'lsv07i_meldung_start', 'schwimmer_id', '', [ 'meldung_id', 'wettkampf_nr' ], 'a', 'Wettkampf-Meldungen' ],
             [ 'lsv07i_abzeichen_vergabe', 'swimmer_id', '', [ 'abzeichen_id' ], 'weg', 'Abzeichen' ],
             [ 'lsv07i_kontakte', 'swimmer_id', '', [], 'frei', 'Notfallkontakte' ],
