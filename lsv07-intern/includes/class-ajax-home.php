@@ -58,7 +58,7 @@ class LSV07I_Ajax_Home {
         [ 'id'=>'s.mb','icon'=>'buch',     'bereich'=>'s','jump'=>'s','tab'=>'i-p-mb',         'recht'=>'sw_mb',
           'label'=>'Mannschaftsbuch',       'kurz'=>'Buch',          'sub'=>'Der Trainingstag' ],
         [ 'id'=>'s.anw','icon'=>'haken',    'bereich'=>'s','jump'=>'s','tab'=>'i-p-anw',        'recht'=>'sw_mb',
-          'label'=>'Anwesenheit',           'kurz'=>'Anwesenheit',   'sub'=>'Training & Wettkampf' ],
+          'label'=>'Anwesenheit',           'kurz'=>'Anwesenheit',   'sub'=>'Training des Tages' ],
         [ 'id'=>'s.mann','icon'=>'gruppe',   'bereich'=>'s','jump'=>'s','tab'=>'i-p-mann',       'recht'=>'sw_mann',
           'label'=>'Mannschaftsverwaltung', 'kurz'=>'Mannschaften',  'sub'=>'Schwimmer & Trainer' ],
         [ 'id'=>'s.attest','icon'=>'attest', 'bereich'=>'s','jump'=>'s','tab'=>'i-p-attest',     'recht'=>'sw_attest',
@@ -74,7 +74,7 @@ class LSV07I_Ajax_Home {
         [ 'id'=>'s.meld','icon'=>'blatt',   'bereich'=>'s','jump'=>'s','tab'=>'i-p-meld',       'recht'=>'sw_meld',
           'label'=>'Meldungen',             'kurz'=>'Meldungen',     'sub'=>'Wettkampfmeldungen' ],
         [ 'id'=>'s.spr','icon'=>'tausch',    'bereich'=>'s','jump'=>'s','tab'=>'i-p-spr',        'recht'=>'sw_spr',
-          'label'=>'Springer',              'kurz'=>'Springer',      'sub'=>'Vertretungen finden' ],
+          'label'=>'Vertretung',            'kurz'=>'Vertretung',    'sub'=>'Springer finden' ],
         [ 'id'=>'s.tp','icon'=>'kalender',     'bereich'=>'s','jump'=>'s','tab'=>'i-p-tp',         'recht'=>'sw_tp',
           'label'=>'Trainingsplan',         'kurz'=>'Plan',          'sub'=>'Pläne und Vorlagen' ],
 

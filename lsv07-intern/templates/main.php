@@ -494,21 +494,34 @@ window.lsv07iIsolate();
     Die Trainerliste steht nicht mehr in Schwimmen: Personen gehören ab
     9.0.0 nach Admin → Personen. */
  ?>
+ <?php /* 9.31.0: vier Kacheln, nach der Frage, mit der man kommt.
+    Mannschaftsbuch (heute) · Schwimmer (eine Person) · Wettkämpfe ·
+    Trainingspläne. Jede Kachel und jeder Knopf nur mit ihrem Recht. */
+   $_swMb   = $T('sw_mb') || $T('sw_mann') || $T('sw_spr');
+   $_swSw   = $T('sw_akte') || $T('sw_bz') || $T('sw_attest') || $T('sw_abz') || $T('sw_refl');
+   $_swWkAnw= $T('sw_mb') && ( $T('sw_wk') || $T('sw_anw') );
+   $_swWk   = $T('sw_wk') || $T('sw_meld') || $_swWkAnw; ?>
  <div class="i-tabs i-navgrid i-grpnav">
-  <?php if($T('sw_mb')||$T('sw_anw')||$T('sw_mann')||$T('sw_attest')||$T('sw_bz')||$T('sw_refl')||$T('sw_akte')||$T('sw_abz')):
-          lsv07i_grpicon('mb', 'Mannschaftsbuch','buch'); endif;?>
-  <?php if($T('sw_wk')||$T('sw_meld')): lsv07i_grpicon('wk', 'Wettkämpfe','pokal');  endif;?>
-  <?php if($T('sw_spr')):               lsv07i_grpicon('spr','Springer','tausch');   endif;?>
-  <?php if($T('sw_tp')):                lsv07i_grpicon('tp', 'Trainingsplan','blatt');endif;?>
+  <?php if($_swMb):  lsv07i_grpicon('mb', 'Mannschaftsbuch','buch');      endif;?>
+  <?php if($_swSw):  lsv07i_grpicon('sw', 'Schwimmer','schwimmer');       endif;?>
+  <?php if($_swWk):  lsv07i_grpicon('wk', 'Wettkämpfe','pokal');          endif;?>
+  <?php if($T('sw_tp')): lsv07i_grpicon('tp', 'Trainingspläne','blatt'); endif;?>
  </div>
 
  <div class="i-tabs i-subtabs">
-  <?php if($T('sw_mb')||$T('sw_anw')||$T('sw_mann')||$T('sw_attest')||$T('sw_bz')||$T('sw_refl')||$T('sw_akte')||$T('sw_abz')):
-          lsv07i_subtab('mb',  'i-p-mb',         'Mannschaftsbuch');endif;?>
-  <?php if($T('sw_wk')):      lsv07i_subtab('wk',  'i-p-wk',         'Wettkämpfe');     endif;?>
+  <?php if($T('sw_mb')):?><button class="i-tab" data-grp="mb" data-panel="i-p-mb" data-mb="anw">Heute</button><?php endif;?>
+  <?php if($T('sw_spr')):     lsv07i_subtab('mb',  'i-p-spr',        'Vertretung');     endif;?>
+  <?php if($T('sw_mb')||$T('sw_mann')):?><button class="i-tab" data-grp="mb" data-panel="i-p-mb" data-mb="mann">Mannschaft</button><?php endif;?>
+  <?php if($T('sw_akte')):    lsv07i_subtab('sw',  'i-p-akte',       'Übersicht');      endif;?>
+  <?php if($T('sw_bz')):      lsv07i_subtab('sw',  'i-p-bz',         'Bestzeiten');     endif;?>
+  <?php if($T('sw_attest')):  lsv07i_subtab('sw',  'i-p-attest',     'Atteste');        endif;?>
+  <?php if($T('sw_abz')):     lsv07i_subtab('sw',  'i-p-abz',        'Abzeichen');      endif;?>
+  <?php if($T('sw_refl')):    lsv07i_subtab('sw',  'i-p-refl',       'Reflexion');      endif;?>
+  <?php if($T('sw_wk')):      lsv07i_subtab('wk',  'i-p-wk',         'Termine');        endif;?>
   <?php if($T('sw_meld')):    lsv07i_subtab('wk',  'i-p-meld',       'Meldungen');      endif;?>
-  <?php if($T('sw_spr')):     lsv07i_subtab('spr', 'i-p-spr',        'Springer');       endif;?>
-  <?php if($T('sw_tp')):      lsv07i_subtab('tp',  'i-p-tp',         'Trainingsplan');  endif;?>
+  <?php if($_swWkAnw):        lsv07i_subtab('wk',  'i-p-wk-anw',     'Anwesenheit');    endif;?>
+  <?php if($T('sw_wk')):      lsv07i_subtab('wk',  'i-p-wk-stat',    'Statistik');      endif;?>
+  <?php if($T('sw_tp')):      lsv07i_subtab('tp',  'i-p-tp',         'Trainingspläne'); endif;?>
  </div>
 
  <!-- ═══ MANNSCHAFTSBUCH ══════════════════════════════════════════════
@@ -521,9 +534,9 @@ window.lsv07iIsolate();
       - Abzeichen.
       Jede Kachel nur mit ihrem Recht.                                  -->
  <?php
-   $_mbAnw  = $T('sw_mb');   // die Wettkampf-Anwesenheit nutzt Mannschaft und Tag des Buchs
-   $_mbVerw = $T('sw_mb') || $T('sw_mann') || $T('sw_attest') || $T('sw_bz') || $T('sw_refl') || $T('sw_akte');
-   if ( $_mbAnw || $_mbVerw || $T('sw_abz') ):?>
+   $_mbAnw  = $T('sw_mb');                    // Heute
+   $_mbVerw = $T('sw_mb') || $T('sw_mann');   // Mannschaft: Bahnen, Statistik, Mitglieder
+   if ( $_mbAnw || $_mbVerw ):?>
  <div id="i-p-mb" class="i-panel" style="display:none">
 
   <div class="i-card" id="mb-kopf">
@@ -551,11 +564,6 @@ window.lsv07iIsolate();
     <?php /* Drei Teile: Anwesenheit (der Trainingstag, dazu Wettkampf-
        Anwesenheit und Ausfall), Verwaltung (alles Übrige, offen
        untereinander), Abzeichen (nur mit Recht bzw. wenn es welche gibt). */ ?>
-    <div class="mb-switch" id="mb-ansicht-switch">
-     <?php if($_mbAnw):?><button type="button" class="i-btn i-btn-g mb-ansicht-btn" data-ansicht="anw">Anwesenheit</button><?php endif;?>
-     <?php if($_mbVerw):?><button type="button" class="i-btn i-btn-g mb-ansicht-btn" data-ansicht="verw">Verwaltung</button><?php endif;?>
-     <?php if($T('sw_abz')):?><button type="button" class="i-btn i-btn-g mb-ansicht-btn" data-ansicht="abz">Abzeichen</button><?php endif;?>
-    </div>
    </div>
   </div>
 
@@ -565,34 +573,13 @@ window.lsv07iIsolate();
  <?php if($T('sw_mb')):?>
   <!-- ── Dashboard ──────────────────────────────────────────────── -->
   <div id="mb-ansicht-buch">
- <?php if($T('sw_wk') || $T('sw_anw')):?>
-   <div class="mb-switch mb-art-switch" id="mb-art-switch" role="group" aria-label="Art der Anwesenheit">
-    <button type="button" class="i-btn i-btn-p mb-art-btn" data-art="training" aria-pressed="true">Training</button>
-    <button type="button" class="i-btn i-btn-g mb-art-btn" data-art="wettkampf" aria-pressed="false">Wettkampf</button>
-   </div>
- <?php endif;?>
+   <?php /* Wettkampf-Anwesenheit steht seit 9.31.0 unter Wettkämpfe → Anwesenheit.
+      Hat die Mannschaft an dem Tag einen Wettkampf, zeigt das Buch einen Hinweis mit Sprung dorthin. */ ?>
+   <div id="mb-wk-hinweis" class="i-notice i-notice-b" style="display:none;margin-bottom:12px"></div>
  <?php /* Wettkampf-Anwesenheit (9.25.0): über den Umschalter „Training |
     Wettkampf" statt Trainer- und Anwesenheitskachel. Gezeigt werden die
     Wettkämpfe der Mannschaft am gewählten Tag; ohne Wettkampf ein
     Hinweis. Eine Session entsteht erst mit dem ersten Eintrag. */ ?>
- <?php if($T('sw_mb') && ($T('sw_wk') || $T('sw_anw'))):?>
- <div id="mb-wk" class="mb-teil" style="display:none;margin-bottom:12px">
-  <div class="i-card" id="anw-form">
-   <div class="i-card-hd" id="anw-form-titel">Wettkampf</div>
-   <div class="i-card-bd">
-    <div id="mb-wk-kein" class="i-notice" style="display:none">An diesem Tag hat die Mannschaft keinen Wettkampf. Wettkämpfe und ihre Mannschaften trägt die Wettkampf-Verwaltung ein (Schwimmen → Wettkämpfe). Das Training des Tages bleibt unter „Training“.</div>
-    <div id="mb-wk-wahl" class="mb-wk-wahl" style="display:none"></div>
-    <div id="anw-eintraege"></div>
-    <div id="mb-wk-status" style="display:flex;align-items:center;gap:10px;margin-top:12px">
-     <span id="anw-save-status" style="flex-shrink:0;font-size:12px;color:#6b6e85" title="Status der automatischen Speicherung">
-      <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#5b6072;vertical-align:middle"></span>
-      <span class="txt">Noch nichts erfasst</span>
-     </span>
-    </div>
-   </div>
-  </div>
- </div>
- <?php endif;?>
 
    <!-- Trainer: ein Knopf je Person, der den Trainingstag in ihre
         Abrechnung einträgt — derselbe Weg wie der Haken „anwesend" im
@@ -666,7 +653,7 @@ window.lsv07iIsolate();
  <?php endif;?>
   </div>
 
-  <!-- ══ Verwaltung ══ -->
+  <!-- ══ Mannschaft: Bahnen, Statistik, Mitglieder ══ -->
   <div id="mb-teil-verw" class="mb-ansicht" style="display:none">
  <?php if($T('sw_mb')):?>
   <!-- ── Bahnenbelegung ─────────────────────────────────────────── -->
@@ -722,39 +709,44 @@ window.lsv07iIsolate();
  </div>
  <?php endif;?>
 
- <!-- ═══ ATTESTE ══════════════════════════════════════════════════════
-      Mannschaft für Mannschaft, darin jede Person mit dem Ablaufdatum
-      zum direkten Ändern, dem angehängten Attest, dem Archiv der älteren
-      und — wenn es abgelaufen ist oder bald abläuft — einer Erinnerung
-      an die Kontaktperson.                                            -->
- <?php if($T('sw_attest')):?>
- <div id="i-p-attest" class="mb-teil">
-  <div class="i-card">
-   <div class="i-card-hd">Atteste
-    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-     <select id="attv-mann" class="i-ctl" style="width:auto" data-no-save><option value="">Alle Mannschaften</option></select>
-     <select id="attv-zustand" class="i-ctl" style="width:auto" data-no-save>
-      <option value="">Alle Zustände</option>
-      <option value="abgelaufen">Abgelaufen</option>
-      <option value="laeuft_ab">Läuft ab</option>
-      <option value="keines">Kein Attest</option>
-      <option value="gueltig">Gültig</option>
-     </select>
-     <input type="text" id="attv-suche" class="i-ctl" style="width:170px" placeholder="Name suchen…" data-no-save>
-     <button type="button" id="attv-laden" class="i-btn i-btn-p">Laden</button>
+  </div>
+
+ </div>
+ <?php endif;?>
+
+
+ <!-- ═══ SCHWIMMER (9.31.0): Übersicht/Akte, Bestzeiten, Atteste, Abzeichen, Reflexion ═══ -->
+ <?php if($T('sw_akte')):?>
+ <div id="i-p-akte" class="i-panel" style="display:none">
+  <div class="i-2col">
+   <div class="i-side">
+    <div class="i-card">
+     <div class="i-card-hd">Akte</div>
+     <div class="i-card-bd">
+      <div class="i-muted" style="font-size:11px;margin-bottom:10px">Name, Geburtsdatum, Mannschaft(en), Anwesenheit je Mannschaft, aktuelle Bestzeiten und Kommentar — nur für die eigenen Mannschaften.</div>
+      <label class="i-lbl">Mannschaft</label>
+      <select id="akte-f-mann" class="i-ctl"><option value="">Alle meine Mannschaften</option></select>
+      <label class="i-lbl">Zeitraum von</label>
+      <input type="date" id="akte-f-von" class="i-ctl" value="<?php echo date('Y-01-01');?>">
+      <label class="i-lbl">Zeitraum bis</label>
+      <input type="date" id="akte-f-bis" class="i-ctl" value="<?php echo date('Y-m-d');?>">
+      <button id="akte-laden" class="i-btn i-btn-g" style="width:100%;margin-top:10px">Anzeigen</button>
+      <button id="akte-pdf" class="i-btn i-btn-p" style="width:100%;margin-top:8px" disabled>Als PDF herunterladen</button>
+     </div>
     </div>
    </div>
-   <div class="i-card-bd">
-    <div class="attv-kacheln" id="attv-kacheln" style="display:none"></div>
-    <div id="attv-liste"><span class="i-muted">Mannschaft wählen oder auf „Laden" tippen.</span></div>
+   <div class="i-main">
+    <div class="i-card">
+     <div class="i-card-hd">Personen</div>
+     <div class="i-card-bd" id="akte-liste"><div class="i-spin">Zeitraum wählen und auf „Anzeigen" klicken.</div></div>
+    </div>
    </div>
   </div>
  </div>
  <?php endif;?>
-
  <?php if($T('sw_bz')):?>
  <!-- Bestzeiten -->
- <div id="i-p-bz" class="mb-teil">
+ <div id="i-p-bz" class="i-panel" style="display:none">
   <?php if($cA||$cSW):?>
   <div class="i-card">
    <div class="i-card-hd">Bestzeiten importieren</div>
@@ -835,10 +827,64 @@ window.lsv07iIsolate();
   </div>
  </div>
  <?php endif;?>
-
+ <?php if($T('sw_attest')):?>
+ <div id="i-p-attest" class="i-panel" style="display:none">
+  <div class="i-card">
+   <div class="i-card-hd">Atteste
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+     <select id="attv-mann" class="i-ctl" style="width:auto" data-no-save><option value="">Alle Mannschaften</option></select>
+     <select id="attv-zustand" class="i-ctl" style="width:auto" data-no-save>
+      <option value="">Alle Zustände</option>
+      <option value="abgelaufen">Abgelaufen</option>
+      <option value="laeuft_ab">Läuft ab</option>
+      <option value="keines">Kein Attest</option>
+      <option value="gueltig">Gültig</option>
+     </select>
+     <input type="text" id="attv-suche" class="i-ctl" style="width:170px" placeholder="Name suchen…" data-no-save>
+     <button type="button" id="attv-laden" class="i-btn i-btn-p">Laden</button>
+    </div>
+   </div>
+   <div class="i-card-bd">
+    <div class="attv-kacheln" id="attv-kacheln" style="display:none"></div>
+    <div id="attv-liste"><span class="i-muted">Mannschaft wählen oder auf „Laden" tippen.</span></div>
+   </div>
+  </div>
+ </div>
+ <?php endif;?>
+ <?php if($T('sw_abz')):?>
+ <div id="i-p-abz" class="i-panel" style="display:none">
+  <div class="i-2col">
+   <div class="i-side">
+    <div class="i-card">
+     <div class="i-card-hd">Abzeichen</div>
+     <div class="i-card-bd">
+      <label class="i-lbl" for="abz-mann" style="margin-top:0">Mannschaft</label>
+      <select id="abz-mann" class="i-ctl"><option value="">Mannschaft wählen…</option></select>
+      <div id="abz-katalog" style="margin-top:12px"></div>
+      <div id="abz-hochladen-zeile" style="display:none;margin-top:10px">
+       <?php /* Mehrere Bilder auf einmal — jedes wird ein Abzeichen, sein
+          Name ist der Dateiname ohne Endung. */ ?>
+       <input type="file" id="abz-bilder" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden data-no-save>
+       <button type="button" id="abz-bilder-btn" class="i-btn i-btn-p" style="width:100%">Bilder hochladen</button>
+       <div class="i-lbl-hint" style="margin-top:4px">Mehrere auf einmal möglich. Jedes Bild wird ein Abzeichen; der Name ist der Dateiname ohne Endung.</div>
+      </div>
+      <button id="abz-neu" class="i-btn i-btn-g" style="width:100%;margin-top:8px;display:none">+ Abzeichen ohne Bild</button>
+      <button id="abz-pdf" class="i-btn i-btn-p" style="width:100%;margin-top:8px" disabled>Übersicht als PDF</button>
+     </div>
+    </div>
+   </div>
+   <div class="i-main">
+    <div class="i-card">
+     <div class="i-card-hd">Wer hat welches Abzeichen</div>
+     <div class="i-card-bd" id="abz-matrix"><div class="i-spin">Mannschaft wählen.</div></div>
+    </div>
+   </div>
+  </div>
+ </div>
+ <?php endif;?>
  <?php if($T('sw_refl')):?>
  <!-- ═══ REFLEXIONSBÖGEN (nur Schwimmen) ═══════════════════════════ -->
- <div id="i-p-refl" class="mb-teil">
+ <div id="i-p-refl" class="i-panel" style="display:none">
   <div class="i-card">
    <div class="i-card-hd">Reflexionsbögen
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
@@ -888,75 +934,47 @@ window.lsv07iIsolate();
  </div>
  <?php endif;?>
 
- <!-- ═══ AKTE (Name, Geburtsdatum, Mannschaft, Anwesenheit, Bestzeiten,
-      Kommentar für einen Zeitraum — nur eigene Mannschaften) ═══════ -->
- <?php if($T('sw_akte')):?>
- <div id="i-p-akte" class="mb-teil">
-  <div class="i-2col">
-   <div class="i-side">
-    <div class="i-card">
-     <div class="i-card-hd">Akte</div>
-     <div class="i-card-bd">
-      <div class="i-muted" style="font-size:11px;margin-bottom:10px">Name, Geburtsdatum, Mannschaft(en), Anwesenheit je Mannschaft, aktuelle Bestzeiten und Kommentar — nur für die eigenen Mannschaften.</div>
-      <label class="i-lbl">Mannschaft</label>
-      <select id="akte-f-mann" class="i-ctl"><option value="">Alle meine Mannschaften</option></select>
-      <label class="i-lbl">Zeitraum von</label>
-      <input type="date" id="akte-f-von" class="i-ctl" value="<?php echo date('Y-01-01');?>">
-      <label class="i-lbl">Zeitraum bis</label>
-      <input type="date" id="akte-f-bis" class="i-ctl" value="<?php echo date('Y-m-d');?>">
-      <button id="akte-laden" class="i-btn i-btn-g" style="width:100%;margin-top:10px">Anzeigen</button>
-      <button id="akte-pdf" class="i-btn i-btn-p" style="width:100%;margin-top:8px" disabled>Als PDF herunterladen</button>
+ <!-- ═══ WETTKÄMPFE → ANWESENHEIT (9.31.0, vorher im Mannschaftsbuch) ═══
+      Eigene Auswahl von Mannschaft und Tag — getrennt vom Mannschaftsbuch,
+      damit nie für eine andere Mannschaft gespeichert wird als die oben
+      gewählte. -->
+ <?php if($_swWkAnw):?>
+ <div id="i-p-wk-anw" class="i-panel" style="display:none">
+  <div class="i-card" style="margin-bottom:12px">
+   <div class="i-card-bd">
+    <div class="mb-kopfzeile">
+     <div class="mb-feld">
+      <label class="i-lbl" for="wka-mann">Mannschaft</label>
+      <select id="wka-mann" class="i-ctl" data-no-save><option value="">Mannschaft wählen…</option></select>
+     </div>
+     <div class="mb-feld">
+      <label class="i-lbl" for="wka-datum">Datum</label>
+      <input type="date" id="wka-datum" class="i-ctl" value="<?php echo date('Y-m-d');?>" data-no-save>
+     </div>
+     <div class="mb-feld mb-feld-tasten">
+      <button type="button" id="wka-zurueck" class="i-btn i-btn-g" aria-label="Ein Tag zurück">‹</button>
+      <button type="button" id="wka-heute" class="i-btn i-btn-g">Heute</button>
+      <button type="button" id="wka-vor" class="i-btn i-btn-g" aria-label="Ein Tag weiter">›</button>
      </div>
     </div>
    </div>
-   <div class="i-main">
-    <div class="i-card">
-     <div class="i-card-hd">Personen</div>
-     <div class="i-card-bd" id="akte-liste"><div class="i-spin">Zeitraum wählen und auf „Anzeigen" klicken.</div></div>
-    </div>
-   </div>
   </div>
- </div>
- <?php endif;?>
-
-  </div>
-
-  <!-- ══ Abzeichen ══ -->
-  <div id="mb-teil-abz" class="mb-ansicht" style="display:none">
- <!-- ═══ ABZEICHEN (Katalog je Mannschaft, Vergabe an Schwimmer, PDF) ═══ -->
- <?php if($T('sw_abz')):?>
- <div id="i-p-abz" class="mb-teil">
-  <div class="i-2col">
-   <div class="i-side">
-    <div class="i-card">
-     <div class="i-card-hd">Abzeichen</div>
+   <div id="mb-wk" class="mb-teil" style="margin-bottom:12px">
+    <div class="i-card" id="anw-form">
+     <div class="i-card-hd" id="anw-form-titel">Wettkampf</div>
      <div class="i-card-bd">
-      <label class="i-lbl" for="abz-mann" style="margin-top:0">Mannschaft</label>
-      <select id="abz-mann" class="i-ctl"><option value="">Mannschaft wählen…</option></select>
-      <div id="abz-katalog" style="margin-top:12px"></div>
-      <div id="abz-hochladen-zeile" style="display:none;margin-top:10px">
-       <?php /* Mehrere Bilder auf einmal — jedes wird ein Abzeichen, sein
-          Name ist der Dateiname ohne Endung. */ ?>
-       <input type="file" id="abz-bilder" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden data-no-save>
-       <button type="button" id="abz-bilder-btn" class="i-btn i-btn-p" style="width:100%">Bilder hochladen</button>
-       <div class="i-lbl-hint" style="margin-top:4px">Mehrere auf einmal möglich. Jedes Bild wird ein Abzeichen; der Name ist der Dateiname ohne Endung.</div>
+      <div id="mb-wk-kein" class="i-notice" style="display:none">An diesem Tag hat die Mannschaft keinen Wettkampf. Wettkämpfe und ihre Mannschaften stehen unter Wettkämpfe → Termine. Das Training des Tages steht im Mannschaftsbuch unter „Heute“.</div>
+      <div id="mb-wk-wahl" class="mb-wk-wahl" style="display:none"></div>
+      <div id="anw-eintraege"></div>
+      <div id="mb-wk-status" style="display:flex;align-items:center;gap:10px;margin-top:12px">
+       <span id="anw-save-status" style="flex-shrink:0;font-size:12px;color:#6b6e85" title="Status der automatischen Speicherung">
+        <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#5b6072;vertical-align:middle"></span>
+        <span class="txt">Noch nichts erfasst</span>
+       </span>
       </div>
-      <button id="abz-neu" class="i-btn i-btn-g" style="width:100%;margin-top:8px;display:none">+ Abzeichen ohne Bild</button>
-      <button id="abz-pdf" class="i-btn i-btn-p" style="width:100%;margin-top:8px" disabled>Übersicht als PDF</button>
      </div>
     </div>
    </div>
-   <div class="i-main">
-    <div class="i-card">
-     <div class="i-card-hd">Wer hat welches Abzeichen</div>
-     <div class="i-card-bd" id="abz-matrix"><div class="i-spin">Mannschaft wählen.</div></div>
-    </div>
-   </div>
-  </div>
- </div>
- <?php endif;?>
-
-  </div>
  </div>
  <?php endif;?>
 
@@ -992,7 +1010,20 @@ window.lsv07iIsolate();
       <button id="wk-laden" class="i-btn i-btn-g" style="width:100%;margin-top:10px">Laden</button>
      </div>
     </div>
-    <div class="i-card" style="margin-top:12px">
+   </div>
+   <div class="i-main">
+    <div class="i-card">
+     <div class="i-card-hd">Wettkämpfe</div>
+     <div class="i-card-bd" id="wk-liste"><div class="i-spin">Auf „Laden" klicken um Wettkämpfe anzuzeigen.</div></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <!-- ═══ WETTKÄMPFE → STATISTIK (9.31.0, vorher in der Seitenleiste) ═══ -->
+ <?php if($T('sw_wk')):?>
+ <div id="i-p-wk-stat" class="i-panel" style="display:none">
+    <div class="i-card">
      <div class="i-card-hd">Statistik
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
        <select id="wkstat-mann" class="i-ctl" style="width:auto"><option value="">Alle Mannschaften</option></select>
@@ -1003,15 +1034,8 @@ window.lsv07iIsolate();
      </div>
      <div class="i-card-bd" id="wkstat-content"><span class="i-muted">Zeitraum wählen und auf "Laden" klicken.</span></div>
     </div>
-   </div>
-   <div class="i-main">
-    <div class="i-card">
-     <div class="i-card-hd">Wettkämpfe</div>
-     <div class="i-card-bd" id="wk-liste"><div class="i-spin">Auf „Laden" klicken um Wettkämpfe anzuzeigen.</div></div>
-    </div>
-   </div>
-  </div>
  </div>
+ <?php endif;?>
 
  <!-- Springer -->
  <div id="i-p-spr" class="i-panel" style="display:none">

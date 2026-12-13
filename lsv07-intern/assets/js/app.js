@@ -1783,13 +1783,22 @@ $(function(){
   // Frühere Einzelseiten des Mannschaftsbuchs: jetzt Ansichten darin.
   if(loc && loc.panel && MB_TEILE[loc.panel]){ MB.ansicht=MB_TEILE[loc.panel]; loc.panel='i-p-mb'; }
   if(loc && loc.panel==='i-p-sw-trainer'){ loc.panel='i-p-mb'; }
+  /* Die Ansicht des Mannschaftsbuchs VOR dem Bereichsklick lesen: der
+     öffnet erst den ersten Reiter und überschriebe sie sonst. */
+  var mbBootAnsicht=MB.ansicht||mbGemerkt()||'anw';
   if(loc && loc.sec && loc.sec!=='home'){
     var $navBtn=$('.i-nb[data-sec="'+loc.sec+'"]').first();
     if($navBtn.length){
       $navBtn.trigger('click');
       if(loc.panel){
         setTimeout(function(){
-          var $tab=$('.i-tab[data-panel="'+loc.panel+'"]').first();
+          var $tab=$('.i-tab[data-panel="'+loc.panel+'"]');
+          // Mannschaftsbuch: zwei Reiter, ein Panel — den gemerkten nehmen
+          if(loc.panel==='i-p-mb'){
+            var $w=$tab.filter('[data-mb="'+mbBootAnsicht+'"]');
+            if($w.length) $tab=$w;
+          }
+          $tab=$tab.first();
           if($tab.length) $tab.trigger('click');
         },150);
       }
@@ -1890,7 +1899,9 @@ $(document).on('click','.i-tab',function(){
   // Schwimmen: Wettkampfmeldungen
   if(panelId==='i-p-meld'){meldOeffnen();}
   // Schwimmen: Mannschaftsbuch
-  if(panelId==='i-p-mb'){mbStart();}
+  if(panelId==='i-p-mb'){mbStart($(this).data('mb'));}
+  // Wettkämpfe: Anwesenheit (eigene Auswahl von Mannschaft und Tag)
+  if(panelId==='i-p-wk-anw'){wkaStart();}
   // Schwimmen: Atteste
   if(panelId==='i-p-attest'){attOeffnen();}
   // Schwimmen: Akte (Mannschafts-Filter einmalig vorladen)
@@ -8689,7 +8700,7 @@ var MB = {
   trainer:    [],     // Trainer des Tages samt Stand der Abrechnung
   zustand:    {},     // schwimmer_id → {status, altbestand}
   eintraege:  [],     // Vermerke und Aufgaben des Tages
-  ansicht:    '',     // anw | verw | abz (leer: gemerkte bzw. erste)
+  ansicht:    '',     // anw (Heute) | mann (Mannschaft); leer: gemerkte bzw. erste
   bahnen:     [],     // [{name, schwimmer:[id]}]
   offen:      [],     // noch nicht zugeteilt
   vorlage:    null,
@@ -8703,30 +8714,51 @@ function mbDarfSchreiben(){ return !!(MB.basis && MB.basis.darf_schreiben); }
 function mbOeffnen(){
   if(MB.basis){ mbTagLaden(); return; }
   skel($('#mb-anw'),'rows',4);
+  mbBasisHolen(mbTagLaden);
+}
+
+/** Die Auswahllisten (Mannschaften, Arten, Rechte) einmal holen. Das
+    Mannschaftsbuch und Wettkämpfe → Anwesenheit teilen sie; wer zuerst
+    fragt, lädt, wer währenddessen fragt, wartet mit. */
+function mbBasisHolen(fertig){
+  if(MB.basis){ fertig(); return; }
+  if(MB.basisWarten){ MB.basisWarten.push(fertig); return; }
+  MB.basisWarten=[fertig];
   ajax('lsv07i_mb_basis').done(function(r){
+    var warten=MB.basisWarten||[]; MB.basisWarten=null;
     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
     MB.basis=r.data||{};
-    var h='<option value="">Mannschaft wählen…</option>';
-    $.each(MB.basis.mannschaften||[],function(i,m){
-      h+='<option value="'+m.id+'">'+esc(m.name)+'</option>';
-    });
-    $('#mb-mann').html(h);
-    // Vorauswahl: die selbst festgelegte Standardmannschaft. Gibt es keine
-    // und steht ohnehin nur eine zur Wahl, dann diese — eine Wahl mit einem
-    // Eintrag ist keine.
-    var standard=parseInt(MB.basis.standard,10)||0;
-    var liste=MB.basis.mannschaften||[];
-    var kennt=$.grep(liste,function(m){ return parseInt(m.id,10)===standard; }).length>0;
-    if(standard&&kennt) $('#mb-mann').val(standard);
-    else if(liste.length===1) $('#mb-mann').val(liste[0].id);
-    mbStandardKnopf();
-    mbArtenFuellen();
-    if(!mbDarfSchreiben()){
-      $('#mb-doku').prop('disabled',true);
-      $('#mb-doku-save,#mb-v-neu,#mb-a-neu,#mb-bahn-save,#mb-bahn-vorlage,#mb-bahn-mehr,#mb-bahn-weniger').hide();
-    }
-    mbTagLaden();
-  }).fail(function(xhr){ toast(errMsg(xhr),'err'); });
+    mbBasisEinrichten();
+    $.each(warten,function(_,f){ f(); });
+  }).fail(function(xhr){ MB.basisWarten=null; toast(errMsg(xhr),'err'); });
+}
+
+/** Vorauswahl: die selbst festgelegte Standardmannschaft. Gibt es keine
+    und steht ohnehin nur eine zur Wahl, dann diese — eine Wahl mit einem
+    Eintrag ist keine. */
+function mbVorauswahl(){
+  var liste=(MB.basis&&MB.basis.mannschaften)||[];
+  var standard=parseInt(MB.basis&&MB.basis.standard,10)||0;
+  var kennt=$.grep(liste,function(m){ return parseInt(m.id,10)===standard; }).length>0;
+  if(standard&&kennt) return standard;
+  if(liste.length===1) return parseInt(liste[0].id,10)||0;
+  return 0;
+}
+
+function mbBasisEinrichten(){
+  var h='<option value="">Mannschaft wählen…</option>';
+  $.each(MB.basis.mannschaften||[],function(i,m){
+    h+='<option value="'+(parseInt(m.id,10)||0)+'">'+esc(m.name)+'</option>';
+  });
+  $('#mb-mann').html(h);
+  var vor=mbVorauswahl();
+  if(vor) $('#mb-mann').val(vor);
+  mbStandardKnopf();
+  mbArtenFuellen();
+  if(!mbDarfSchreiben()){
+    $('#mb-doku').prop('disabled',true);
+    $('#mb-doku-save,#mb-v-neu,#mb-a-neu,#mb-bahn-save,#mb-bahn-vorlage,#mb-bahn-mehr,#mb-bahn-weniger').hide();
+  }
 }
 
 /* ── Standardmannschaft ───────────────────────────────────────────────
@@ -8793,111 +8825,123 @@ function mbPersonenFuellen(){
   $('#mb-stat-person').html('<option value="0">Ganze Mannschaft</option>'+opt).val(sAlt||'0');
 }
 
-/* ── Ansicht umschalten ───────────────────────────────────────────── */
-
-$(document).on('click','.mb-ansicht-btn',function(){
-  var welche=$(this).data('ansicht');
-  mbAnsicht(welche);
-});
-
-/* Drei Teile: Anwesenheit, Verwaltung, Abzeichen. Was ein Teil zeigt,
-   steht als Kacheln offen untereinander — geladen wird beim Öffnen. Die
-   zuletzt gewählte Ansicht merkt sich das Gerät. */
+/* ── Ansicht umschalten ───────────────────────────────────────────
+   Zwei Reiter, ein Panel (9.31.0): „Heute" (der Trainingstag) und
+   „Mannschaft" (Bahnen, Statistik, Mitglieder). Der Reiter bringt seine
+   Ansicht als data-mb mit; die zuletzt gewählte merkt sich das Gerät. */
 var MB_ANSICHT_KEY='lsv07i_mb_ansicht';
-/* Die früheren Einzelseiten und wo sie jetzt stehen. */
-var MB_TEILE={'i-p-anw':'anw','i-p-mann':'verw','i-p-attest':'verw','i-p-bz':'verw',
-              'i-p-refl':'verw','i-p-akte':'verw','i-p-abz':'abz'};
+/* Frühere Einzelseiten, die jetzt Ansichten des Buchs sind. Atteste,
+   Bestzeiten, Reflexion, Akte und Abzeichen sind seit 9.31.0 wieder
+   eigene Reiter unter „Schwimmer". */
+var MB_TEILE={'i-p-anw':'anw','i-p-mann':'mann'};
+function mbGemerkt(){
+  var w='';
+  try{ w=localStorage.getItem(MB_ANSICHT_KEY)||''; }catch(e){}
+  if(w==='verw') w='mann';                       // Name bis 9.30
+  return (w==='anw'||w==='mann')?w:'';
+}
 function mbAnsicht(welche){
-  var $knoepfe=$('.mb-ansicht-btn');
-  if(!$knoepfe.filter('[data-ansicht="'+welche+'"]').length) welche=$knoepfe.first().data('ansicht');
-  if(!welche) return;
+  var buch=$('#mb-ansicht-buch').length>0;      // Recht „Mannschaftsbuch"
+  if(welche!=='anw'&&welche!=='mann') welche='anw';
+  if(welche==='anw'&&!buch) welche='mann';
   MB.ansicht=welche;
   try{ localStorage.setItem(MB_ANSICHT_KEY,welche); }catch(e){}
-  $knoepfe.each(function(){
-    var an=$(this).data('ansicht')===welche;
-    $(this).toggleClass('aktiv',an).toggleClass('i-btn-p',an).toggleClass('i-btn-g',!an)
-      .attr('aria-pressed',an?'true':'false');
-  });
   $('#mb-teil-anw').toggle(welche==='anw');
-  $('#mb-teil-verw').toggle(welche==='verw');
-  $('#mb-teil-abz').toggle(welche==='abz');
-  // Mannschaft und Datum oben gelten für Anwesenheit, Bahnen und Statistik.
-  $('#mb-kopfzeile').toggle(welche!=='abz');
-  var buch=$('#mb-ansicht-buch').length>0;
-  if(welche==='anw'){ if(buch) mbOeffnen(); }
-  if(welche==='verw'){
-    if(buch){ if(MB.basis) mbBahnenLaden(); else mbOeffnen(); }
-    if($('#i-p-attest').length) attOeffnen();
-    if($('#i-p-akte').length) loadAkteMannschaften();
-  }
-  if(welche==='abz') abzMannLaden();
+  $('#mb-teil-verw').toggle(welche==='mann');
+  if(!buch) return;
+  if(welche==='anw') mbOeffnen();
+  else if(MB.basis) mbBahnenLaden(); else mbOeffnen();
 }
-/** Mannschaftsbuch öffnen: die gemerkte Ansicht, sonst die erste. */
-function mbStart(){
-  var gemerkt='';
-  try{ gemerkt=localStorage.getItem(MB_ANSICHT_KEY)||''; }catch(e){}
-  mbAnsicht(MB.ansicht||gemerkt||'anw');
+/** Mannschaftsbuch öffnen: die Ansicht des Reiters, sonst die gemerkte. */
+function mbStart(welche){
+  if(welche!=='anw'&&welche!=='mann') welche=MB.ansicht||mbGemerkt()||'anw';
+  mbAnsicht(welche);
 }
-/** Eine frühere Einzelseite öffnen: Mannschaftsbuch, richtige Ansicht,
-    zur Kachel scrollen. Für Startseite, gemerkten Ort und Querverweise. */
-function mbTeilOeffnen(panelId){
-  var welche=MB_TEILE[panelId]; if(!welche) return false;
+/** Einen Reiter im Bereich Schwimmen öffnen — über den normalen Weg
+    (Bereich zeigen, Gruppe stellen, Reiter klicken), damit dort alles
+    geladen wird wie bei einem Klick von Hand. `mb` wählt bei den zwei
+    Reitern des Mannschaftsbuchs den richtigen. */
+function swReiterOeffnen(panelId,mb){
   var $sec=$('#i-sec-s');
   if(!$sec.length) return false;
-  lsvBereichZeigen('s');
-  lsvGruppeAnzeigen($sec,'mb');
-  var $r=$sec.find('.i-subtabs .i-tab[data-panel="i-p-mb"]').first();
+  var $r=$sec.find('.i-subtabs .i-tab[data-panel="'+panelId+'"]'+(mb?'[data-mb="'+mb+'"]':'')).first();
   if(!$r.length) return false;
-  MB.ansicht=welche;
+  lsvBereichZeigen('s');
+  lsvGruppeAnzeigen($sec,$r.data('grp'));
   $r.trigger('click');
-  var el=document.getElementById(panelId);
-  if(!el) return false;
-  setTimeout(function(){ try{ el.scrollIntoView({block:'start',behavior:'smooth'}); }catch(e){} },150);
   return true;
 }
-
-/* ── Wettkampf-Anwesenheit im Mannschaftsbuch ─────────────────────────
-   Wie die normale Anwesenheit: Mannschaft und Tag stehen oben. Hat die
-   Mannschaft an dem Tag einen Wettkampf, erscheint seine Liste; sonst
-   bleibt die Kachel weg. Angesehen wird ohne anzulegen (vorschau) — die
-   Session entsteht erst mit dem ersten Eintrag, damit die Statistik keine
-   Wettkampftage zählt, an denen niemand etwas erfasst hat. */
-var MBWK={tage:[],tag:0,lauf:0,anlegen:null,geladen:false};
-/* Umschalter „Training | Wettkampf" (9.25.0): Wettkampf zeigt statt
-   Trainer- und Anwesenheitskachel die Wettkampf-Liste des Tages. Das
-   Training bleibt, wie es ist. Bei jedem neuen Tag bzw. jeder neuen
-   Mannschaft gilt: Wettkampf, wenn es an dem Tag einen gibt, sonst
-   Training. */
-MB.art='training';
-function mbArt(art){
-  if(!$('#mb-art-switch').length) art='training';
-  MB.art=art;
-  $('.mb-art-btn').each(function(){
-    var an=$(this).data('art')===art;
-    $(this).toggleClass('i-btn-p',an).toggleClass('i-btn-g',!an).attr('aria-pressed',an?'true':'false');
-  });
-  var wk=art==='wettkampf';
-  $('#mb-trainer-karte,#mb-anw-karte,#mb-plan-karte').toggle(!wk);
-  $('#mb-wk').toggle(wk);
-  if(wk){
-    var kein=MBWK.geladen&&!MBWK.tage.length;
-    $('#mb-wk-kein').toggle(kein);
-    $('#mb-wk-status').toggle(!kein&&MBWK.geladen);
-    if(kein){ $('#anw-eintraege').empty(); $('#mb-wk-wahl').hide(); $('#anw-form-titel').text('Wettkampf'); }
-    else if(!MBWK.geladen) skel($('#anw-eintraege'),'rows',3);
-  }
+/** Eine frühere Einzelseite des Buchs öffnen (Startseite, gemerkter Ort). */
+function mbTeilOeffnen(panelId){
+  var welche=MB_TEILE[panelId]; if(!welche) return false;
+  return swReiterOeffnen('i-p-mb',welche);
 }
-$(document).on('click','.mb-art-btn',function(){ mbArt($(this).data('art')); });
+
+/* ── Wettkämpfe → Anwesenheit (seit 9.31.0 eigener Reiter) ────────────
+   Mannschaft und Tag stehen oben, GETRENNT vom Mannschaftsbuch (WKA):
+   gespeichert wird nur für die hier gewählte Mannschaft. Hat sie an dem
+   Tag einen Wettkampf, erscheint seine Liste. Angesehen wird ohne
+   anzulegen (vorschau) — die Session entsteht erst mit dem ersten
+   Eintrag, damit die Statistik keine Wettkampftage zählt, an denen
+   niemand etwas erfasst hat. */
+var MBWK={tage:[],tag:0,lauf:0,anlegen:null,geladen:false};
+var WKA={mannschaft:0,datum:'',bereit:false,vorgabe:null};
+
+function wkaStart(){
+  if(!$('#i-p-wk-anw').length) return;
+  if(!MB.basis) skel($('#anw-eintraege'),'rows',3);
+  mbBasisHolen(function(){
+    if(!WKA.bereit){
+      var h='<option value="">Mannschaft wählen…</option>';
+      $.each(MB.basis.mannschaften||[],function(i,m){
+        h+='<option value="'+(parseInt(m.id,10)||0)+'">'+esc(m.name)+'</option>';
+      });
+      $('#wka-mann').html(h);
+      var vor=parseInt($('#mb-mann').val(),10)||mbVorauswahl();
+      if(vor) $('#wka-mann').val(vor);
+      WKA.bereit=true;
+    }
+    if(WKA.vorgabe){
+      if($('#wka-mann option[value="'+WKA.vorgabe.mannschaft+'"]').length) $('#wka-mann').val(WKA.vorgabe.mannschaft);
+      if(WKA.vorgabe.datum) $('#wka-datum').val(WKA.vorgabe.datum);
+      WKA.vorgabe=null;
+    }
+    wkaLaden();
+  });
+}
+function wkaLaden(){
+  WKA.mannschaft=parseInt($('#wka-mann').val(),10)||0;
+  WKA.datum=$('#wka-datum').val()||'';
+  mbWkLaden();
+}
+$('#wka-mann,#wka-datum').on('change',function(){ if(WKA.bereit) wkaLaden(); });
+$('#wka-heute').on('click',function(){ $('#wka-datum').val(mbHeute()); if(WKA.bereit) wkaLaden(); });
+$('#wka-zurueck').on('click',function(){ $('#wka-datum').val(datumSchieben($('#wka-datum').val(),-1)); if(WKA.bereit) wkaLaden(); });
+$('#wka-vor').on('click',function(){ $('#wka-datum').val(datumSchieben($('#wka-datum').val(),1)); if(WKA.bereit) wkaLaden(); });
+
+/** Kein Wettkampf, wird geladen oder Liste da. */
+function wkaStatus(){
+  var kein=MBWK.geladen&&!MBWK.tage.length;
+  $('#mb-wk-kein').toggle(kein);
+  $('#mb-wk-status').toggle(!kein&&MBWK.geladen);
+  if(kein){ $('#anw-eintraege').empty(); $('#mb-wk-wahl').hide(); $('#anw-form-titel').text('Wettkampf'); }
+}
 function mbWkLaden(){
   var $k=$('#mb-wk'); if(!$k.length) return;
   curWkAnwId=null; MBWK.tag=0; MBWK.anlegen=null; MBWK.tage=[]; MBWK.geladen=false;
   var lauf=++MBWK.lauf;
-  if(!MB.mannschaft||!MB.datum){ mbArt('training'); return; }
-  ajax('lsv07i_wk_anw_am',{mannschaft_id:MB.mannschaft,datum:MB.datum},{still:true}).done(function(r){
+  $('#mb-wk-wahl').hide(); $('#mb-wk-kein,#mb-wk-status').hide();
+  if(!WKA.mannschaft||!WKA.datum){
+    $('#anw-eintraege').html('<span class="i-muted">Mannschaft und Datum wählen.</span>');
+    return;
+  }
+  skel($('#anw-eintraege'),'rows',3);
+  ajax('lsv07i_wk_anw_am',{mannschaft_id:WKA.mannschaft,datum:WKA.datum},{still:true}).done(function(r){
     if(lauf!==MBWK.lauf) return;
     var tage=(r&&r.success&&r.data&&r.data.tage)||[];
     MBWK.tage=tage; MBWK.geladen=true;
-    if(!tage.length){ mbArt(MB.art); return; }
+    wkaStatus();
+    if(!tage.length) return;
     var h='';
     if(tage.length>1){
       $.each(tage,function(_,t){
@@ -8906,9 +8950,8 @@ function mbWkLaden(){
     }
     $('#mb-wk-wahl').html(h).toggle(tage.length>1);
     $('#anw-form-titel').text('Wettkampf');
-    mbArt('wettkampf');   // an einem Wettkampftag vorgewählt
     mbWkTag(parseInt(tage[0].tag_id,10)||0);
-  }).fail(function(){ if(lauf===MBWK.lauf){ MBWK.geladen=true; MBWK.tage=[]; mbArt(MB.art); } });
+  }).fail(function(){ if(lauf===MBWK.lauf){ MBWK.geladen=true; MBWK.tage=[]; wkaStatus(); } });
 }
 $(document).on('click','.mb-wk-tag',function(){ mbWkTag(parseInt($(this).data('tag'),10)||0); });
 function mbWkTag(tagId){
@@ -8920,7 +8963,7 @@ function mbWkTag(tagId){
   });
   var lauf=MBWK.lauf;
   skel($('#anw-eintraege'),'rows',3);
-  ajax('lsv07i_wk_anw_get',{wettkampf_tag_id:tagId,mannschaft_id:MB.mannschaft,vorschau:1}).done(function(r){
+  ajax('lsv07i_wk_anw_get',{wettkampf_tag_id:tagId,mannschaft_id:WKA.mannschaft,vorschau:1}).done(function(r){
     if(lauf!==MBWK.lauf||MBWK.tag!==tagId) return;
     if(!r||!r.success){ $('#anw-eintraege').html('<span class="i-muted">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</span>'); return; }
     curWkAnwId=r.data.anwesenheit?parseInt(r.data.anwesenheit.id,10):null;
@@ -8934,15 +8977,41 @@ function wkAnwSicherstellen(fertig){
   if(!MBWK.tag) return;
   if(MBWK.anlegen){ MBWK.anlegen.push(fertig); return; }
   MBWK.anlegen=[fertig];
-  var tag=MBWK.tag;
-  ajax('lsv07i_wk_anw_get',{wettkampf_tag_id:tag,mannschaft_id:MB.mannschaft}).done(function(r){
+  var tag=MBWK.tag, lauf=MBWK.lauf;
+  ajax('lsv07i_wk_anw_get',{wettkampf_tag_id:tag,mannschaft_id:WKA.mannschaft}).done(function(r){
     var warten=MBWK.anlegen||[]; MBWK.anlegen=null;
-    if(MBWK.tag!==tag) return;
+    if(MBWK.tag!==tag||MBWK.lauf!==lauf) return;   // inzwischen andere Mannschaft/anderer Tag
     if(!r||!r.success||!r.data.anwesenheit){ toast((r&&r.data&&r.data.message)||'Die Anwesenheit konnte nicht angelegt werden.','err'); anwSaveStatus('error'); return; }
     curWkAnwId=parseInt(r.data.anwesenheit.id,10);
     $.each(warten,function(_,f){ f(); });
   }).fail(function(xhr){ MBWK.anlegen=null; toast(errMsg(xhr),'err'); anwSaveStatus('error',errMsg(xhr)); });
 }
+
+/* Hat die Mannschaft am Tag des Buchs einen Wettkampf, steht oben ein
+   Hinweis — mit Sprung zu Wettkämpfe → Anwesenheit für dieselbe
+   Mannschaft und denselben Tag, wenn der Reiter freigegeben ist. */
+var MBH={lauf:0};
+function mbWkHinweis(){
+  var $h=$('#mb-wk-hinweis'); if(!$h.length) return;
+  var lauf=++MBH.lauf;
+  $h.hide().empty();
+  if(!MB.mannschaft||!MB.datum) return;
+  var mann=MB.mannschaft, datum=MB.datum;
+  ajax('lsv07i_wk_anw_am',{mannschaft_id:mann,datum:datum},{still:true}).done(function(r){
+    if(lauf!==MBH.lauf) return;
+    var tage=(r&&r.success&&r.data&&r.data.tage)||[];
+    if(!tage.length) return;
+    var namen=$.map(tage,function(t){ return esc(t.wettkampf_name||'Wettkampf'); }).join(', ');
+    var kann=$('#i-sec-s .i-subtabs .i-tab[data-panel="i-p-wk-anw"]').length>0;
+    $h.html('An diesem Tag hat die Mannschaft Wettkampf: <strong>'+namen+'</strong>.'
+      +(kann?' <button type="button" class="i-btn i-btn-p i-btn-sm" id="mb-wk-hinweis-los" data-mann="'+mann+'" data-datum="'+esc(datum)+'">Zur Wettkampf-Anwesenheit</button>':''))
+      .show();
+  });
+}
+$(document).on('click','#mb-wk-hinweis-los',function(){
+  WKA.vorgabe={mannschaft:parseInt($(this).data('mann'),10)||0,datum:String($(this).data('datum')||'')};
+  if(!swReiterOeffnen('i-p-wk-anw')){ WKA.vorgabe=null; toast('Die Wettkampf-Anwesenheit ist für dieses Konto nicht freigegeben.','err'); }
+});
 
 /* ── Tag laden ────────────────────────────────────────────────────── */
 
@@ -8959,12 +9028,15 @@ function mbHeute(){
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
 
-function mbTagSchieben(tage){
-  var jetzt=$('#mb-datum').val()||mbHeute();
-  var t=jetzt.split('-');
+function datumSchieben(iso,tage){
+  var t=(iso||mbHeute()).split('-');
   var d=new Date(parseInt(t[0],10),parseInt(t[1],10)-1,parseInt(t[2],10));
+  if(isNaN(d.getTime())) d=new Date();
   d.setDate(d.getDate()+tage);
-  $('#mb-datum').val(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function mbTagSchieben(tage){
+  $('#mb-datum').val(datumSchieben($('#mb-datum').val(),tage));
   mbTagLaden();
 }
 
@@ -8972,11 +9044,7 @@ function mbTagLaden(){
   var mann=parseInt($('#mb-mann').val(),10)||0;
   var datum=$('#mb-datum').val()||'';
   MB.mannschaft=mann; MB.datum=datum;
-  // Wettkampf des alten Tages weg, bis der neue Tag geladen ist; neuer
-  // Tag beginnt mit Training (Wettkampf wird vorgewählt, wenn es einen gibt)
-  MBWK.lauf++; MBWK.tag=0; MBWK.tage=[]; MBWK.geladen=false; curWkAnwId=null;
-  $('#anw-eintraege').empty(); $('#mb-wk-wahl').hide();
-  mbArt('training');
+  mbWkHinweis();        // Hinweis des alten Tages weg, neuer wird geholt
   if(!mann||!datum){
     $('#mb-anw').html('<span class="i-muted">Mannschaft und Datum wählen.</span>');
     $('#mb-anw-summe').text('—');
@@ -9013,8 +9081,7 @@ function mbTagLaden(){
     mbAnwRendern();
     mbEintraegeRendern();
     mbPlanLaden();
-    mbWkLaden();
-    if(MB.ansicht==='verw') mbBahnenLaden();
+    if(MB.ansicht==='mann') mbBahnenLaden();
   }).fail(function(xhr){
     $('#mb-anw').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>');
   });
@@ -12396,7 +12463,7 @@ $(document).on('click','.rechte-tpl-ans',function(){
    (Bereich zeigen, Gruppe stellen, Reiter klicken), damit dort alles
    geladen wird wie bei einem Klick von Hand. */
 $(document).on('click','#adm-import-bz-los',function(){
-  if(!$('#i-p-bz').length||!mbTeilOeffnen('i-p-bz'))
+  if(!swReiterOeffnen('i-p-bz'))
     toast('Die Bestzeiten sind für dieses Konto nicht freigegeben.','err');
 });
 
