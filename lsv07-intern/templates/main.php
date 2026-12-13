@@ -761,7 +761,7 @@ window.lsv07iIsolate();
    <div class="i-card-bd">
     <div style="margin-bottom:14px">
      <label class="i-lbl" style="margin-top:0">DSV-Bestzeitenexport oder Tabelle einfügen (Strg+V) – oder Datei wählen</label>
-     <textarea id="bz-paste" class="i-ctl" rows="6" placeholder="Tabelle kopieren (Strg+C) und hier einfügen (Strg+V), oder unten eine CSV-/Excel-Datei wählen.&#10;Liste je Zeit: Spalten Name (oder Nachname/Vorname), Jahrgang, Strecke (oder Strecke + Lage), Zeit, Datum – Bahn und Wettkampf wahlweise.&#10;Tabelle je Schwimmer: erste Spalte 'Name', dann die Strecken (50F, 100F, …); das Datum in einer Spalte 'Datum' rechts neben der Zeit." style="font-family:ui-monospace,monospace;font-size:12px;white-space:pre"></textarea>
+     <textarea id="bz-paste" class="i-ctl" rows="6" placeholder="Tabelle kopieren (Strg+C) und hier einfügen (Strg+V), oder unten eine CSV-/Excel-Datei wählen.&#10;Liste je Zeit: Spalten Name (oder Nachname/Vorname), Jahrgang, Strecke (oder Strecke + Lage), Zeit, Datum – Bahn und Wettkampf wahlweise.&#10;DSV-Bestzeitenexport: erste Spalte 'Name', dann die Strecken (50F, 100F, …); das Datum steht in der Zelle unter der Zeit." style="font-family:ui-monospace,monospace;font-size:12px;white-space:pre"></textarea>
      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
       <button id="bz-paste-vorschau" class="i-btn i-btn-p">Vorschau prüfen</button>
       <label class="i-btn i-btn-g i-btn-sm" for="bz-datei" style="cursor:pointer">Datei wählen (CSV, Excel)</label>

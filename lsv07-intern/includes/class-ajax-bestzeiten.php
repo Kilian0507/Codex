@@ -902,13 +902,12 @@ class LSV07I_Ajax_Bestzeiten {
     private static function parse_paste( $text ) {
         $text  = str_replace( [ "\r\n", "\r" ], "\n", (string) $text );
         $text  = preg_replace( '/^\xEF\xBB\xBF/', '', $text );
-        $lines = array_values( array_filter( explode( "\n", $text ), fn( $l ) => trim( $l ) !== '' ) );
-        if ( ! $lines ) return new WP_Error( 'leer', 'Kein Text empfangen.' );
+        if ( trim( $text ) === '' ) return new WP_Error( 'leer', 'Kein Text empfangen.' );
 
-        $trenner = "\t";
-        $probe   = implode( "\n", array_slice( $lines, 0, 10 ) );
-        if ( strpos( $probe, "\t" ) === false ) $trenner = substr_count( $probe, ';' ) >= substr_count( $probe, ',' ) ? ';' : ',';
-        $tab = array_map( fn( $l ) => array_map( 'trim', $trenner === "\t" ? explode( "\t", $l ) : str_getcsv( $l, $trenner, '"', '' ) ), $lines );
+        $probe   = substr( $text, 0, 4000 );
+        $trenner = strpos( $probe, "\t" ) !== false ? "\t" : ( substr_count( $probe, ';' ) >= substr_count( $probe, ',' ) ? ';' : ',' );
+        $tab = self::tabelle_lesen( $text, $trenner );
+        if ( ! $tab ) return new WP_Error( 'leer', 'Kein Text empfangen.' );
 
         // Kopfzeile suchen (erste 15 Zeilen)
         for ( $i = 0; $i < min( 15, count( $tab ) ); $i++ ) {
@@ -922,6 +921,56 @@ class LSV07I_Ajax_Bestzeiten {
             'Keine Kopfzeile erkannt. Erwartet wird entweder eine Tabelle mit „Name" in der ersten Spalte und den Strecken '
           . '(50F, 100F, … oder „100m Freistil") als Spalten, oder eine Liste mit Spalten für Name, Strecke, Zeit und Datum. '
           . 'Bitte die ganze Tabelle samt Überschrift kopieren.' );
+    }
+
+    /**
+     * Text → Zeilen und Zellen. Beachtet Anführungszeichen wie Excel: Eine
+     * Zelle mit Zeilenumbruch (z. B. Zeit und darunter das Datum in EINER
+     * Zelle) kommt beim Kopieren als "0:34,63⏎12.05.2024" — sie bleibt eine
+     * Zelle. Leere Zeilen fallen weg.
+     */
+    private static function tabelle_lesen( $text, $trenner ) {
+        $zeilen = []; $zeile = []; $zelle = ''; $in = false; $n = strlen( $text );
+        for ( $i = 0; $i < $n; $i++ ) {
+            $c = $text[ $i ];
+            if ( $in ) {
+                if ( $c === '"' ) {
+                    if ( $i + 1 < $n && $text[ $i + 1 ] === '"' ) { $zelle .= '"'; $i++; }
+                    else $in = false;
+                } else $zelle .= $c;
+                continue;
+            }
+            if ( $c === '"' && trim( $zelle ) === '' ) { $in = true; $zelle = ''; continue; }
+            if ( $c === $trenner ) { $zeile[] = trim( $zelle ); $zelle = ''; continue; }
+            if ( $c === "\n" ) {
+                $zeile[] = trim( $zelle ); $zelle = '';
+                if ( implode( '', $zeile ) !== '' ) $zeilen[] = $zeile;
+                $zeile = []; continue;
+            }
+            $zelle .= $c;
+        }
+        $zeile[] = trim( $zelle );
+        if ( implode( '', $zeile ) !== '' ) $zeilen[] = $zeile;
+        return $zeilen;
+    }
+
+    /**
+     * Steht in dieser Zeile das Datum zu den Zeiten der Zeile darüber?
+     * So liefert es der DSV-Bestzeitenexport: unter jeder Zeit ihr Datum.
+     * Erkannt an: Namensfeld leer (oder „Datum"), mindestens ein Datum in
+     * den Streckenspalten und keine Zeit.
+     */
+    private static function ist_datumszeile( $cols, $k ) {
+        $name = trim( (string) ( $cols[0] ?? '' ) );
+        if ( $name !== '' && ! preg_match( '/^(datum|date)\b/i', $name ) && ! self::datum_lesen( $name ) ) return false;
+        $daten = 0;
+        foreach ( $k['strecken'] as $ci => $_ ) {
+            $z = trim( (string) ( $cols[ $ci ] ?? '' ) );
+            if ( $z === '' || $z === '-' ) continue;
+            if ( self::datum_lesen( $z ) ) { $daten++; continue; }
+            return false;   // etwas anderes als ein Datum: keine Datumszeile
+        }
+        return $daten > 0;
     }
 
     private static function kopf_norm( $h ) {
@@ -997,20 +1046,32 @@ class LSV07I_Ajax_Bestzeiten {
 
     private static function parse_matrix( $tab, $hi, $k ) {
         $rows = [];
+        $spalte = [];   // je Schwimmerzeile: Spalte → Index in 'zeiten' (für die Datumszeile darunter)
         for ( $i = $hi + 1; $i < count( $tab ); $i++ ) {
             $cols = $tab[ $i ];
+            // Datum unter der Zeit (DSV-Bestzeitenexport): gehört zur Zeile darüber
+            if ( $rows && self::ist_datumszeile( $cols, $k ) ) {
+                $letzte = count( $rows ) - 1;
+                foreach ( $spalte[ $letzte ] as $ci => $zi ) {
+                    $d = self::datum_lesen( $cols[ $ci ] ?? '' );
+                    if ( $d && empty( $rows[ $letzte ]['zeiten'][ $zi ]['datum'] ) ) $rows[ $letzte ]['zeiten'][ $zi ]['datum'] = $d;
+                }
+                continue;
+            }
             $name_raw = trim( (string) ( $cols[0] ?? '' ) );
             if ( $name_raw === '' ) continue;
             [ $name, $jahrgang ] = self::name_jahrgang( $name_raw );
             $zd = $k['zeile_datum'] !== null ? self::datum_lesen( $cols[ $k['zeile_datum'] ] ?? '' ) : null;
-            $zeiten = [];
+            $zeiten = []; $sp = [];
             foreach ( $k['strecken'] as $ci => $strecke ) {
                 [ $raw, $datum ] = self::zelle_zeit( $cols[ $ci ] ?? '' );
                 if ( $raw === '' || $raw === '0' || $raw === '-' ) continue;
                 if ( isset( $k['datum'][ $strecke ] ) ) $datum = self::datum_lesen( $cols[ $k['datum'][ $strecke ] ] ?? '' ) ?: $datum;
+                $sp[ $ci ] = count( $zeiten );
                 $zeiten[] = self::zeit_eintrag( $strecke, $raw, $datum ?: $zd );
             }
             $rows[] = [ 'name_raw' => $name_raw, 'name' => $name, 'jahrgang' => $jahrgang, 'zeiten' => $zeiten ];
+            $spalte[] = $sp;
         }
         return [ 'strecken' => array_values( array_unique( $k['strecken'] ) ), 'rows' => $rows, 'aufbau' => 'tabelle',
                  'mit_datum' => self::zaehle_datum( $rows ) ];
