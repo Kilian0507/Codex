@@ -1221,7 +1221,7 @@ $(document).on('change','#home-gruppe-sel',function(){
   homeTrainings($(this).val());
 });
 
-/* ── Top 5 Schwimmer ────────────────────────────────────────────── */
+/* ── Bester Schwimmer je Mannschaft (9.33.0) ────────────────────── */
 function homeTop5(){
   var $karte=$('#home-karte-top');
   if(!$karte.length)return;
@@ -1230,18 +1230,16 @@ function homeTop5(){
     var liste=r.data.swimmer||[];
     if(!liste.length){$karte.hide();return;}
     $karte.show();
-    var h='<div class="i-toplist">';
+    var h='<div class="i-toplist i-toplist-mann">';
     $.each(liste,function(i,s){
-      var sub=[];
-      if(s.mannschaft_name)sub.push(s.mannschaft_name);
-      sub.push(s.strecken+(s.strecken===1?' Strecke':' Strecken'));
+      var n=parseInt(s.strecken,10)||0;
       h+='<div class="i-toprang">'
-        +'<span class="i-toprang-nr">'+(i+1)+'</span>'
         +'<div class="i-toprang-txt">'
+        +'<div class="i-toprang-mann">'+esc(s.mannschaft_name||'')+'</div>'
         +'<div class="i-toprang-name">'+esc(s.name)+'</div>'
-        +'<div class="i-toprang-sub">'+esc(sub.join(' · '))+'</div>'
+        +'<div class="i-toprang-sub">'+n+(n===1?' Strecke':' Strecken')+' mit Bestzeit</div>'
         +'</div>'
-        +'<span class="i-toprang-punkte" title="Summe aller Bestzeiten">'+esc(s.summe_text||'')+'</span>'
+        +'<span class="i-toprang-punkte" title="Summe der Bestzeiten">'+esc(s.summe_text||'')+'</span>'
         +'</div>';
     });
     h+='</div>';

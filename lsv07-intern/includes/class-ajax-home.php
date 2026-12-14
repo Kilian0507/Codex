@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * Liefert die Daten der Startseite:
  *  - lsv07i_home_widgets_get / _save  Schnellzugriffe des Nutzers
  *  - lsv07i_home_team_stats           letzte 5 Trainings einer Gruppe
- *  - lsv07i_home_top_swimmers         Top 5 nach Summe der Bestzeiten
+ *  - lsv07i_home_top_swimmers         Bester Schwimmer je Mannschaft
  *  - lsv07i_home_uebersicht           Abrechnung, Wettkampf, Training
  *
  * Die Werte sind rollenabhängig — ein normaler Trainer sieht nur
@@ -505,12 +505,14 @@ class LSV07I_Ajax_Home {
     }
 
     /**
-     * Die 5 besten Schwimmer nach Bestzeiten (seit 9.32.0): Je Schwimmer
-     * werden seine Bestzeiten addiert — je Strecke nur die schnellste. Wer
-     * in Summe am wenigsten Zeit braucht, steht oben, wer am meisten, unten.
-     * Gewertet werden alle Schwimmer der eigenen Mannschaften, live wie im
-     * Mannschaftsbuch; wer in zwei Mannschaften ist, steht einmal in der
-     * Liste, mit beiden Mannschaften.
+     * Der beste Schwimmer jeder eigenen Mannschaft (seit 9.33.0).
+     * Gewertet wird innerhalb der Mannschaft, live wie im Mannschaftsbuch:
+     *  1. mehr Strecken mit Bestzeit = besser,
+     *  2. bei gleicher Anzahl die kleinere Summe der Bestzeiten
+     *     (je Strecke nur die schnellste),
+     *  3. bei gleicher Summe nach Namen.
+     * Wer in zwei Mannschaften ist, wird in beiden gewertet und kann in
+     * beiden vorne stehen. Mannschaften ohne Zeiten fehlen.
      */
     public static function top_swimmers() {
         LSV07I_Access::check( 'schwimmen_read' );
@@ -519,47 +521,52 @@ class LSV07I_Ajax_Home {
 
         $mannschaften = self::eigene_mannschaften();
         if ( empty( $mannschaften ) ) wp_send_json_success( [ 'swimmer' => [] ] );
-        $eigene = [];
-        foreach ( $mannschaften as $m ) $eigene[ (int) $m['id'] ] = true;
 
-        $alle = LSV07I_Ajax_Bestzeiten::schwimmer_in( array_keys( $eigene ) );
+        $mitglieder = []; $alle = [];
+        foreach ( $mannschaften as $m ) {
+            $gid = (int) $m['id'];
+            $mitglieder[ $gid ] = LSV07I_Ajax_Bestzeiten::schwimmer_in( [ $gid ] );
+            $alle = array_merge( $alle, $mitglieder[ $gid ] );
+        }
+        $alle = array_values( array_unique( $alle ) );
         if ( ! $alle ) wp_send_json_success( [ 'swimmer' => [] ] );
         $bz = LSV07I_Ajax_Bestzeiten::nur_beste( (array) $wpdb->get_results(
             "SELECT b.swimmer_id, b.strecke, b.zeit_sek, b.datum, s.first_name, s.last_name
                FROM {$p}lsv07i_bestzeiten b
                JOIN {$p}mv_swimmers s ON s.id = b.swimmer_id
               WHERE b.swimmer_id IN (" . implode( ',', array_map( 'intval', $alle ) ) . ") AND b.zeit_sek > 0", ARRAY_A ) );
-        if ( ! $bz ) wp_send_json_success( [ 'swimmer' => [] ] );
 
+        // Je Schwimmer: Summe und Anzahl der Strecken (gilt in jeder seiner Mannschaften)
         $wertung = [];
         foreach ( $bz as $r ) {
             $sid = (int) $r['swimmer_id'];
             if ( ! isset( $wertung[ $sid ] ) ) {
-                $wertung[ $sid ] = [
-                    'swimmer_id' => $sid,
-                    'name'       => trim( $r['first_name'] . ' ' . $r['last_name'] ),
-                    'summe'      => 0.0,
-                    'strecken'   => 0,
-                ];
+                $wertung[ $sid ] = [ 'swimmer_id' => $sid, 'name' => trim( $r['first_name'] . ' ' . $r['last_name'] ), 'summe' => 0.0, 'strecken' => 0 ];
             }
             $wertung[ $sid ]['summe']    += (float) $r['zeit_sek'];
             $wertung[ $sid ]['strecken'] += 1;
         }
 
-        $liste = array_values( $wertung );
-        usort( $liste, fn( $a, $b ) => ( $a['summe'] <=> $b['summe'] ) ?: strcasecmp( $a['name'], $b['name'] ) );
-        $liste = array_slice( $liste, 0, 5 );
-
-        // Mannschaften: nur die eigenen, alle davon
-        $live = LSV07I_Ajax_Bestzeiten::mannschaften_von( array_column( $liste, 'swimmer_id' ) );
-        foreach ( $liste as &$w ) {
-            $w['mannschaft_name'] = implode( ', ', array_intersect_key( $live[ $w['swimmer_id'] ] ?? [], $eigene ) );
-            $w['summe']           = round( $w['summe'], 2 );
-            $w['summe_text']      = self::zeit_text( $w['summe'] );
+        $aus = [];
+        foreach ( $mannschaften as $m ) {
+            $gid = (int) $m['id'];
+            $kandidaten = array_values( array_intersect_key( $wertung, array_flip( $mitglieder[ $gid ] ) ) );
+            if ( ! $kandidaten ) continue;
+            usort( $kandidaten, fn( $a, $b ) => ( $b['strecken'] <=> $a['strecken'] )
+                                             ?: ( $a['summe'] <=> $b['summe'] )
+                                             ?: strcasecmp( $a['name'], $b['name'] ) );
+            $best = $kandidaten[0];
+            $aus[] = $best + [
+                'mannschaft_id'   => $gid,
+                'mannschaft_name' => $m['name'] ?? '',
+                'summe_text'      => self::zeit_text( $best['summe'] ),
+                'gewertet'        => count( $kandidaten ),
+            ];
         }
+        foreach ( $aus as &$w ) $w['summe'] = round( $w['summe'], 2 );
         unset( $w );
 
-        wp_send_json_success( [ 'swimmer' => $liste ] );
+        wp_send_json_success( [ 'swimmer' => $aus ] );
     }
 
     /** Sekunden als Zeit: 1:23,45 bzw. 1:02:03,45 ab einer Stunde. */
