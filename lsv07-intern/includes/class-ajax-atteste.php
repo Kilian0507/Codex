@@ -42,14 +42,12 @@ class LSV07I_Ajax_Atteste {
         $p = $wpdb->prefix;
         $rows = $wpdb->get_results(
             "SELECT s.id, s.first_name, s.last_name, s.attest_expires,
-                    g.name AS mannschaft,
                     DATEDIFF( s.attest_expires, CURDATE() ) AS tage,
                     COALESCE( NULLIF( s.email, '' ), k.email, '' ) AS email,
                     CASE WHEN ( s.email IS NULL OR s.email = '' ) AND k.email IS NOT NULL
                          THEN 1 ELSE 0 END AS email_von_kontakt,
                     k.name AS kontakt_name
                FROM {$p}mv_swimmers s
-          LEFT JOIN {$p}lsv07_gruppen g ON g.id = s.team_id
           LEFT JOIN {$p}lsv07i_kontakte k ON k.id = (
                         SELECT k2.id FROM {$p}lsv07i_kontakte k2
                          WHERE k2.swimmer_id = s.id AND k2.email <> ''
@@ -60,6 +58,11 @@ class LSV07I_Ajax_Atteste {
            ORDER BY s.attest_expires ASC, s.last_name ASC",
             ARRAY_A
         );
+        // Alle Mannschaften der Person (9.32.0), nicht nur die Hauptmannschaft
+        $live = $rows ? LSV07I_Ajax_Bestzeiten::mannschaften_von( array_column( $rows, 'id' ) ) : [];
+        $rows = (array) $rows;
+        foreach ( $rows as &$r ) $r['mannschaft'] = implode( ', ', $live[ (int) $r['id'] ] ?? [] );
+        unset( $r );
         wp_send_json_success( $rows ?: [] );
     }
 

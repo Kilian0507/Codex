@@ -132,9 +132,9 @@ class LSV07I_Ajax_Attestverwaltung {
         $erlaubt = self::erlaubte_mannschaften();
         if ( $erlaubt === null ) return true;
         if ( ! $erlaubt ) return false;
-        $team = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT team_id FROM {$wpdb->prefix}mv_swimmers WHERE id = %d", (int) $schwimmer_id ) );
-        return $team && in_array( $team, $erlaubt, true );
+        // Alle Mannschaften zählen — Haupt- und Zusatzmannschaften (9.32.0)
+        $live = LSV07I_Ajax_Bestzeiten::mannschaften_von( [ (int) $schwimmer_id ] );
+        return (bool) array_intersect( array_keys( $live[ (int) $schwimmer_id ] ?? [] ), $erlaubt );
     }
 
     /** Bricht ab, wenn der Sportler nicht zum Nutzer gehört. */
@@ -259,22 +259,34 @@ class LSV07I_Ajax_Attestverwaltung {
             wp_send_json_error( [ 'message' => 'Für diese Mannschaft fehlt die Berechtigung.' ] );
         }
 
+        /* Alle Mannschaften zählen (9.32.0), live wie im Mannschaftsbuch:
+           Wer in zwei Mannschaften ist, steht in beiden. Gezählt wird
+           oben trotzdem jede Person nur einmal. */
+        $gids = $nur_mann ? [ $nur_mann ] : $erlaubt;   // null = alle
         $wo = [ 's.active = 1' ];
-        if ( $nur_mann )           $wo[] = $wpdb->prepare( 's.team_id = %d', $nur_mann );
-        elseif ( $erlaubt !== null ) $wo[] = 's.team_id IN (' . implode( ',', $erlaubt ) . ')';
+        if ( $gids !== null ) {
+            $sids = LSV07I_Ajax_Bestzeiten::schwimmer_in( $gids );
+            if ( ! $sids ) {
+                wp_send_json_success( [ 'mannschaften' => [], 'zahl' => array_fill_keys( array_keys( self::ZUSTAENDE ), 0 ) ] );
+            }
+            $wo[] = 's.id IN (' . implode( ',', array_map( 'intval', $sids ) ) . ')';
+        }
         if ( $suche !== '' ) {
             $wie = '%' . $wpdb->esc_like( $suche ) . '%';
             $wo[] = $wpdb->prepare( '(s.first_name LIKE %s OR s.last_name LIKE %s)', $wie, $wie );
         }
 
         $rows = $wpdb->get_results(
-            "SELECT s.id, s.first_name, s.last_name, s.birth_date, s.team_id,
-                    s.attest_expires, g.name AS mannschaft_name
+            "SELECT s.id, s.first_name, s.last_name, s.birth_date, s.attest_expires
                FROM {$p}mv_swimmers s
-          LEFT JOIN {$p}lsv07_gruppen g ON g.id = s.team_id
               WHERE " . implode( ' AND ', $wo ) . "
-           ORDER BY g.sort_order ASC, g.name ASC, s.last_name ASC, s.first_name ASC",
+           ORDER BY s.last_name ASC, s.first_name ASC",
             ARRAY_A );
+        $live = LSV07I_Ajax_Bestzeiten::mannschaften_von( array_column( (array) $rows, 'id' ) );
+        $reihe = [];
+        foreach ( (array) $wpdb->get_results( "SELECT id FROM {$p}lsv07_gruppen ORDER BY sort_order ASC, name ASC", ARRAY_A ) as $i => $g ) {
+            $reihe[ (int) $g['id'] ] = $i;
+        }
 
         $gruppen = [];
         $zahl    = array_fill_keys( array_keys( self::ZUSTAENDE ), 0 );
@@ -282,21 +294,20 @@ class LSV07I_Ajax_Attestverwaltung {
         foreach ( (array) $rows as $s ) {
             $status = LSV07I_DB::attest_status( $s['attest_expires'] );
             if ( $zustand !== '' && $status !== $zustand ) continue;
+
+            $alle_m = $live[ (int) $s['id'] ] ?? [];
+            $hier   = $gids !== null ? array_intersect_key( $alle_m, array_flip( $gids ) ) : $alle_m;
+            if ( ! $hier ) {
+                if ( $gids !== null ) continue;          // gehört nicht zur Auswahl
+                $hier = [ 0 => 'Ohne Mannschaft' ];
+            }
             $zahl[ $status ] = ( $zahl[ $status ] ?? 0 ) + 1;
 
             $datei = self::aktuelles_attest( (int) $s['id'] );
             $emp   = self::empfaenger( (int) $s['id'] );
             $jahr  = (int) substr( (string) $s['birth_date'], 0, 4 );
 
-            $schluessel = (int) $s['team_id'];
-            if ( ! isset( $gruppen[ $schluessel ] ) ) {
-                $gruppen[ $schluessel ] = [
-                    'mannschaft_id' => $schluessel,
-                    'name'          => $s['mannschaft_name'] ?: 'Ohne Mannschaft',
-                    'schwimmer'     => [],
-                ];
-            }
-            $gruppen[ $schluessel ]['schwimmer'][] = [
+            $eintrag = [
                 'id'          => (int) $s['id'],
                 'name'        => trim( $s['last_name'] . ', ' . $s['first_name'] ),
                 'jahrgang'    => ( $jahr >= 1900 && $jahr <= 2100 ) ? $jahr : 0,
@@ -315,7 +326,18 @@ class LSV07I_Ajax_Attestverwaltung {
                 'kontakt_name'=> $emp['name'],
                 'an_kontakt'  => $emp['quelle'] === 'kontakt' ? 1 : 0,
             ];
+            foreach ( $hier as $gid => $gname ) {
+                if ( ! isset( $gruppen[ $gid ] ) ) {
+                    $gruppen[ $gid ] = [ 'mannschaft_id' => (int) $gid, 'name' => $gname, 'schwimmer' => [] ];
+                }
+                // Die übrigen Mannschaften der Person, als Hinweis in der Zeile
+                $gruppen[ $gid ]['schwimmer'][] = $eintrag + [
+                    'auch' => array_values( array_diff_key( $alle_m, [ $gid => 1 ] ) ),
+                ];
+            }
         }
+        // Reihenfolge wie in der Mannschaftsliste, „Ohne Mannschaft" zuletzt
+        uasort( $gruppen, fn( $a, $b ) => ( $reihe[ $a['mannschaft_id'] ] ?? PHP_INT_MAX ) <=> ( $reihe[ $b['mannschaft_id'] ] ?? PHP_INT_MAX ) );
 
         wp_send_json_success( [
             'mannschaften' => array_values( $gruppen ),

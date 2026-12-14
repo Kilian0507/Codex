@@ -128,9 +128,8 @@ class LSV07I_Cron {
         $datum_bis = date( 'Y-m-d', strtotime( '+' . ( $tage + 1 ) . ' days' ) );
 
         $schwimmer = $wpdb->get_results( $wpdb->prepare(
-            "SELECT s.*, g.name AS mannschaft_name, g.id AS team_id
+            "SELECT s.*
                FROM {$p}mv_swimmers s
-          LEFT JOIN {$p}lsv07_gruppen g ON g.id = s.team_id
               WHERE s.active = 1
                 AND s.attest_expires IS NOT NULL
                 AND s.attest_expires >= %s
@@ -138,7 +137,12 @@ class LSV07I_Cron {
             $datum_von, $datum_bis
         ), ARRAY_A );
 
+        // Alle Mannschaften der Person (9.32.0): Haupt- und Zusatzmannschaften
+        $live = $schwimmer ? LSV07I_Ajax_Bestzeiten::mannschaften_von( array_column( $schwimmer, 'id' ) ) : [];
+
         foreach ( $schwimmer as $sw ) {
+            $sw_mann = $live[ (int) $sw['id'] ] ?? [];
+            $sw['mannschaft_name'] = $sw_mann ? implode( ', ', $sw_mann ) : 'ohne Mannschaft';
             $flag = 'lsv07i_attest_mail_' . $sw['id'] . '_' . date( 'Y-m-d' );
             if ( get_transient( $flag ) ) continue;
 
@@ -172,9 +176,13 @@ class LSV07I_Cron {
                 }
             }
 
-            // Mail an alle Trainer der Mannschaft
-            if ( $notify_trainer && $sw['team_id'] ) {
-                $trainer_emails = LSV07I_Mail::get_trainer_emails_fuer_mannschaft( $sw['team_id'] );
+            // Mail an alle Trainer aller Mannschaften der Person — jede Adresse einmal
+            if ( $notify_trainer && $sw_mann ) {
+                $trainer_emails = [];
+                foreach ( array_keys( $sw_mann ) as $gid ) {
+                    $trainer_emails = array_merge( $trainer_emails, (array) LSV07I_Mail::get_trainer_emails_fuer_mannschaft( $gid ) );
+                }
+                $trainer_emails = array_values( array_unique( array_map( 'strtolower', array_map( 'trim', $trainer_emails ) ) ) );
                 if ( ! empty( $trainer_emails ) ) {
                     LSV07I_Mail::send(
                         $trainer_emails,

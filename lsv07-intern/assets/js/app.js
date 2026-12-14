@@ -1234,14 +1234,14 @@ function homeTop5(){
     $.each(liste,function(i,s){
       var sub=[];
       if(s.mannschaft_name)sub.push(s.mannschaft_name);
-      sub.push(s.erste_plaetze+'× Platz 1');
+      sub.push(s.strecken+(s.strecken===1?' Strecke':' Strecken'));
       h+='<div class="i-toprang">'
         +'<span class="i-toprang-nr">'+(i+1)+'</span>'
         +'<div class="i-toprang-txt">'
         +'<div class="i-toprang-name">'+esc(s.name)+'</div>'
         +'<div class="i-toprang-sub">'+esc(sub.join(' · '))+'</div>'
         +'</div>'
-        +'<span class="i-toprang-punkte">'+s.punkte+' Pkt</span>'
+        +'<span class="i-toprang-punkte" title="Summe aller Bestzeiten">'+esc(s.summe_text||'')+'</span>'
         +'</div>';
     });
     h+='</div>';
@@ -8450,7 +8450,8 @@ function attZeile(s,zust,darf,mail){
   var marke={gueltig:'g',laeuft_ab:'a',abgelaufen:'r',keines:'a'}[st]||'a';
   var h='<tr data-id="'+s.id+'">'
     +'<td data-label="Name"><strong>'+esc(s.name)+'</strong>'
-    +(s.jahrgang?' <span class="i-muted" style="font-size:11px">'+s.jahrgang+'</span>':'')+'</td>'
+    +(s.jahrgang?' <span class="i-muted" style="font-size:11px">'+s.jahrgang+'</span>':'')
+    +((s.auch&&s.auch.length)?'<div class="i-muted attv-auch" style="font-size:11px">auch in '+esc(s.auch.join(', '))+'</div>':'')+'</td>'
     +'<td data-label="Gültig bis"><input type="date" class="i-ctl attv-datum '+esc(st)+'"'
     +' data-id="'+s.id+'" value="'+esc(s.datum||'')+'" data-no-save'
     +' aria-label="Attest gültig bis — '+esc(s.name)+'"'+(darf?'':' disabled')+'></td>'
@@ -8525,8 +8526,12 @@ $(document).on('change','.attv-datum',function(){
     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); attLaden(); return; }
     // Zustand und Farbe sofort nachziehen, Kacheln und Knöpfe mit dem
     // nächsten Laden — ein Datum ändert auch die Zählung oben.
-    $f.removeClass('gueltig laeuft_ab abgelaufen keines').addClass(r.data.status||'keines');
-    attZustandZeigen($f.closest('tr'),r.data.status);
+    // Steht die Person in mehreren Mannschaften, gibt es mehrere Zeilen —
+    // alle ziehen mit.
+    $('.attv-datum[data-id="'+sid+'"]').each(function(){
+      $(this).val(wert).removeClass('gueltig laeuft_ab abgelaufen keines').addClass(r.data.status||'keines');
+      attZustandZeigen($(this).closest('tr'),r.data.status);
+    });
     toast(r.data.message||'Gespeichert.');
   }).fail(function(xhr){ toast(errMsg(xhr),'err'); })
     .always(function(){ $f.prop('disabled',false); });

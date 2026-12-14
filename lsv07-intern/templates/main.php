@@ -426,7 +426,7 @@ window.lsv07iIsolate();
  <?php if($cS):?>
  <div class="i-card i-home-karte" id="home-karte-top" style="display:none">
   <div class="i-card-hd">Top 5 Schwimmer
-   <span class="i-muted" style="font-size:11px;font-weight:400">nach Bestzeiten</span>
+   <span class="i-muted" style="font-size:11px;font-weight:400">Summe aller Bestzeiten · weniger ist besser</span>
   </div>
   <div class="i-card-bd" id="home-top-inhalt"><div class="i-laedt i-spin">Wird geladen…</div></div>
  </div>
