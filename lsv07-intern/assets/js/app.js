@@ -6042,7 +6042,8 @@ function renderAdmSl(){
       saisonCell='<td data-label="Saison">'+nm+ak+'</td>';
     }
     h+='<tr><td data-label="Mannschaft">'+esc(s.mannschaft_name)+'</td>'
-      +'<td data-label="Tag">'+WD[s.wochentag]+'</td>'
+      +'<td data-label="Tag">'+WD[s.wochentag]
+      +(parseInt(s.ohne_anwesenheit,10)===1?' <span class="i-bdg i-bdg-a asl-ohne" style="font-size:10px" title="Fließt nie in die Anwesenheit ein">ohne Anwesenheit</span>':'')+'</td>'
       +'<td data-label="Von">'+String(s.zeit_von||'').slice(0,5)+'</td>'
       +'<td data-label="Bis">'+String(s.zeit_bis||'').slice(0,5)+'</td>'
       +saisonCell
@@ -6064,13 +6065,13 @@ function loadAdmSl(){
 // Filter-Wechsel triggert Neu-Laden
 $(document).on('change','#adm-sl-saison-filter',loadAdmSl);
 
-$('#adm-sl-neu').on('click',function(){$('#msl-id,#msl-von,#msl-bis').val('');fillSel($('#msl-mann'),S.mann,'id','name','Wählen…');$('#msl-wt').val('1');$('#m-slot-ttl').text('Neue Trainingszeit');openModal('m-slot');});
-$(document).on('click','.asl-ed',function(){var s=null;$.each(S.slots,function(i,ss){if(ss.id==$(this).data('id'))s=ss;}.bind(this));if(!s)return;fillSel($('#msl-mann'),S.mann,'id','name','Wählen…');$('#msl-id').val(s.id);$('#msl-mann').val(s.mannschaft_id);$('#msl-wt').val(s.wochentag);$('#msl-von').val(String(s.zeit_von||'').slice(0,5));$('#msl-bis').val(String(s.zeit_bis||'').slice(0,5));$('#m-slot-ttl').text('Trainingszeit bearbeiten');openModal('m-slot');});
+$('#adm-sl-neu').on('click',function(){$('#msl-id,#msl-von,#msl-bis').val('');fillSel($('#msl-mann'),S.mann,'id','name','Wählen…');$('#msl-wt').val('1');$('#msl-ohne').prop('checked',false);$('#m-slot-ttl').text('Neue Trainingszeit');openModal('m-slot');});
+$(document).on('click','.asl-ed',function(){var s=null;$.each(S.slots,function(i,ss){if(ss.id==$(this).data('id'))s=ss;}.bind(this));if(!s)return;fillSel($('#msl-mann'),S.mann,'id','name','Wählen…');$('#msl-id').val(s.id);$('#msl-mann').val(s.mannschaft_id);$('#msl-wt').val(s.wochentag);$('#msl-von').val(String(s.zeit_von||'').slice(0,5));$('#msl-bis').val(String(s.zeit_bis||'').slice(0,5));$('#msl-ohne').prop('checked',parseInt(s.ohne_anwesenheit,10)===1);$('#m-slot-ttl').text('Trainingszeit bearbeiten');openModal('m-slot');});
 $('#msl-save').on('click',function(){
   var mn=$('#msl-mann').val(),von=$('#msl-von').val(),bis=$('#msl-bis').val();
   if(!mn||!von||!bis){feldFehler('Alle Felder ausfüllen.','#msl-mann','#msl-von','#msl-bis');return;}
   var $b=$(this).beschaeftigt('Speichern…');
-  ajax('lsv07i_admin_save_slot',{id:$('#msl-id').val(),mannschaft_id:mn,wochentag:$('#msl-wt').val(),zeit_von:von,zeit_bis:bis}).done(function(r){if(r.success){closeModal('m-slot');toast('Gespeichert.');loadAdmSl();}else toast(r.data.message,'err');}).always(function(){$b.frei('Speichern');});
+  ajax('lsv07i_admin_save_slot',{id:$('#msl-id').val(),mannschaft_id:mn,wochentag:$('#msl-wt').val(),zeit_von:von,zeit_bis:bis,ohne_anwesenheit:$('#msl-ohne').is(':checked')?1:0}).done(function(r){if(r.success){closeModal('m-slot');toast('Gespeichert.');loadAdmSl();}else toast(r.data.message,'err');}).always(function(){$b.frei('Speichern');});
 });
 $(document).on('click','.asl-dl',function(){
   if(!confirm('Trainingszeit löschen?'))return;
@@ -9047,6 +9048,7 @@ function mbTagLaden(){
   var mann=parseInt($('#mb-mann').val(),10)||0;
   var datum=$('#mb-datum').val()||'';
   MB.mannschaft=mann; MB.datum=datum;
+  $('#mb-tagstatus').hide().empty();
   mbWkHinweis();        // Hinweis des alten Tages weg, neuer wird geholt
   if(!mann||!datum){
     $('#mb-anw').html('<span class="i-muted">Mannschaft und Datum wählen.</span>');
@@ -9079,6 +9081,7 @@ function mbTagLaden(){
     $('#mb-doku').val((d.tag&&d.tag.dokumentation)||'');
     $('#mb-doku-status').text('');
     mbAltKommentar(d);
+    mbTagStatus(d);
     mbPersonenFuellen();
     mbTrainerRendern();
     mbAnwRendern();
@@ -9151,12 +9154,56 @@ $(document).on('click','#mb-plan-weg',function(){
   tpZuordnen(MB.mannschaft,MB.datum,0).done(function(r){ if(r&&r.success){ toast('Plan vom Tag genommen.'); mbPlanLaden(); } });
 });
 
+/* ── Tagesstatus: abgesagt / zählt nicht (9.34.0) ─────────────────────
+   Abgesagt wird über denselben Weg wie früher im Reiter „Anwesenheit"
+   (lsv07i_anw_mark_ausfall): Springer, Erinnerungen und Abrechnung kennen
+   die Absage damit wie gewohnt. Erfasstes bleibt stehen, zählt aber nicht. */
+function mbTagStatus(d){
+  var $s=$('#mb-tagstatus'); if(!$s.length) return;
+  var darf=parseInt(d.darf_absagen,10)===1;
+  var h='';
+  if(parseInt(d.abgesagt,10)===1){
+    h='<div class="i-notice i-notice-r mb-abgesagt" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+      +'<div style="flex:1;min-width:200px"><strong>Training abgesagt.</strong>'
+      +(d.ausfall_grund?' Grund: '+esc(d.ausfall_grund)+'.':'')
+      +' <span style="font-size:12px">Es zählt nicht in der Anwesenheit.</span></div>'
+      +(darf?'<button type="button" class="i-btn i-btn-g i-btn-sm" id="mb-absage-weg">Absage zurücknehmen</button>':'')
+      +'</div>';
+  }else{
+    if(parseInt(d.ohne_anwesenheit,10)===1){
+      h+='<div class="i-notice i-notice-b mb-ohne-anw" style="margin-bottom:8px">Dieser Termin <strong>zählt nicht in der Anwesenheit</strong> (Einstellung bei den Trainingszeiten). Erfassen geht trotzdem; die Trainer rechnen normal ab.</div>';
+    }
+    if(darf&&mbDarfSchreiben()){
+      h+='<div style="display:flex;justify-content:flex-end"><button type="button" class="i-btn i-btn-g i-btn-sm" id="mb-absagen">Training absagen</button></div>';
+    }
+  }
+  $s.html(h).toggle(h!=='');
+}
+$(document).on('click','#mb-absagen',function(){
+  if(!MB.mannschaft||!MB.datum) return;
+  var g=prompt('Training am '+de(MB.datum)+' absagen.\nGrund (optional):','');
+  if(g===null) return;                                   // abgebrochen
+  var $b=$(this).prop('disabled',true);
+  ajax('lsv07i_anw_mark_ausfall',{mannschaft_id:MB.mannschaft,datum:MB.datum,ausgefallen:1,grund:g}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); $b.prop('disabled',false); return; }
+    toast('Training abgesagt.'); mbTagLaden();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); $b.prop('disabled',false); });
+});
+$(document).on('click','#mb-absage-weg',function(){
+  if(!MB.mannschaft||!MB.datum) return;
+  if(!confirm('Absage für '+de(MB.datum)+' zurücknehmen?')) return;
+  var $b=$(this).prop('disabled',true);
+  ajax('lsv07i_anw_mark_ausfall',{mannschaft_id:MB.mannschaft,datum:MB.datum,ausgefallen:0}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); $b.prop('disabled',false); return; }
+    toast('Absage zurückgenommen.'); mbTagLaden();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); $b.prop('disabled',false); });
+});
+
 // Was im Reiter „Anwesenheit" für diesen Tag steht — nur zum Lesen,
 // damit nichts übersehen wird, was dort schon notiert wurde.
 function mbAltKommentar(d){
   var $k=$('#mb-alt-kommentar');
   var teile=[];
-  if(parseInt(d.alt_ausfall,10)===1) teile.push('<strong>Das Training ist in der Anwesenheit als ausgefallen markiert.</strong>');
   if(d.alt_kommentar) teile.push('Kommentar aus der Anwesenheit: '+esc(d.alt_kommentar));
   if(!teile.length){ $k.hide().empty(); return; }
   $k.removeClass('i-notice-r').addClass('i-notice-a').html(teile.join('<br>')).show();
@@ -9868,6 +9915,14 @@ function mbStatLaden(){
   }).always(function(){ $b.frei('Laden'); });
 }
 
+/** Nicht gezählte Tage (9.34.0): abgesagt bzw. Termin ohne Anwesenheit. */
+function mbStatAusgenommen(a){
+  a=a||{}; var t=[];
+  var ab=parseInt(a.abgesagt,10)||0, oh=parseInt(a.ohne_anwesenheit,10)||0;
+  if(ab) t.push(ab+(ab===1?' abgesagtes Training':' abgesagte Trainings'));
+  if(oh) t.push(oh+(oh===1?' Termin':' Termine')+' ohne Anwesenheit');
+  return t.length?'<span class="mb-stat-ausgenommen"> · nicht gezählt: '+esc(t.join(', '))+'</span>':'';
+}
 function mbStatRendern(d){
   var zust=(MB.basis&&MB.basis.zustaende)||{};
   var vArt=(MB.basis&&MB.basis.vermerk_arten)||{};
@@ -9878,6 +9933,7 @@ function mbStatRendern(d){
   var h='<div class="i-muted" style="font-size:12px;margin-bottom:10px">'
     +esc(de(d.von)+' bis '+de(d.bis))+' · '+(s.tage||0)+(s.tage===1?' Trainingstag':' Trainingstage')
     +(s.altbestand?' · '+s.altbestand+' aus der bisherigen Anwesenheit übernommen':'')
+    +mbStatAusgenommen(d.ausgenommen)
     +'</div>';
 
   h+='<div class="mb-kacheln">';

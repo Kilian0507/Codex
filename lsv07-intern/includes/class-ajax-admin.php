@@ -390,8 +390,11 @@ class LSV07I_Ajax_Admin {
         // mitgegeben — Slot-Migration zwischen Saisons ist kein normaler Workflow.
         $saison_id = isset( $_POST['saison_id'] ) ? absint( $_POST['saison_id'] ) : 0;
 
-        $data    = [ 'mannschaft_id' => $mannschaft_id, 'wochentag' => $wochentag, 'zeit_von' => $zeit_von, 'zeit_bis' => $zeit_bis ];
-        $formats = [ '%d', '%d', '%s', '%s' ];
+        // 9.34.0: Training zählt nie in der Anwesenheit (Abrechnung normal)
+        $ohne_anw = ! empty( $_POST['ohne_anwesenheit'] ) && $_POST['ohne_anwesenheit'] !== '0' ? 1 : 0;
+
+        $data    = [ 'mannschaft_id' => $mannschaft_id, 'wochentag' => $wochentag, 'zeit_von' => $zeit_von, 'zeit_bis' => $zeit_bis, 'ohne_anwesenheit' => $ohne_anw ];
+        $formats = [ '%d', '%d', '%s', '%s', '%d' ];
 
         if ( $id ) {
             $is_new = false;
@@ -418,7 +421,8 @@ class LSV07I_Ajax_Admin {
             'bereich'   => 'Schwimmen',
             'ziel_typ'  => 'slot',
             'ziel_id'   => $id,
-            'details'   => 'Mannschaft-ID: ' . $mannschaft_id . ', ' . ( $wt_namen[ $wochentag ] ?? '?' ) . ' ' . $zeit_von . '-' . $zeit_bis,
+            'details'   => 'Mannschaft-ID: ' . $mannschaft_id . ', ' . ( $wt_namen[ $wochentag ] ?? '?' ) . ' ' . $zeit_von . '-' . $zeit_bis
+                         . ( $ohne_anw ? ', zählt nicht in der Anwesenheit' : '' ),
         ] );
         wp_send_json_success( [ 'id' => $id, 'slots' => LSV07I_DB::get_slots() ] );
     }

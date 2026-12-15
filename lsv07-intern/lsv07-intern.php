@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.33.0
+ * Version:     9.34.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.33.0' );
+define( 'LSV07I_VERSION',  '9.34.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -443,6 +443,15 @@ add_action( 'plugins_loaded', function () {
         $bz_fertig = ! empty( $wpdb->get_results( "SHOW COLUMNS FROM $bz_tbl LIKE 'wettkampf'" ) )
                   && empty( $wpdb->get_results( "SHOW INDEX FROM $bz_tbl WHERE Non_unique = 0 AND Key_name <> 'PRIMARY'" ) );
         if ( $bz_fertig ) update_option( 'lsv07i_bz_verlauf', '1', false );
+    }
+
+    /* 9.34.0: Trainingszeiten, deren Training nie in die Anwesenheit
+       einfliesst (z. B. ein freiwilliges Zusatztraining). Die Trainer
+       rechnen sie trotzdem ab — gezählt wird nur die Schwimmer-Anwesenheit nicht. */
+    $oa_tbl = $p2 . 'lsv07i_training_slots';
+    if ( $wpdb->get_var( "SHOW TABLES LIKE '$oa_tbl'" )
+      && empty( $wpdb->get_results( "SHOW COLUMNS FROM $oa_tbl LIKE 'ohne_anwesenheit'" ) ) ) {
+        $wpdb->query( "ALTER TABLE $oa_tbl ADD COLUMN ohne_anwesenheit TINYINT(1) NOT NULL DEFAULT 0" );
     }
 
     // Slot-Tabellen aller drei Sparten bekommen eine saison_id-Spalte. Existierende

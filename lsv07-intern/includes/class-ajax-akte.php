@@ -159,6 +159,7 @@ class LSV07I_Ajax_Akte {
                FROM {$p}lsv07i_anwesenheit_eintraege e
                JOIN {$p}lsv07i_anwesenheit a ON a.id = e.anwesenheit_id
               WHERE e.teilnehmer_typ = 'schwimmer' AND a.ausgefallen = 0
+                AND " . LSV07I_Trainingszeit::sql_zaehlt( 'a' ) . "
                 AND a.training_datum BETWEEN %s AND %s
                 AND a.mannschaft_id IN ($scope_in)
                 AND e.teilnehmer_id IN ($sw_in)
@@ -168,11 +169,12 @@ class LSV07I_Ajax_Akte {
 
         // Sessions je Mannschaft im Zeitraum (Nenner für die Quote).
         $sessions_rows = $wpdb->get_results( $wpdb->prepare(
-            "SELECT mannschaft_id, COUNT(*) AS anzahl
-               FROM {$p}lsv07i_anwesenheit
-              WHERE ausgefallen = 0 AND training_datum BETWEEN %s AND %s
-                AND mannschaft_id IN ($scope_in)
-           GROUP BY mannschaft_id",
+            "SELECT a.mannschaft_id, COUNT(*) AS anzahl
+               FROM {$p}lsv07i_anwesenheit a
+              WHERE a.ausgefallen = 0 AND a.training_datum BETWEEN %s AND %s
+                AND a.mannschaft_id IN ($scope_in)
+                AND " . LSV07I_Trainingszeit::sql_zaehlt( 'a' ) . "
+           GROUP BY a.mannschaft_id",
             $von, $bis
         ), ARRAY_A );
         $sessions_by_mann = [];

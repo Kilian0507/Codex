@@ -347,6 +347,38 @@ class LSV07I_Ajax_Mannschaftsbuch {
      * Auflösung wie dort: der Slot des Wochentags, sonst irgendeiner der
      * Mannschaft, sonst ein Platzhalter-Slot. $anlegen=false sucht nur.
      */
+    /**
+     * Abgesagte Trainings der Mannschaft im Zeitraum: datum → Grund.
+     * Abgesagt ist ein Tag, wenn für einen Termin der Mannschaft an dem Tag
+     * ein Ausfall eingetragen ist oder die Anwesenheit als ausgefallen gilt.
+     */
+    private static function absagen( $mannschaft_id, $von, $bis ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $aus = [];
+        foreach ( (array) $wpdb->get_results( $wpdb->prepare(
+            "SELECT af.training_datum AS datum, af.grund
+               FROM {$p}lsv07i_training_ausfall af
+               JOIN {$p}lsv07i_training_slots sl ON sl.id = af.slot_id
+              WHERE sl.mannschaft_id = %d AND af.training_datum BETWEEN %s AND %s",
+            $mannschaft_id, $von, $bis ), ARRAY_A ) as $r ) {
+            $aus[ $r['datum'] ] = (string) $r['grund'];
+        }
+        foreach ( (array) $wpdb->get_col( $wpdb->prepare(
+            "SELECT training_datum FROM {$p}lsv07i_anwesenheit
+              WHERE mannschaft_id = %d AND ausgefallen = 1 AND training_datum BETWEEN %s AND %s",
+            $mannschaft_id, $von, $bis ) ) as $d ) {
+            if ( ! isset( $aus[ $d ] ) ) $aus[ $d ] = '';
+        }
+        return $aus;
+    }
+
+    /** Darf die Person ein Training absagen? (dieselbe Regel wie lsv07i_anw_mark_ausfall) */
+    private static function darf_absagen() {
+        return LSV07I_Access::is_admin() || LSV07I_Access::is_schwimmwart()
+            || LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_ANW_AUSFALL );
+    }
+
     private static function alte_session( $mannschaft_id, $datum, $anlegen = false ) {
         global $wpdb;
         $p = $wpdb->prefix;
@@ -631,6 +663,8 @@ class LSV07I_Ajax_Mannschaftsbuch {
             }
         }
 
+        $absage = self::absagen( $mannschaft_id, $datum, $datum )[ $datum ] ?? null;
+
         $anwesenheit = [];
         foreach ( $kader as $s ) {
             $id   = $s['id'];
@@ -662,7 +696,11 @@ class LSV07I_Ajax_Mannschaftsbuch {
             // nichts verloren geht, was dort schon steht.
             'alt_kommentar' => $session ? (string) ( $session['kommentar'] ?? '' ) : '',
             'alt_ausfall'   => $session ? (int) ( $session['ausgefallen'] ?? 0 ) : 0,
-            'ausfall_grund' => '',
+            'ausfall_grund' => $absage !== null ? $absage : '',
+            // 9.34.0: abgesagt bzw. ein Termin, der nicht in die Anwesenheit einfliesst
+            'abgesagt'         => $absage !== null ? 1 : 0,
+            'darf_absagen'     => self::darf_absagen() ? 1 : 0,
+            'ohne_anwesenheit' => LSV07I_Trainingszeit::ohne_anwesenheit( $mannschaft_id, $datum ) ? 1 : 0,
         ] );
     }
 
@@ -1342,6 +1380,22 @@ class LSV07I_Ajax_Mannschaftsbuch {
             $alt[ $sid ][ $r['datum'] ] = $neu;
         }
 
+        /* 9.34.0: Abgesagte Trainings und Termine „ohne Anwesenheit"
+           zählen nicht. Erfasst bleibt alles — nur gezählt wird es nicht. */
+        $abgesagt  = self::absagen( $mannschaft_id, $von, $bis );
+        $ausnahmen = []; $ausgenommen = [ 'abgesagt' => 0, 'ohne_anwesenheit' => 0 ];
+        $erfasst = [];
+        foreach ( array_merge( array_values( $buch ), array_values( $alt ) ) as $je ) foreach ( $je as $d => $_ ) $erfasst[ $d ] = true;
+        foreach ( array_keys( $erfasst ) as $d ) {
+            if ( isset( $abgesagt[ $d ] ) ) { $ausnahmen[ $d ] = true; $ausgenommen['abgesagt']++; }
+            elseif ( LSV07I_Trainingszeit::ohne_anwesenheit( $mannschaft_id, $d ) ) { $ausnahmen[ $d ] = true; $ausgenommen['ohne_anwesenheit']++; }
+        }
+        if ( $ausnahmen ) {
+            foreach ( $buch  as $sid_x => $je ) $buch[ $sid_x ]  = array_diff_key( $je, $ausnahmen );
+            foreach ( $alt   as $sid_x => $je ) $alt[ $sid_x ]   = array_diff_key( $je, $ausnahmen );
+            foreach ( $spaet as $sid_x => $je ) $spaet[ $sid_x ] = array_diff_key( $je, $ausnahmen );
+        }
+
         // ── Zählen ────────────────────────────────────────────────────────
         $leer = array_fill_keys( array_keys( self::ZUSTAENDE ), 0 );
         $personen = [];
@@ -1484,6 +1538,7 @@ class LSV07I_Ajax_Mannschaftsbuch {
                 'verspaetung_minuten' => $spaet_summe['minuten'],
             ],
             'verspaetungen' => $spaet_liste,
+            'ausgenommen'   => $ausgenommen,   // nicht gezählte Tage (9.34.0)
             'vermerke'       => $vermerke,
             'aufgaben'       => $aufgaben,
             'aufgaben_zahl'  => $aufgaben_zahl,

@@ -49,6 +49,8 @@ class LSV07I_Cron {
         );
 
         foreach ( $slots as $slot ) {
+            // 9.34.0: Termine ohne Anwesenheit brauchen keine Mahnung
+            if ( ! empty( $slot['ohne_anwesenheit'] ) ) continue;
             $slot_wt      = (int) $slot['wochentag'];
             $tage_zurueck = ( $wochentag - $slot_wt + 7 ) % 7;
 

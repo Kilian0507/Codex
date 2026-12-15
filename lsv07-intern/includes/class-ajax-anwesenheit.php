@@ -686,7 +686,7 @@ class LSV07I_Ajax_Anwesenheit {
         // Gesamtzahl Sessions (für Anzeige, ohne Bezug zu einem Schwimmer)
         $sessions_gesamt = (int) $wpdb->get_var(
             "SELECT COUNT(*) FROM {$p}lsv07i_anwesenheit a
-              WHERE a.ausgefallen = 0 $where_mann $where_von $where_bis"
+              WHERE a.ausgefallen = 0 AND " . LSV07I_Trainingszeit::sql_zaehlt( 'a' ) . " $where_mann $where_von $where_bis"
         );
 
         // Anwesenheit pro Schwimmer
@@ -697,6 +697,7 @@ class LSV07I_Ajax_Anwesenheit {
                JOIN {$p}lsv07i_anwesenheit a ON a.id = e.anwesenheit_id
           LEFT JOIN {$p}mv_swimmers sw ON sw.id = e.teilnehmer_id
               WHERE e.teilnehmer_typ = 'schwimmer' AND a.ausgefallen = 0
+                AND " . LSV07I_Trainingszeit::sql_zaehlt( 'a' ) . "
                     $where_mann $where_von $where_bis
            GROUP BY e.teilnehmer_id, e.status
            ORDER BY name ASC",
@@ -795,7 +796,8 @@ class LSV07I_Ajax_Anwesenheit {
 
         $sessions_gesamt = (int) $wpdb->get_var( $wpdb->prepare(
             "SELECT COUNT(*) FROM {$p}lsv07i_anwesenheit a
-              WHERE a.ausgefallen = 0 AND a.mannschaft_id = %d $where_von $where_bis",
+              WHERE a.ausgefallen = 0 AND a.mannschaft_id = %d
+                AND " . LSV07I_Trainingszeit::sql_zaehlt( 'a' ) . " $where_von $where_bis",
             $mid ) );
 
         $schwimmer = $wpdb->get_results( $wpdb->prepare(
@@ -808,6 +810,7 @@ class LSV07I_Ajax_Anwesenheit {
           LEFT JOIN {$p}mv_swimmers sw ON sw.id = e.teilnehmer_id
               WHERE e.teilnehmer_typ = 'schwimmer'
                 AND a.ausgefallen = 0 AND a.mannschaft_id = %d
+                AND " . LSV07I_Trainingszeit::sql_zaehlt( 'a' ) . "
                     $where_von $where_bis
            GROUP BY e.teilnehmer_id
            ORDER BY name ASC",

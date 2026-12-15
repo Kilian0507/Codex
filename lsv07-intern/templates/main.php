@@ -576,6 +576,9 @@ window.lsv07iIsolate();
    <?php /* Wettkampf-Anwesenheit steht seit 9.31.0 unter Wettkämpfe → Anwesenheit.
       Hat die Mannschaft an dem Tag einen Wettkampf, zeigt das Buch einen Hinweis mit Sprung dorthin. */ ?>
    <div id="mb-wk-hinweis" class="i-notice i-notice-b" style="display:none;margin-bottom:12px"></div>
+   <?php /* Tagesstatus (9.34.0): abgesagt bzw. Termin ohne Anwesenheit, dazu
+      der Knopf „Training absagen" — für wer das Recht dazu hat. */ ?>
+   <div id="mb-tagstatus" style="display:none;margin-bottom:12px"></div>
  <?php /* Wettkampf-Anwesenheit (9.25.0): über den Umschalter „Training |
     Wettkampf" statt Trainer- und Anwesenheitskachel. Gezeigt werden die
     Wettkämpfe der Mannschaft am gewählten Tag; ohne Wettkampf ein
@@ -3093,6 +3096,11 @@ if($cT||$cV):
    <option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="7">Sonntag</option>
   </select>
   <div class="i-row"><div class="i-f"><label class="i-lbl">Von *</label><input type="time" id="msl-von" class="i-ctl"></div><div class="i-f"><label class="i-lbl">Bis *</label><input type="time" id="msl-bis" class="i-ctl"></div></div>
+  <label class="msl-ohne" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;cursor:pointer">
+   <input type="checkbox" id="msl-ohne" style="margin-top:3px">
+   <span><strong>Zählt nicht in der Anwesenheit</strong><br>
+   <span class="i-muted" style="font-size:12px">Z.&nbsp;B. ein freiwilliges Zusatztraining. Die Anwesenheit kann im Mannschaftsbuch erfasst werden, fließt aber nie in Statistik, Quote, Akte oder Startseite ein. Die Trainer rechnen normal ab.</span></span>
+  </label>
  </div>
  <div class="i-mft"><button class="i-btn i-btn-r" data-close="m-slot">Abbrechen</button><button id="msl-save" class="i-btn i-btn-p">Speichern</button></div>
 </div></div>

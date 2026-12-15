@@ -233,7 +233,7 @@ class LSV07I_Ajax_Schwimmen {
                FROM {$p}lsv07i_anwesenheit_eintraege e
                JOIN {$p}lsv07i_anwesenheit a ON a.id = e.anwesenheit_id
               WHERE e.teilnehmer_id = %d AND e.teilnehmer_typ = 'schwimmer'
-                AND a.ausgefallen = 0 $where_saison
+                AND a.ausgefallen = 0 AND " . LSV07I_Trainingszeit::sql_zaehlt( 'a' ) . " $where_saison
            GROUP BY e.status",
             $swimmer_id
         ), ARRAY_A );

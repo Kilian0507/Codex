@@ -450,6 +450,8 @@ class LSV07I_Ajax_Home {
         $rows = [];
         if ( isset( $karte[ $treffer['sparte'] ] ) ) {
             [ $tbl_anw, $tbl_eint, $spalte, $typ ] = $karte[ $treffer['sparte'] ];
+            // Schwimmen: Termine „ohne Anwesenheit" (9.34.0) fliessen nicht ein
+            $zaehlt = $treffer['sparte'] === 'schwimmen' ? ' AND ' . LSV07I_Trainingszeit::sql_zaehlt( 'a' ) : '';
             $rows = self::sicher_abfragen( [ $tbl_anw, $tbl_eint ], $wpdb->prepare(
                 "SELECT a.id, a.training_datum, a.ausgefallen,
                         (SELECT COUNT(*) FROM $tbl_eint e
@@ -458,7 +460,7 @@ class LSV07I_Ajax_Home {
                         (SELECT COUNT(*) FROM $tbl_eint e
                           WHERE e.anwesenheit_id = a.id AND e.teilnehmer_typ = %s) AS gesamt
                    FROM $tbl_anw a
-                  WHERE a.$spalte = %d
+                  WHERE a.$spalte = %d $zaehlt
                ORDER BY a.training_datum DESC, a.id DESC
                   LIMIT 5", $typ, $typ, $treffer['id'] ) );
         }

@@ -58,6 +58,7 @@ class LSV07I_DB {
                 wochentag     TINYINT UNSIGNED NOT NULL DEFAULT 1,
                 zeit_von      TIME NOT NULL DEFAULT '00:00:00',
                 zeit_bis      TIME NOT NULL DEFAULT '00:00:00',
+                ohne_anwesenheit TINYINT(1) NOT NULL DEFAULT 0,
                 PRIMARY KEY (id),
                 KEY idx_mannschaft (mannschaft_id)
             ) $charset",

@@ -112,6 +112,7 @@ class LSV07I_Trainingszeit {
         global $wpdb;
         $hat_saison = self::spalte_da( 'lsv07i_training_slots', 'saison_id' );
         $sp = $hat_saison ? 'saison_id' : '0 AS saison_id';
+        $sp .= self::spalte_da( 'lsv07i_training_slots', 'ohne_anwesenheit' ) ? ', ohne_anwesenheit' : ', 0 AS ohne_anwesenheit';
         $zeilen = $wpdb->get_results(
             "SELECT id, $sp, mannschaft_id, wochentag, zeit_von, zeit_bis
                FROM " . self::t( 'lsv07i_training_slots' ) . "
@@ -166,6 +167,33 @@ class LSV07I_Trainingszeit {
            noch einmal nach. */
         $wahl = self::waehlen( $der_mannschaft, $saison_id, null );
         return $wahl ? (int) $wahl[0]['id'] : 0;
+    }
+
+    /**
+     * Fliesst die Anwesenheit dieses Tages NICHT in die Statistik ein?
+     * (9.34.0) Ja, wenn der massgebliche Termin der Mannschaft — derselbe,
+     * an dem auch die Anwesenheit hängt — als „ohne Anwesenheit"
+     * markiert ist und auf diesen Wochentag fällt. Ein verlegtes Training
+     * an einem anderen Tag zählt also normal.
+     */
+    public static function ohne_anwesenheit( $mannschaft_id, $datum ) {
+        $slot = self::slot_fuer( $mannschaft_id, $datum );
+        if ( ! $slot ) return false;
+        $s = self::slots()[ $slot ] ?? null;
+        return $s && (int) $s['ohne_anwesenheit'] === 1
+            && (int) $s['wochentag'] === (int) date( 'N', strtotime( $datum ) );
+    }
+
+    /**
+     * Dieselbe Regel als SQL-Bedingung für Anwesenheits-Sessions (Alias mit
+     * slot_id und training_datum): wahr, wenn die Session ZÄHLT.
+     */
+    public static function sql_zaehlt( $alias = 'a' ) {
+        if ( ! self::spalte_da( 'lsv07i_training_slots', 'ohne_anwesenheit' ) ) return '1=1';
+        $alias = preg_replace( '/[^a-z0-9_]/i', '', (string) $alias );
+        $t = self::t( 'lsv07i_training_slots' );
+        return "NOT EXISTS ( SELECT 1 FROM $t zs WHERE zs.id = {$alias}.slot_id AND zs.ohne_anwesenheit = 1"
+             . " AND zs.wochentag = WEEKDAY( {$alias}.training_datum ) + 1 )";
     }
 
     /** Die früheste Zeit, bei Gleichstand die kleinere Nummer. */
