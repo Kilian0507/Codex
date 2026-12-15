@@ -171,29 +171,54 @@ class LSV07I_Trainingszeit {
 
     /**
      * Fliesst die Anwesenheit dieses Tages NICHT in die Statistik ein?
-     * (9.34.0) Ja, wenn der massgebliche Termin der Mannschaft — derselbe,
-     * an dem auch die Anwesenheit hängt — als „ohne Anwesenheit"
-     * markiert ist und auf diesen Wochentag fällt. Ein verlegtes Training
-     * an einem anderen Tag zählt also normal.
+     * (9.34.0, Regel seit 9.34.1)
+     *
+     * Massgeblich sind die Trainingszeiten der Mannschaft an diesem
+     * Wochentag **in der Saison des Datums** — nicht der Termin, an dem
+     * eine Anwesenheit zufällig hängt. So gilt das Häkchen rückwirkend für
+     * jedes schon erfasste Training der Saison, auch wenn es noch an einem
+     * alten Termin hängt, und eine frühere Saison mit eigenen Zeiten bleibt
+     * unberührt. Nur wenn ALLE Zeiten des Tages markiert sind, zählt der Tag
+     * nicht — ein normales Training am selben Tag geht vor.
      */
     public static function ohne_anwesenheit( $mannschaft_id, $datum ) {
-        $slot = self::slot_fuer( $mannschaft_id, $datum );
-        if ( ! $slot ) return false;
-        $s = self::slots()[ $slot ] ?? null;
-        return $s && (int) $s['ohne_anwesenheit'] === 1
-            && (int) $s['wochentag'] === (int) date( 'N', strtotime( $datum ) );
+        $mannschaft_id = (int) $mannschaft_id;
+        $datum = (string) $datum;
+        if ( ! $mannschaft_id || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $datum ) ) return false;
+        $wt        = (int) date( 'N', strtotime( $datum ) );
+        $saison    = self::saison_zu_datum( $datum );
+        $saison_id = $saison ? (int) $saison['id'] : 0;
+        $mit_saison = self::spalte_da( 'lsv07i_training_slots', 'saison_id' );
+        $kandidaten = 0;
+        foreach ( self::slots() as $s ) {
+            if ( (int) $s['mannschaft_id'] !== $mannschaft_id || (int) $s['wochentag'] !== $wt ) continue;
+            if ( $mit_saison && (int) $s['saison_id'] !== $saison_id ) continue;
+            if ( (int) $s['ohne_anwesenheit'] !== 1 ) return false;
+            $kandidaten++;
+        }
+        return $kandidaten > 0;
     }
 
     /**
      * Dieselbe Regel als SQL-Bedingung für Anwesenheits-Sessions (Alias mit
-     * slot_id und training_datum): wahr, wenn die Session ZÄHLT.
+     * mannschaft_id und training_datum): wahr, wenn die Session ZÄHLT.
+     * Die Saison des Datums wird wie in saison_zu_datum() bestimmt.
      */
     public static function sql_zaehlt( $alias = 'a' ) {
         if ( ! self::spalte_da( 'lsv07i_training_slots', 'ohne_anwesenheit' ) ) return '1=1';
-        $alias = preg_replace( '/[^a-z0-9_]/i', '', (string) $alias );
+        $a = preg_replace( '/[^a-z0-9_]/i', '', (string) $alias );
         $t = self::t( 'lsv07i_training_slots' );
-        return "NOT EXISTS ( SELECT 1 FROM $t zs WHERE zs.id = {$alias}.slot_id AND zs.ohne_anwesenheit = 1"
-             . " AND zs.wochentag = WEEKDAY( {$alias}.training_datum ) + 1 )";
+        $saison = '';
+        if ( self::spalte_da( 'lsv07i_training_slots', 'saison_id' ) && self::tabelle_da( 'lsv07i_saisons' ) ) {
+            $sa = self::t( 'lsv07i_saisons' );
+            $saison = " AND zs.saison_id = COALESCE( ( SELECT zsa.id FROM $sa zsa"
+                    . " WHERE zsa.start_datum IS NOT NULL AND zsa.start_datum <= {$a}.training_datum"
+                    . " AND ( zsa.ende_datum IS NULL OR zsa.ende_datum >= {$a}.training_datum )"
+                    . " ORDER BY zsa.start_datum DESC, zsa.id DESC LIMIT 1 ), 0 )";
+        }
+        return "NOT EXISTS ( SELECT 1 FROM $t zs WHERE zs.mannschaft_id = {$a}.mannschaft_id"
+             . " AND zs.wochentag = WEEKDAY( {$a}.training_datum ) + 1$saison"
+             . " HAVING COUNT(*) > 0 AND MIN( zs.ohne_anwesenheit ) = 1 )";
     }
 
     /** Die früheste Zeit, bei Gleichstand die kleinere Nummer. */
