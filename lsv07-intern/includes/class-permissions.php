@@ -254,6 +254,7 @@ class LSV07I_Permissions {
     const ADMIN_SAISON_READ                = 'admin.saison.read';
     const ADMIN_SAISON_MANAGE              = 'admin.saison.manage';
     const ADMIN_LOG_READ                   = 'admin.log.read';
+    const ADMIN_SUPPORT                    = 'admin.support';
 
     // ─── BEREICHS-DEFINITIONEN für die Admin-UI ──────────────────────────────
 
@@ -507,6 +508,9 @@ class LSV07I_Permissions {
                 'Saison-Verwaltung' => [
                     self::ADMIN_SAISON_READ   => 'Saisons sehen',
                     self::ADMIN_SAISON_MANAGE => 'Saisons anlegen, aktivieren und löschen',
+                ],
+                'Support-Modus' => [
+                    self::ADMIN_SUPPORT => 'Support-Modus: die Ansicht einer Person öffnen (nur mit ihrer Zustimmung, nur lesen, max. 30 Min.)',
                 ],
                 'Aktivitätsprotokoll' => [
                     self::ADMIN_LOG_READ => 'Aktivitätsprotokoll (Log) einsehen',

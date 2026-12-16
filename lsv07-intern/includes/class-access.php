@@ -374,6 +374,9 @@ class LSV07I_Access {
             // nur die fehlende UI-Seite nachgezogen, damit ein Nutzer mit nur
             // EINEM dieser Rechte auch tatsächlich an den passenden Tab kommt,
             // statt vom pauschalen Admin-Gate ausgesperrt zu bleiben.
+            // Support-Modus (9.35.0): Administratoren oder eigenes Recht
+            'adm_support' => self::is_admin()
+                              || ( $perm && LSV07I_Permissions::can_current( $P::ADMIN_SUPPORT ) ),
             'adm_log'     => self::is_admin()
                                || ( $perm && ( LSV07I_Permissions::can_current( $P::ADMIN_LOG_READ )
                                              || LSV07I_Permissions::can_current( $P::ADMIN_PERMISSIONS_READ ) ) ),

@@ -301,6 +301,8 @@ class LSV07I_Shortcode {
             'user_id'          => get_current_user_id(),
             'user_name'        => wp_get_current_user()->display_name,
             'access'           => LSV07I_Access::get_access_map(),
+            // Support-Modus (9.35.0): Banner, Steuer-Nonce des Supports
+            'support'          => class_exists( 'LSV07I_Support' ) ? LSV07I_Support::seitendaten() : [ 'darf' => false, 'aktiv' => false ],
             'is_trainer'       => LSV07I_Access::is_trainer(),
             'trainer_id'       => LSV07I_Access::get_trainer_id(),
             'sample_trainer_url'  => add_query_arg( [

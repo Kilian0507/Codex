@@ -481,6 +481,7 @@ class LSV07I_Privacy {
             $q( 'lsv07i_log',           'Protokoll',                      [ [ 'user_id', 'user' ] ], [], [],
                 [ 'ziel_id' => $ziel, 'ziel_name' => $ziel, 'details' => $ziel ] ),
             $q( 'lsv07i_saisons',       'Angelegte Saisons',              [ [ 'erstellt_von', 'user' ] ] ),
+            $q( 'lsv07i_support',       'Support-Zugriffe',               [ [ 'ziel_id', 'user' ] ], [ [ 'supporter_id', 'user' ] ] ),
 
             // ── Triathlon ───────────────────────────────────────────────
             $q( 'lsv07i_tri_sportler',  'Triathlon: Sportlerdaten',       [ [ 'id', 'tri' ] ] ),
@@ -782,6 +783,7 @@ class LSV07I_Privacy {
               ihre Bedingung fragt die Bögen ab. */
         $raus = [
             [ 'lsv07i_user_rechte',              [ [ 'user_id', 'user' ] ] ],
+            [ 'lsv07i_support',                  [ [ 'ziel_id', 'user' ] ] ],
             [ 'lsv07i_benachrichtigung_gelesen', [ [ 'user_id', 'user' ] ] ],
             [ 'lsv07i_wettkampf_erinnerung',     [ [ 'email', 'email' ] ] ],
             [ 'lsv07i_wettkampf_mail_empfaenger',[ [ 'email', 'email' ] ] ],
@@ -833,6 +835,7 @@ class LSV07I_Privacy {
             [ 'lsv07i_fit_anwesenheit',       [ 'erstellt_von' => 0 ], $u ],
             [ 'lsv07i_wettkampf_anwesenheit', [ 'erstellt_von' => 0 ], $u ],
             [ 'lsv07i_saisons',               [ 'erstellt_von' => 0 ], $u ],
+            [ 'lsv07i_support',               [ 'supporter_id' => 0 ], [ [ 'supporter_id', 'user' ] ] ],
             [ 'lsv07i_refl_fragen',           [ 'erstellt_von' => 0 ], $u ],
             [ 'lsv07i_refl_bogen',            [ 'erstellt_von' => 0 ], $u ],
             [ 'lsv07i_abzeichen',             [ 'erstellt_von' => 0 ], $u ],

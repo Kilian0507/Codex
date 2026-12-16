@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.34.3
+ * Version:     9.35.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.34.3' );
+define( 'LSV07I_VERSION',  '9.35.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -94,6 +94,10 @@ require_once LSV07I_DIR . 'includes/class-umschluesseln.php';
 require_once LSV07I_DIR . 'includes/class-schwimmer-dateien.php';
 require_once LSV07I_DIR . 'includes/class-ajax-schwimmer-dateien.php';
 require_once LSV07I_DIR . 'includes/class-log.php';
+/* Support-Modus (9.35.0): früh einhängen — der Nutzerwechsel muss stehen,
+   bevor irgendwer nach dem aktuellen Nutzer fragt. */
+require_once LSV07I_DIR . 'includes/class-support.php';
+LSV07I_Support::init();
 require_once LSV07I_DIR . 'includes/class-ajax-log.php';
 require_once LSV07I_DIR . 'includes/class-ajax-stammdaten.php';
 require_once LSV07I_DIR . 'includes/class-saison.php';
@@ -444,6 +448,9 @@ add_action( 'plugins_loaded', function () {
                   && empty( $wpdb->get_results( "SHOW INDEX FROM $bz_tbl WHERE Non_unique = 0 AND Key_name <> 'PRIMARY'" ) );
         if ( $bz_fertig ) update_option( 'lsv07i_bz_verlauf', '1', false );
     }
+
+    // 9.35.0: Support-Modus — Anfragen und Sitzungen
+    if ( class_exists( 'LSV07I_Support' ) ) LSV07I_Support::tabelle_sicherstellen();
 
     /* 9.34.0: Trainingszeiten, deren Training nie in die Anwesenheit
        einfliesst (z. B. ein freiwilliges Zusatztraining). Die Trainer

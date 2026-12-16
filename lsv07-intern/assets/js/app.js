@@ -1909,6 +1909,8 @@ $(document).on('click','.i-tab',function(){
   if(panelId==='i-p-tr-sportler'){loadTrSportler();}
   // Schwimmen: Trainingsplan
   if(panelId==='i-p-tp'){loadTpListe();}
+  // Admin: Support-Modus
+  if(panelId==='i-p-adm-support'){supLaden();}
   // Admin: Benachrichtigungen
   if(panelId==='i-p-adm-ben'){loadBenAdmin();}
   if(panelId==='i-p-adm-stammdaten'){loadAdmStammdaten();}
@@ -5284,6 +5286,135 @@ $('#sd-save').on('click',function(){
     }else toast(r.data.message,'err');
   }).always(function(){$b.frei('Stammdaten speichern');});
 });
+
+/* ══ SUPPORT-MODUS (9.35.0) ═══════════════════════════════════════
+   Für den Support: im Admin-Bereich Zugriff anfragen, nach Zustimmung die
+   Ansicht öffnen. In der Ansicht unten eine Leiste „Ansicht von … · nur
+   lesen“ mit Restzeit und „Beenden“. Für die betrachtete Person oben eine
+   Karte mit offenen Anfragen (Erlauben/Ablehnen) und erlaubten Zugriffen
+   (Beenden). Die Sperren liegen auf dem Server — hier ist nur Anzeige. */
+var SUP=(window.LSV07I&&LSV07I.support)||{};
+function supAjax(action,data,opt){ return ajax(action,$.extend({nonce:SUP.nonce},data||{}),opt); }
+function supZeit(d){ if(!d)return''; var t=String(d); return de(t.slice(0,10))+' '+t.slice(11,16); }
+var SUP_STATUS={offen:'wartet auf Zustimmung',erlaubt:'erlaubt',laeuft:'läuft',abgelehnt:'abgelehnt',
+  zurueckgezogen:'zurückgezogen',verfallen:'verfallen (24 Std.)',beendet:'beendet',abgelaufen:'abgelaufen (30 Min.)',widerrufen:'von der Person beendet'};
+var SUP_MARKE={offen:'a',erlaubt:'g',laeuft:'b',abgelehnt:'r',widerrufen:'r'};
+
+// Leiste in der Ansicht einer anderen Person
+function supLeiste(){
+  if(!SUP.aktiv) return;
+  var bis=Date.now()+(parseInt(SUP.rest,10)||0)*1000;
+  $('#lsv-support-leiste').html('<span class="lsv-sup-txt"><strong>Support-Ansicht:</strong> '+esc(SUP.ziel_name||'')
+    +' · <strong>nur lesen</strong> · endet in <span id="lsv-sup-rest">–</span></span>'
+    +'<button type="button" class="i-btn i-btn-sm lsv-sup-ende" id="lsv-sup-beenden">Ansicht beenden</button>').show();
+  $('body').addClass('lsv-support-an');
+  var t=null;
+  function tick(){
+    var s=Math.max(0,Math.round((bis-Date.now())/1000));
+    $('#lsv-sup-rest').text(Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' Min');
+    if(s<=0){ clearInterval(t); location.reload(); }
+  }
+  t=setInterval(tick,1000); tick();
+}
+$(document).on('click','#lsv-sup-beenden',function(){
+  $(this).prop('disabled',true);
+  supAjax('lsv07i_support_beenden',{},{still:true}).always(function(){ location.reload(); });
+});
+
+// Anfragen an mich (betrachtete Person)
+function supAnMich(){
+  if(SUP.aktiv) return;                          // nie aus der Ansicht heraus
+  ajax('lsv07i_support_an_mich',{},{still:true}).done(function(r){
+    var $k=$('#lsv-support-anfragen');
+    if(!r||!r.success){ $k.hide(); return; }
+    var d=r.data||{}, h='';
+    $.each(d.offen||[],function(i,a){
+      h+='<div class="lsv-sup-karte offen" data-id="'+a.id+'"><div class="lsv-sup-k-txt">'
+        +'<strong>Support-Anfrage von '+esc(a.person)+'</strong><br>'
+        +'Möchte deine Ansicht im internen Bereich höchstens 30&nbsp;Minuten ansehen – <strong>nur ansehen</strong>, ändern lässt sich dabei nichts.'
+        +(a.grund?'<div class="lsv-sup-grund">Grund: „'+esc(a.grund)+'“</div>':'')
+        +'<div class="i-muted" style="font-size:11px">Angefragt am '+esc(supZeit(a.angefragt_am))+' · ohne Antwort verfällt sie nach 24 Stunden</div></div>'
+        +'<div class="lsv-sup-k-knoepfe"><button type="button" class="i-btn i-btn-p i-btn-sm sup-erlauben" data-id="'+a.id+'">Erlauben</button>'
+        +'<button type="button" class="i-btn i-btn-g i-btn-sm sup-ablehnen" data-id="'+a.id+'">Ablehnen</button></div></div>';
+    });
+    $.each(d.erlaubt||[],function(i,a){
+      var laeuft=a.status==='laeuft';
+      h+='<div class="lsv-sup-karte erlaubt" data-id="'+a.id+'"><div class="lsv-sup-k-txt">'
+        +(laeuft?'<strong>'+esc(a.person)+' sieht gerade deine Ansicht</strong> (nur lesen, bis '+esc(String(a.bis).slice(11,16))+' Uhr).'
+                :'<strong>'+esc(a.person)+' darf deine Ansicht öffnen</strong> (nur lesen, höchstens 30&nbsp;Minuten).')
+        +'</div><div class="lsv-sup-k-knoepfe"><button type="button" class="i-btn i-btn-r i-btn-sm sup-widerrufen" data-id="'+a.id+'">Zugriff beenden</button></div></div>';
+    });
+    $k.html(h).toggle(h!=='');
+  });
+}
+function supEntscheid(action,daten,$b){
+  $b.prop('disabled',true);
+  ajax(action,daten).done(function(r){
+    if(r&&r.success){ toast(r.data.message||'Gespeichert.'); supAnMich(); }
+    else $b.prop('disabled',false);
+  }).fail(function(){ $b.prop('disabled',false); });
+}
+$(document).on('click','.sup-erlauben',function(){ supEntscheid('lsv07i_support_entscheiden',{id:$(this).data('id'),erlauben:1},$(this)); });
+$(document).on('click','.sup-ablehnen',function(){ supEntscheid('lsv07i_support_entscheiden',{id:$(this).data('id'),erlauben:0},$(this)); });
+$(document).on('click','.sup-widerrufen',function(){
+  if(!confirm('Zugriff jetzt beenden?')) return;
+  supEntscheid('lsv07i_support_widerrufen',{id:$(this).data('id')},$(this));
+});
+
+// Admin-Reiter „Support-Modus“
+function supLaden(){
+  supAjax('lsv07i_support_personen',{},{still:true}).done(function(r){
+    if(!r||!r.success) return;
+    var alt=$('#sup-person').val(), h='<option value="">Person wählen…</option>';
+    $.each(r.data.personen||[],function(i,p){ h+='<option value="'+(parseInt(p.id,10)||0)+'">'+esc(p.name)+'</option>'; });
+    $('#sup-person').html(h).val(alt||'');
+  });
+  supListe();
+}
+function supListe(){
+  var $l=$('#sup-liste'); if(!$l.length) return;
+  skel($l,'rows',3);
+  supAjax('lsv07i_support_meine',{},{still:true}).done(function(r){
+    if(!r||!r.success){ $l.html('<span class="i-muted">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</span>'); return; }
+    var liste=r.data.anfragen||[];
+    if(!liste.length){ $l.html('<span class="i-muted">Noch keine Anfragen.</span>'); return; }
+    var h='<div class="i-twrap"><table class="i-tbl sup-tbl"><thead><tr><th>Person</th><th>Grund</th><th>Status</th><th>Angefragt</th><th></th></tr></thead><tbody>';
+    $.each(liste,function(i,a){
+      var st=a.status, knoepfe='';
+      if(st==='erlaubt') knoepfe+='<button type="button" class="i-btn i-btn-p i-btn-sm sup-oeffnen" data-id="'+a.id+'">Ansicht öffnen</button> ';
+      if(st==='offen'||st==='erlaubt') knoepfe+='<button type="button" class="i-btn i-btn-g i-btn-sm sup-zurueck" data-id="'+a.id+'">Zurückziehen</button>';
+      var zusatz=st==='laeuft'?' bis '+String(a.bis).slice(11,16):((st==='beendet'||st==='abgelaufen'||st==='widerrufen')&&a.beginn?' ('+String(a.beginn).slice(11,16)+'–'+String(a.ende||a.bis).slice(11,16)+')':'');
+      h+='<tr data-id="'+a.id+'"><td data-label="Person"><strong>'+esc(a.person)+'</strong></td>'
+        +'<td data-label="Grund">'+esc(a.grund)+'</td>'
+        +'<td data-label="Status"><span class="i-bdg i-bdg-'+(SUP_MARKE[st]||'g')+'">'+esc(SUP_STATUS[st]||st)+esc(zusatz)+'</span></td>'
+        +'<td data-label="Angefragt">'+esc(supZeit(a.angefragt_am))+'</td>'
+        +'<td data-label="">'+knoepfe+'</td></tr>';
+    });
+    $l.html(h+'</tbody></table></div>');
+  });
+}
+$(document).on('click','#sup-neu-laden',function(){ supListe(); });
+$(document).on('click','#sup-anfragen',function(){
+  var ziel=parseInt($('#sup-person').val(),10)||0, grund=$.trim($('#sup-grund').val()||'');
+  if(!ziel){ feldFehler('Bitte eine Person wählen.','#sup-person'); return; }
+  if(grund.length<5){ feldFehler('Bitte einen Grund angeben (mind. 5 Zeichen) – die Person sieht ihn.','#sup-grund'); return; }
+  var $b=$(this).prop('disabled',true);
+  supAjax('lsv07i_support_anfragen',{ziel_id:ziel,grund:grund}).done(function(r){
+    if(r&&r.success){ toast(r.data.message||'Anfrage gestellt.'); $('#sup-grund').val(''); supListe(); }
+  }).always(function(){ $b.prop('disabled',false); });
+});
+$(document).on('click','.sup-zurueck',function(){
+  if(!confirm('Anfrage zurückziehen?')) return;
+  supAjax('lsv07i_support_zurueckziehen',{id:$(this).data('id')}).done(function(r){ if(r&&r.success){ toast(r.data.message); supListe(); } });
+});
+$(document).on('click','.sup-oeffnen',function(){
+  var $b=$(this).prop('disabled',true);
+  supAjax('lsv07i_support_starten',{id:$(this).data('id')}).done(function(r){
+    if(r&&r.success){ toast(r.data.message||'Wird geöffnet…'); setTimeout(function(){ location.reload(); },400); }
+    else $b.prop('disabled',false);
+  }).fail(function(){ $b.prop('disabled',false); });
+});
+$(function(){ supLeiste(); supAnMich(); });
 
 /* ══ ADMIN ══════════════════════════════════════════════════════ */
 function loadAdmin(){

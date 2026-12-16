@@ -365,6 +365,10 @@ window.lsv07iIsolate();
 
 <!-- BODY -->
 <div id="lsv07i-body">
+<?php /* Support-Modus (9.35.0): Leiste „Ansicht von …“ (für den Support) und
+   Anfragen an mich (für die betrachtete Person). Beides füllt app.js. */ ?>
+<div id="lsv-support-leiste" class="lsv-support-leiste" role="status" style="display:none"></div>
+<div id="lsv-support-anfragen" class="lsv-support-anfragen" style="display:none"></div>
 
 <!-- ═══════════════════════════════════════════════════════════════════════
      STARTSEITE / HOME
@@ -1476,6 +1480,7 @@ if($cT||$cV):
   <?php if($_adm||$T('adm_atteste')):lsv07i_grpicon('pers', 'Personen','gruppe');endif;?>
   <?php if($_adm):            lsv07i_grpicon('ben',   'Benachrichtigungen','glocke');endif;?>
   <?php if($T('adm_log')):    lsv07i_grpicon('log',   'Log',     'log');     endif;?>
+  <?php if($T('adm_support')):lsv07i_grpicon('support','Support','person');  endif;?>
  </div>
  <div class="i-tabs i-subtabs">
   <?php /* „Daten einlesen" ist der Weg für alle Datenarten. Der
@@ -1497,6 +1502,7 @@ if($cT||$cV):
   <?php if($_adm):            lsv07i_subtab('ben',   'i-p-adm-ben',         'Benachrichtigungen');endif;?>
   <?php if($_adm):            lsv07i_subtab('ben',   'i-p-adm-mail',        'Mails');        endif;?>
   <?php if($T('adm_log')):    lsv07i_subtab('log',   'i-p-adm-log',         'Log');          endif;?>
+  <?php if($T('adm_support')):lsv07i_subtab('support','i-p-adm-support',    'Support-Modus');endif;?>
  </div>
 
  <!-- ═══ ZUSAMMENGEFÜHRTE VERWALTUNG (mit Sportart-Dropdown) ══════ -->
@@ -1619,6 +1625,33 @@ if($cT||$cV):
  </div>
 
  <!-- ═══ LOG ════════════════════════════════════════════════════════ -->
+ <?php if($T('adm_support')):?>
+ <!-- ═══ SUPPORT-MODUS (9.35.0) ═══ -->
+ <div id="i-p-adm-support" class="i-panel" style="display:none">
+  <div class="i-2col">
+   <div class="i-side">
+    <div class="i-card">
+     <div class="i-card-hd">Zugriff anfragen</div>
+     <div class="i-card-bd">
+      <div class="i-muted" style="font-size:12px;margin-bottom:10px">Du siehst den internen Bereich genau so, wie die Person ihn sieht – mit ihren Rechten. <strong>Ändern lässt sich dabei nichts.</strong> Die Person muss zustimmen; danach ist die Ansicht höchstens 30&nbsp;Minuten offen. Alles wird protokolliert.</div>
+      <label class="i-lbl" for="sup-person">Person</label>
+      <select id="sup-person" class="i-ctl" data-no-save><option value="">Person wählen…</option></select>
+      <label class="i-lbl" for="sup-grund">Grund (sieht die Person)</label>
+      <textarea id="sup-grund" class="i-ctl" rows="3" maxlength="300" data-no-save placeholder="z.&nbsp;B. Die Abrechnung lässt sich nicht öffnen – ich schaue mir das an."></textarea>
+      <button type="button" id="sup-anfragen" class="i-btn i-btn-p" style="width:100%;margin-top:10px">Zugriff anfragen</button>
+     </div>
+    </div>
+   </div>
+   <div class="i-main">
+    <div class="i-card">
+     <div class="i-card-hd">Meine Anfragen <button type="button" id="sup-neu-laden" class="i-btn i-btn-g i-btn-sm">Aktualisieren</button></div>
+     <div class="i-card-bd" id="sup-liste"><span class="i-muted">Wird geladen…</span></div>
+    </div>
+   </div>
+  </div>
+ </div>
+ <?php endif;?>
+
  <div id="i-p-adm-log" class="i-panel" style="display:none">
   <div class="i-card">
    <div class="i-card-hd">Aktionsprotokoll

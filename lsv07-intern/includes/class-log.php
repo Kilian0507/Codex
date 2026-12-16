@@ -47,6 +47,12 @@ class LSV07I_Log {
         $uid  = get_current_user_id();
         $user = $uid ? get_user_by( 'id', $uid ) : null;
         $name = $user ? ( $user->display_name ?: $user->user_login ) : '';
+        /* Support-Ansicht (9.35.0): Es handelt der Support, nicht die
+           betrachtete Person — sonst stünde ihr Name im Protokoll. */
+        if ( class_exists( 'LSV07I_Support' ) && ( $sp = LSV07I_Support::log_person() ) ) {
+            [ $uid, $name, $vorsatz ] = $sp;
+            $args['details'] = $vorsatz . ( $args['details'] ?? '' );
+        }
 
         // mb_substr-Fallback (Mbstring sollte da sein, aber sicher ist sicher)
         $cut = function( $v, $len ) {
