@@ -1101,12 +1101,12 @@ class LSV07I_Ajax_Abrechnung {
      *    festgeschriebenen Satz (satz_fest), nur Entwürfe rechnen neu.
      */
     public static function save_stammdaten() {
-        LSV07I_Access::check( 'trainer' );
+        LSV07I_Access::check( 'stammdaten' );
         global $wpdb;
         $p          = $wpdb->prefix;
 
         $ziel = absint( $_POST['trainer_id'] ?? 0 );
-        $eigen = self::get_or_create_trainer_id();
+        $eigen = self::stammdaten_trainer_id();
         if ( $ziel && $ziel !== (int) $eigen ) {
             self::stundensatz_fremd_setzen( $ziel );
             return;
@@ -1213,11 +1213,11 @@ class LSV07I_Ajax_Abrechnung {
     }
 
     public static function get_stammdaten() {
-        LSV07I_Access::check( 'trainer' );
+        LSV07I_Access::check( 'stammdaten' );
         global $wpdb;
 
         // get_or_create stellt sicher dass ein Trainer-Profil existiert (wichtig für Admins)
-        $trainer_id = self::get_or_create_trainer_id();
+        $trainer_id = self::stammdaten_trainer_id();
 
         $config = [
             'km_satz'      => (float) LSV07I_DB::get_config( 'km_satz', 0.30 ),
@@ -1264,6 +1264,23 @@ class LSV07I_Ajax_Abrechnung {
         }
     }
     // ── Hilfsfunktion: Trainer-ID ermitteln, ggf. Auto-Profil für Admin ──────
+    /**
+     * Das eigene Trainer-Profil für die Stammdaten (9.34.3). Wie
+     * get_or_create_trainer_id(), legt aber auch für Nutzer mit NUR dem
+     * Recht „Sonderabrechnung" ein Profil an — dieselbe Anlage, die die
+     * Sonderabrechnung selbst schon macht. Sonst sahen sie den Reiter
+     * „Stammdaten", konnten dort aber weder laden noch speichern.
+     */
+    private static function stammdaten_trainer_id() {
+        $id = self::get_or_create_trainer_id();
+        if ( $id ) return $id;
+        if ( class_exists( 'LSV07I_Permissions' )
+          && LSV07I_Permissions::can_current( LSV07I_Permissions::ABRECHNUNG_SONDER_EIGEN_READ ) ) {
+            return self::create_trainer_profile_for_current_user();
+        }
+        return 0;
+    }
+
     public static function get_or_create_trainer_id() {
         $trainer_id = LSV07I_Access::get_trainer_id();
         if ( $trainer_id ) return $trainer_id;

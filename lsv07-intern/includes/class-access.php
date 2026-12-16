@@ -555,6 +555,12 @@ class LSV07I_Access {
             // Kommentar bei get_access_map()['tabs']['tr_sonder'].
             case 'sonder_eigen':    $ok = self::is_admin()
                                           || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::ABRECHNUNG_SONDER_EIGEN_READ ) ); break;
+            // Die EIGENEN Stammdaten (Stundensatz, Bankdaten): für alle, die
+            // den Reiter sehen — Trainer, eigene Abrechnung ODER nur
+            // Sonderabrechnung (die rechnet ebenfalls mit dem Stundensatz).
+            case 'stammdaten':      $ok = self::is_admin() || self::is_trainer()
+                                          || ( $perm && ( LSV07I_Permissions::can_current( LSV07I_Permissions::ABRECHNUNG_EIGEN_READ )
+                                                        || LSV07I_Permissions::can_current( LSV07I_Permissions::ABRECHNUNG_SONDER_EIGEN_READ ) ) ); break;
             case 'schwimmwart':     $ok = self::is_schwimmwart()
                                           || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::ABRECHNUNG_WART_READ ) ); break;
             case 'finanzwart':      $ok = self::is_finanzwart()
