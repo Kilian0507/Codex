@@ -5216,12 +5216,10 @@ function loadStammdaten(){
     var cfg=r.data.config||{};
     var satz=parseFloat(d.stundensatz||0);
     $('#sd-satz').val(satz>0?satz:'');
-    /* Den eigenen Stundensatz setzt nur die Administration — der Server
-       übernimmt ihn von allen anderen nicht (sonst könnte sich jeder
-       rückwirkend mehr Geld eintragen). Das Feld zeigt ihn nur an. */
-    var satzFrei=!!(LSV07I.access&&LSV07I.access.is_admin_raw);
-    $('#sd-satz').prop('readonly',!satzFrei);
-    $('#sd-satz-hinweis').toggle(!satzFrei);
+    /* Seit 9.34.2 trägt jede Trainerin und jeder Trainer den eigenen
+       Stundensatz selbst ein. Änderungen protokolliert der Server;
+       eingereichte Abrechnungen behalten ihren Satz. */
+    $('#sd-satz').prop('readonly',false);
     $('#sd-iban').val(d.iban||'');$('#sd-bic').val(d.bic||'');
     $('#sd-empfaenger').val(d.empfaenger_name||'');
     $('#sd-strasse').val(d.strasse||'');$('#sd-plz').val(d.plz||'');$('#sd-ort').val(d.ort||'');
@@ -5263,7 +5261,7 @@ function abrRecalc(a){
 $('#sd-save').on('click',function(){
   var satz=$('#sd-satz').val();
   var satzFrei=!$('#sd-satz').prop('readonly');
-  if(satzFrei&&satz!==''&&parseFloat(satz)<=0){feldFehler('Bitte einen gültigen Stundensatz eingeben.','#sd-satz');return;}
+  if(satzFrei&&satz!==''&&!(parseFloat(satz)>0&&parseFloat(satz)<=9999.99)){feldFehler('Bitte einen gültigen Stundensatz eingeben.','#sd-satz');return;}
   var $b=$(this).beschaeftigt('Speichern…');
   var daten={
     iban:$('#sd-iban').val(),

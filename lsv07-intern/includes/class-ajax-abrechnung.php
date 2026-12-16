@@ -1095,8 +1095,10 @@ class LSV07I_Ajax_Abrechnung {
      *    Schwimmwart (Parameter trainer_id; dabei ändert sich nur der Satz).
      *  • Den EIGENEN Satz setzt nur ein Administrator — sonst legte ein
      *    Wart, der selbst trainiert, seinen Satz selbst fest.
-     *  • Alle anderen speichern ihre Bankdaten; ein mitgeschickter Satz
-     *    wird nicht übernommen (die Oberfläche schickt ihn immer mit).
+     *  • Seit 9.34.2 tragen Trainerinnen und Trainer ihren EIGENEN Satz
+     *    wieder selbst ein (Vereinsentscheidung). Jede Änderung steht im
+     *    Protokoll; eingereichte und genehmigte Abrechnungen behalten den
+     *    festgeschriebenen Satz (satz_fest), nur Entwürfe rechnen neu.
      */
     public static function save_stammdaten() {
         LSV07I_Access::check( 'trainer' );
@@ -1125,9 +1127,11 @@ class LSV07I_Ajax_Abrechnung {
         $satz_gewuenscht = round( (float) ( $_POST['stundensatz'] ?? 0 ), 2 );
         // Ohne mitgeschickten Satz bleibt der alte — sonst setzte ein
         // Speichern nur der Bankdaten den Satz auf 0.
-        $darf_satz       = LSV07I_Access::is_admin() && isset( $_POST['stundensatz'] ) && $_POST['stundensatz'] !== '';
+        $darf_satz       = isset( $_POST['stundensatz'] ) && $_POST['stundensatz'] !== '';
         $stundensatz     = $darf_satz ? $satz_gewuenscht : $alt_satz;
         if ( $stundensatz < 0 ) wp_send_json_error( [ 'message' => 'Der Stundensatz darf nicht negativ sein.' ] );
+        // Spalte DECIMAL(6,2): mehr passt nicht hinein — lieber sagen als abschneiden
+        if ( $stundensatz > 9999.99 ) wp_send_json_error( [ 'message' => 'Bitte einen gültigen Stundensatz eingeben.' ] );
 
         $iban_clean = strtoupper( preg_replace( '/\s+/', '', $iban ) );
         if ( $iban_clean && ! preg_match( '/^[A-Z]{2}[0-9]{2}[A-Z0-9]{1,30}$/', $iban_clean ) ) {
