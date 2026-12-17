@@ -34,8 +34,9 @@ h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}h3{font-size:
 .schritte{display:flex;gap:6px;margin:0 0 16px}.schritte i{flex:1;height:4px;border-radius:2px;background:var(--rand)}.schritte i.an{background:var(--akz)}
 .code{font:600 18px/1.5 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;background:var(--fl2);border:1px dashed var(--rand);border-radius:8px;padding:12px;text-align:center;word-break:break-all;user-select:all}
 .code.klein{font-size:12px;letter-spacing:0;font-weight:400;text-align:left}
-.logo{display:flex;align-items:center;gap:10px;margin-bottom:14px}.logo b{font-size:18px}
-.logo svg{width:34px;height:34px}
+.logo{display:flex;justify-content:center;margin-bottom:16px}
+.logo img{display:block;width:230px;max-width:100%;height:auto;background:#fff;border-radius:12px;padding:6px}
+.logo.klein{margin:0 0 10px}.logo.klein img{width:170px;padding:4px}
 
 /* Haupt */
 .rahmen{display:grid;grid-template-columns:220px 1fr;height:100%}

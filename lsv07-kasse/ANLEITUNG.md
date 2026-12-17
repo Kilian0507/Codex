@@ -14,7 +14,7 @@ Die App ist nicht bei Apple oder Microsoft registriert. Darum warnt der
 Computer beim **ersten** Start einmal. Das ist normal.
 
 ### Windows
-1. `LSV07-Kasse-Setup-1.0.2.exe` starten.
+1. `LSV07-Kasse-Setup-1.1.0.exe` starten.
 2. Falls „Der Computer wurde durch Windows geschützt“ erscheint:
    **Weitere Informationen** → **Trotzdem ausführen**.
 3. Installieren. Administratorrechte sind nicht nötig.
@@ -35,10 +35,13 @@ Computer beim **ersten** Start einmal. Das ist normal.
 4. Für den Doppelklick: Rechtsklick auf eine `.lsv07kasse`-Datei →
    *Informationen* → *Öffnen mit:* **LSV07 Kasse** → **Alle ändern …**.
 
+Export-Dateien (`.lsv07kasse`) zeigen unter Windows und Mac das blaue
+LSV-Ordner-Symbol. (Unter Linux erscheint das Standard-Symbol.)
+
 ### Linux
-* **Debian/Ubuntu**: `sudo apt install ./LSV07-Kasse-1.0.2.deb`. Der
+* **Debian/Ubuntu**: `sudo apt install ./LSV07-Kasse-1.1.0.deb`. Der
   Doppelklick auf `.lsv07kasse` ist danach eingerichtet.
-* **Andere**: `LSV07-Kasse-1.0.2.AppImage` ausführbar machen
+* **Andere**: `LSV07-Kasse-1.1.0.AppImage` ausführbar machen
   (`chmod +x`) und starten.
 
 ---
@@ -60,7 +63,13 @@ Computer beim **ersten** Start einmal. Das ist normal.
      (z. B. Vereinsordner, Tresor). Danach die PDF-Datei löschen.
    * Nicht fotografieren und nicht mailen.
    * Zur Kontrolle fragt die App die letzten fünf Zeichen ab.
-5. **App-Schlüssel** kopieren und im internen Bereich unter *Kassenwart →
+5. **Speicherort für die Sicherung** wählen — am besten nicht derselbe
+   Datenträger wie die App: USB-Stick, Netzlaufwerk oder ein Cloud-Ordner
+   (OneDrive, Dropbox …). Dorthin legt die App ab jetzt **automatisch** eine
+   Sicherung: vor jedem Sperren und vor dem Beenden. Es liegt dort immer nur
+   die **neueste** (`LSV07-Kasse-Sicherung.lsv07sicherung`); die ältere
+   wird ersetzt. Die Datei ist verschlüsselt.
+6. **App-Schlüssel** kopieren und im internen Bereich unter *Kassenwart →
    Kassen-App → „Computer mit der Kassen-App“* mit einem Namen hinterlegen
    (z. B. „Laptop Kassenwart“).
    * Der interne Bereich braucht dafür einen Tresor-Schlüssel außerhalb der
@@ -167,16 +176,23 @@ der Zahlung. Entfernen geht nur, solange der Vorgang offen ist.
 
 * **Sperre**: nach 10 Minuten ohne Bedienung (einstellbar), beim Sperren des
   Bildschirms und im Ruhezustand. Zum Öffnen: Passwort.
-* **Sicherung**: *Einstellungen → Sicherung erstellen*. Die Datei
-  (`.lsv07sicherung`) ist verschlüsselt. Regelmäßig z. B. auf einen
-  USB-Stick legen.
+* **Automatische Sicherung**: vor jedem Sperren (Knopf, nach Zeit,
+  Bildschirmsperre, Ruhezustand) und vor dem Beenden — in den bei der
+  Einrichtung gewählten Ordner, immer nur die neueste, verschlüsselt.
+  * Ordner ändern, „Jetzt sichern“ und die Zeit der letzten Sicherung:
+    *Einstellungen → Automatische Sicherung*.
+  * Ist der Ordner nicht erreichbar (USB-Stick fehlt), sperrt die App
+    trotzdem und meldet es. Beim Beenden fragt sie „Nicht beenden / Trotzdem
+    beenden“.
+  * Eine **zusätzliche** Sicherung an einen anderen Ort: *Einstellungen →
+    Zusätzliche Sicherung woanders…*.
 * **Passwort vergessen**: Im Sperrbildschirm *Passwort vergessen?* →
   Notfallcode + neues Passwort.
 * **Neuer Computer / Festplatte kaputt**: App installieren → **Sicherung
   wiederherstellen** → mit Passwort oder Notfallcode öffnen. Der App-Schlüssel
   zieht mit um. Er muss im internen Bereich nicht neu hinterlegt werden.
 * **Notfallcode verloren oder gesehen**: *Einstellungen → Neuer
-  Notfallcode*. Danach eine neue Sicherung erstellen (alte Sicherungen
+  Notfallcode*. Die nächste automatische Sicherung trägt ihn schon (ältere Sicherungen
   öffnen weiter mit dem alten Code).
 * **Computer weg (verloren, verkauft)**: im internen Bereich den Computer
   **entfernen**. Neue Exporte kann er dann nicht mehr öffnen.

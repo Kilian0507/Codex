@@ -95,6 +95,7 @@ app.on('web-contents-created', (e, wc) => {
 function fensterAuf() {
   fenster = new BrowserWindow({
     width: 1180, height: 820, minWidth: 760, minHeight: 560, show: false, title: 'LSV07 Kasse',
+    icon: path.join(__dirname, '..', 'ui', 'icon.png'),
     backgroundColor: '#f6f7f9',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -103,6 +104,7 @@ function fensterAuf() {
   });
   fenster.loadFile(UI);
   fenster.once('ready-to-show', () => fenster.show());
+  fenster.on('close', (e) => { if (!vorDemBeenden()) { e.preventDefault(); return; } darfBeenden = true; });
   fenster.on('closed', () => { fenster = null; });
 }
 
@@ -128,11 +130,56 @@ async function ablageLeeren() {
   // readText ist je nach Electron-Version Text oder Promise — await deckt beides ab
   if ((await clipboard.readText()) === k) { await clipboard.writeText(''); clipboard.clear(); }
 }
+// ── Automatische Sicherung ─────────────────────────────────────────────
+const AUTO_NAME = 'LSV07-Kasse-Sicherung.lsv07sicherung';
+let letzteAuto = null;            // { ok, am, pfad } oder { ok:false, am, fehler }
+/**
+ * Vor dem Sperren und vor dem Beenden: neueste Sicherung in den gewählten
+ * Ordner (ersetzt die ältere). Ohne Änderung seit der letzten Sicherung
+ * und mit vorhandener Datei wird nicht neu geschrieben.
+ */
+function autoSichern(erzwingen) {
+  if (!tresor || !tresor.offen()) return { ok: true, nichts: true };
+  const ordner = (tresor.daten().einstellungen || {}).sicherung_ordner;
+  if (!ordner) return (letzteAuto = { ok: false, am: Date.now(), fehler: 'Es ist noch kein Speicherort für die automatische Sicherung festgelegt (Einstellungen).' });
+  if (!erzwingen && !tresor.geaendert && fs.existsSync(path.join(ordner, AUTO_NAME))) return { ok: true, nichts: true };
+  try { return (letzteAuto = { ok: true, am: Date.now(), pfad: tresor.sicherungSchreiben(ordner, AUTO_NAME) }); }
+  catch (e) { return (letzteAuto = { ok: false, am: Date.now(), fehler: e.message }); }
+}
+function ordnerPruefen(ordner) {
+  let st;
+  try { st = fs.statSync(ordner); } catch (e) { throw new TresorFehler('Der Ordner ist nicht erreichbar.'); }
+  if (!st.isDirectory()) throw new TresorFehler('Das ist kein Ordner.');
+  const innen = path.relative(app.getPath('userData'), ordner);
+  if (!innen.startsWith('..') && !path.isAbsolute(innen)) throw new TresorFehler('Bitte einen Ordner außerhalb der App-Daten wählen (z. B. USB-Stick, Dokumente oder ein Cloud-Ordner).');
+  const probe = path.join(ordner, '.lsv07kasse-probe-' + crypto.randomBytes(4).toString('hex'));
+  try { fs.writeFileSync(probe, 'x'); fs.unlinkSync(probe); } catch (e) { throw new TresorFehler('In diesen Ordner darf die App nicht schreiben.'); }
+}
+
 function sperren(grund) {
   for (const w of belegFenster) if (!w.isDestroyed()) w.close();
   ansichten.clear();
   ablageLeeren().catch(() => {});
-  if (tresor && tresor.offen()) { tresor.sperren(); senden('gesperrt', grund || ''); }
+  if (tresor && tresor.offen()) {
+    const sich = autoSichern(false);        // erst sichern, dann sperren
+    tresor.sperren();
+    senden('gesperrt', { grund: grund || '', sicherung: sich.nichts ? null : { ok: sich.ok, fehler: sich.fehler || null } });
+  }
+}
+
+/* Vor dem Beenden: sichern. Klappt das nicht, fragen (z. B. USB-Stick fehlt). */
+let darfBeenden = false;
+function vorDemBeenden() {
+  if (darfBeenden) return true;
+  const r = autoSichern(false);
+  if (r.ok) return true;
+  if (TEST) return true;
+  const wahl = dialog.showMessageBoxSync(fenster && !fenster.isDestroyed() ? fenster : undefined, {
+    type: 'warning', buttons: ['Nicht beenden', 'Trotzdem beenden'], defaultId: 0, cancelId: 0, title: 'Sicherung',
+    message: 'Die automatische Sicherung konnte nicht geschrieben werden.',
+    detail: r.fehler + '\n\nZum Beispiel den USB-Stick einstecken und erneut beenden, oder in den Einstellungen einen anderen Speicherort wählen.',
+  });
+  return wahl === 1;
 }
 setInterval(() => {
   if (!tresor || !tresor.offen()) return;
@@ -186,6 +233,11 @@ async function speicherOrt(vorschlag, filter) {
   return r.canceled ? null : r.filePath;
 }
 /** Öffnen-Dialog (im Test: Liste aus Umgebungsdatei). */
+async function ordnerWaehlen() {
+  if (TEST && process.env.LSV07KASSE_EINGABE) return (await oeffnenOrt([], false))[0] || null;
+  const r = await dialog.showOpenDialog(fenster, { title: 'Speicherort für die Sicherung', properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+}
 async function oeffnenOrt(filter, mehrere) {
   if (TEST && process.env.LSV07KASSE_EINGABE) {
     const liste = JSON.parse(fs.readFileSync(process.env.LSV07KASSE_EINGABE, 'utf8'));
@@ -204,7 +256,8 @@ const AUFRUFE = {
     const s = tresor.offen() ? tresor.daten() : null;
     return { existiert: ex, offen: tresor.offen(), eingerichtet: !!(s && s.einrichtung), version: app.getVersion(), plattform: process.platform,
       app_code: s && s.einrichtung ? s.einrichtung.app_code : null, app_fp: s && s.einrichtung ? s.einrichtung.app_fp : null,
-      verein_fp: s && s.einrichtung ? s.einrichtung.verein_fp : null, sperre_min: s ? s.einstellungen.sperre_min : null, wartend: wartend.length };
+      verein_fp: s && s.einrichtung ? s.einrichtung.verein_fp : null, sperre_min: s ? s.einstellungen.sperre_min : null, wartend: wartend.length,
+      sicherung_ordner: s ? (s.einstellungen.sicherung_ordner || null) : null };
   },
   async einrichten({ passwort, verein }) {
     // Erst den Code prüfen, dann den Tresor anlegen — kein halber Zustand
@@ -346,6 +399,26 @@ const AUFRUFE = {
     tresor.sicherungEinspielen(fs.readFileSync(p));
     return true;
   },
+  async sicherungOrdnerWaehlen() {
+    const s = offen();
+    const ordner = await ordnerWaehlen();
+    if (!ordner) return null;
+    ordnerPruefen(ordner);
+    const vorher = s.einstellungen.sicherung_ordner || null;
+    s.einstellungen.sicherung_ordner = ordner;
+    s.protokoll.push({ am: new Date().toISOString(), was: 'Speicherort der automatischen Sicherung: ' + ordner + (vorher ? ' (vorher ' + vorher + ')' : ''), ref: '' });
+    speichern();
+    const r = autoSichern(true);
+    if (r.pfad) geschrieben.add(path.resolve(r.pfad));
+    return { ordner, sicherung: r };
+  },
+  sicherungStatus() {
+    const s = offen(); const ordner = s.einstellungen.sicherung_ordner || null;
+    let datei = null;
+    if (ordner) { try { const st = fs.statSync(path.join(ordner, AUTO_NAME)); datei = { pfad: path.join(ordner, AUTO_NAME), am: st.mtime.toISOString(), groesse: st.size }; geschrieben.add(path.resolve(datei.pfad)); } catch (e) { datei = null; } }
+    return { ordner, datei, letzte: letzteAuto, name: AUTO_NAME };
+  },
+  sicherungJetzt() { offen(); const r = autoSichern(true); if (!r.ok) throw new TresorFehler(r.fehler); if (r.pfad) geschrieben.add(path.resolve(r.pfad)); return r; },
   async kopieren({ text }) {
     // Zwischenablage wird beim Sperren und nach 2 Minuten wieder geleert (falls unverändert)
     offen();
@@ -390,4 +463,8 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (!fenster) fensterAuf(); });
 });
 app.on('window-all-closed', () => { if (tresor) tresor.sperren(); app.quit(); });
-app.on('before-quit', () => { ablageLeeren().catch(() => {}); if (tresor) tresor.sperren(); });
+app.on('before-quit', (e) => {
+  if (!vorDemBeenden()) { e.preventDefault(); return; }
+  darfBeenden = true;
+  ablageLeeren().catch(() => {}); if (tresor) tresor.sperren();
+});

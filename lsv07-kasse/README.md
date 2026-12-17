@@ -22,6 +22,12 @@ Ausgabe auf die neueste stabile Version heben, weil die App fremde PDFs und
 Fotos öffnet); Krypto nur aus Node/BoringSSL.
 
 ## Versionen
+* **1.1.0** — Automatische Sicherung: Speicherort bei der Einrichtung
+  (Einstellungen änderbar, nicht in den App-Daten), vor jedem Sperren und vor
+  dem Beenden, immer nur die neueste (atomar ersetzt), verschlüsselt; ohne
+  erreichbaren Ordner Meldung bzw. Rückfrage beim Beenden. Neues Logo
+  (Finanzabteilung) als App-Symbol, in der App und auf den PDFs; Ordner-Logo
+  als Symbol der Export-Dateien (Windows, Mac).
 * **1.0.2** — Stornierte endgültig löschen (samt Belegen, Vermerk im
   Protokoll); eigene Ansicht „Storniert“; dieselbe Export-Datei lässt sich
   erneut einlesen (bringt endgültig Gelöschtes zurück, Storniertes bleibt

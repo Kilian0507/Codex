@@ -5,6 +5,11 @@
  */
 const { eur, ART_NAME, BEREICH_NAME } = require('./daten');
 const qr = require('./qr');
+const fs = require('fs');
+const path = require('path');
+/* Logo der Finanzabteilung auf jedem Blatt (eingebettet, lädt nichts nach) */
+const LOGO = (() => { try { return 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'ui', 'logo.png')).toString('base64'); } catch (e) { return ''; } })();
+const logoImg = (h) => (LOGO ? `<img src="${LOGO}" alt="" style="height:${h}mm;display:block">` : '');
 
 const h = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const de = (d) => (d && /^\d{4}-\d\d-\d\d/.test(d) ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '');
@@ -51,7 +56,7 @@ function blatt(v, verein) {
   const status = v.status === 'bezahlt' ? `<span class="stempel">BEZAHLT ${de(v.bezahlt_am)}</span>` : v.status === 'storniert' ? '<span class="stempel" style="color:#b91c1c;border-color:#b91c1c">STORNIERT</span>' : '<span class="k">offen</span>';
   const titel = (ART_NAME[v.art] || '') + (a ? (a.art === 'sonder' ? ` ${a.jahr}` : ` ${BEREICH_NAME[a.bereich] || ''} ${a.quartal}/${a.jahr}`) : '');
   return seite(`${v.nummer || v.id} ${v.empfaenger}`, `
-<div class="kopf"><div><h1>${h(titel)}</h1><div class="k">${h(verein || '')} · Vorgang ${h(v.id)}${v.nummer ? ' · Belegnummer <b>' + h(v.nummer) + '</b>' : ''}</div></div><div>${status}</div></div>
+<div class="kopf"><div style="display:flex;gap:5mm;align-items:center">${logoImg(16)}<div><h1>${h(titel)}</h1><div class="k">${h(verein || '')} · Vorgang ${h(v.id)}${v.nummer ? ' · Belegnummer <b>' + h(v.nummer) + '</b>' : ''}</div></div></div><div>${status}</div></div>
 <div class="box"><table><tbody>
 <tr><td class="k">Empfänger</td><td><b>${h(v.empfaenger)}</b></td></tr>
 <tr><td class="k">IBAN</td><td class="mono">${h(qr.ibanLesbar(v.iban))}${v.bic ? ' · BIC ' + h(v.bic) : ''}</td></tr>
@@ -70,7 +75,7 @@ function jahresliste(jahr, liste, verein) {
   const nachArt = {};
   for (const v of liste) nachArt[v.art] = (nachArt[v.art] || 0) + v.betrag;
   return seite(`Kassenbuch ${jahr}`, `
-<div class="kopf"><div><h1>Auszahlungen ${h(jahr)}</h1><div class="k">${h(verein || '')}</div></div><div class="r"><b>${eur(summe)}</b><br><span class="k">${liste.length} Zahlungen</span></div></div>
+<div class="kopf"><div style="display:flex;gap:5mm;align-items:center">${logoImg(16)}<div><h1>Auszahlungen ${h(jahr)}</h1><div class="k">${h(verein || '')}</div></div></div><div class="r"><b>${eur(summe)}</b><br><span class="k">${liste.length} Zahlungen</span></div></div>
 <table><tbody>${Object.entries(nachArt).map(([k, s]) => `<tr><td>${h(ART_NAME[k] || k)}</td><td class="r">${eur(s)}</td></tr>`).join('')}</tbody></table>
 <table><thead><tr><th>Beleg-Nr.</th><th>Bezahlt</th><th>Art</th><th>Empfänger</th><th>Zweck</th><th class="r">Betrag</th></tr></thead><tbody>
 ${liste.map((v) => `<tr><td class="mono">${h(v.nummer)}</td><td>${de(v.bezahlt_am)}</td><td>${h(ART_NAME[v.art])}</td><td>${h(v.empfaenger)}</td><td>${h(v.zweck)}</td><td class="r">${eur(v.betrag)}</td></tr>`).join('')}
@@ -80,7 +85,7 @@ ${liste.map((v) => `<tr><td class="mono">${h(v.nummer)}</td><td>${de(v.bezahlt_a
 
 function notfallblatt(code, appFp, vereinFp) {
   return seite('Notfallcode Kassen-App', `
-<h1>Notfallcode der LSV07 Kassen-App</h1>
+${logoImg(20)}<h1 style="margin-top:4mm">Notfallcode der LSV07 Kassen-App</h1>
 <p>Mit diesem Code lässt sich die Kassen-App öffnen, wenn das Passwort vergessen ist, und eine Sicherung auf einem neuen Computer wiederherstellen.</p>
 <div class="box" style="font:20pt/1.6 Menlo,Consolas,monospace;text-align:center;letter-spacing:1mm">${h(code)}</div>
 <p><b>Sicher aufbewahren</b> (z. B. im Vereinstresor oder bei der Vorstandsunterlagen-Mappe). Nicht fotografieren, nicht per E-Mail verschicken.

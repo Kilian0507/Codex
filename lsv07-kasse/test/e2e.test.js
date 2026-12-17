@@ -17,6 +17,9 @@ const abr = (id, name, iban, gesamt, extra = {}) => ({ id, art: 'quartal', berei
   eingereicht_am: '2026-10-01', genehmigt_am: '2026-10-05 10:00:00', kommentar: '', ...extra });
 const BASIS = fs.mkdtempSync(path.join(require('os').tmpdir(), 'e2e-'));
 const DATEN = path.join(BASIS, 'daten'), AUS = path.join(BASIS, 'aus'), EIN = path.join(BASIS, 'ein.json');
+const STICK = path.join(BASIS, 'usb-stick');   // Speicherort der automatischen Sicherung
+fs.mkdirSync(STICK);
+const AUTO = path.join(STICK, 'LSV07-Kasse-Sicherung.lsv07sicherung');
 fs.mkdirSync(AUS);
 const env = { ...process.env, NODE_OPTIONS: '', LSV07KASSE_TEST: '1', LSV07KASSE_DATEN: DATEN, LSV07KASSE_AUSGABE: AUS, LSV07KASSE_EINGABE: EIN };
 const eingabe = (liste) => fs.writeFileSync(EIN, JSON.stringify(liste));
@@ -61,6 +64,13 @@ async function qrLesen(p) {
     await p.locator('input.mono').fill('XXXXX'); await klick(p, 'Weiter');
     zus(/stimmen nicht/.test(await p.locator('#hinweis').innerText()), 'Falsche Kontrolle abgelehnt');
     await p.locator('input.mono').fill(nc.slice(-5).toLowerCase()); await klick(p, 'Weiter');
+    zus(await p.getByRole('heading', { name: 'Speicherort für die Sicherung' }).isVisible() && await p.getByRole('button', { name: 'Weiter' }).isDisabled(), 'Schritt Speicherort: ohne Ordner kein Weiter');
+    eingabe([[DATEN]]); await klick(p, 'Ordner wählen…'); await W(800);
+    zus(/außerhalb der App-Daten/.test(await p.locator('#hinweis').innerText()), 'Ordner in den App-Daten abgelehnt');
+    eingabe([[STICK]]); await klick(p, 'Ordner wählen…'); await W(1200);
+    zus(/erste Sicherung geschrieben/.test(await p.locator('.gutbox').innerText().catch(() => '')) && fs.existsSync(AUTO), 'Ordner gewählt, erste Sicherung liegt dort');
+    zus(!fs.readFileSync(AUTO).includes('KASSE1'), 'Sicherung verschlüsselt');
+    await klick(p, 'Weiter');
     const appCode = (await p.locator('#appcode').innerText()).trim();
     zus(/^KASSE1:[A-Za-z0-9_-]{43}:[0-9a-f]{6}$/.test(appCode), 'App-Schlüssel angezeigt');
     await klick(p, 'Kopieren');
@@ -196,11 +206,16 @@ async function qrLesen(p) {
 
     console.log('— Sicherung + Sperre —');
     await p.locator('nav button', { hasText: 'Einstellungen' }).click(); await W(600);
-    await klick(p, 'Sicherung erstellen'); await W(1000);
+    zus((await p.locator('#sicherung-karte').innerText()).includes(STICK), 'Einstellungen zeigen den Speicherort');
+    await klick(p, 'Zusätzliche Sicherung woanders…'); await W(1000);
     const sich = fs.readdirSync(AUS).find((x) => x.endsWith('.lsv07sicherung'));
-    zus(!!sich, 'Sicherung erstellt');
-    await p.locator('nav button', { hasText: 'Sperren' }).click(); await W(600);
+    zus(!!sich, 'Zusätzliche Sicherung erstellt');
+    const vorSperre = fs.statSync(AUTO).mtimeMs;
+    await W(1100);
+    await p.locator('nav button', { hasText: 'Sperren' }).click(); await W(900);
     zus(await p.locator('#pw').isVisible(), 'Gesperrt');
+    zus(fs.statSync(AUTO).mtimeMs > vorSperre && fs.readdirSync(STICK).length === 1, 'Vor dem Sperren gesichert, nur die neueste Datei im Ordner');
+    zus(/Gesichert/.test(await p.locator('.karte').innerText()), 'Sperrbildschirm meldet „Gesichert“');
     const ablage = await A.a.evaluate(({ clipboard }) => clipboard.readText()); zus(ablage === '', 'Sperren leert (war: ' + JSON.stringify(ablage) + ')  die kopierte IBAN aus der Zwischenablage');
     zus(A.a.windows().filter((w) => w.url().startsWith('beleg://')).length === 0, 'Sperren schließt PDF-Fenster');
     zus(!(await p.locator('body').innerText()).includes('Anna'), 'Gesperrt: keine Daten sichtbar');
@@ -235,6 +250,18 @@ async function qrLesen(p) {
 
     console.log('— Wiederherstellen auf „neuem Computer“ —');
     const D2 = path.join(BASIS, 'daten2');
+    // Beim Beenden gesichert? (letzte Änderung: A4 aus der Doppelklick-Datei)
+    const ausAuto = fs.mkdtempSync(path.join(BASIS, 'auto-')); const tAuto = new (require('../src/tresor').Tresor)(ausAuto);
+    tAuto.sicherungEinspielen(fs.readFileSync(AUTO)); await tAuto.entsperren('Neues-Passwort-99');
+    zus(tAuto.daten().vorgaenge.some((v) => v.id === 'A4'), 'Automatische Sicherung beim Beenden enthält den letzten Stand');
+    // USB-Stick „abgezogen“: Sperren klappt trotzdem, mit Fehlermeldung
+    fs.renameSync(STICK, STICK + '-weg');
+    A = await starten(); p = A.p;
+    await p.locator('#pw').fill('Neues-Passwort-99'); await klick(p, 'Öffnen'); await W(800);
+    await p.locator('nav button', { hasText: 'Sperren' }).click(); await W(900);
+    zus(await p.locator('#pw').isVisible() && /Sicherung ist fehlgeschlagen.*nicht erreichbar/.test(await p.locator('.karte').innerText()), 'Ohne Stick: gesperrt, mit klarer Fehlermeldung');
+    await A.a.close(); fs.renameSync(STICK + '-weg', STICK);
+
     env.LSV07KASSE_DATEN = D2;
     A = await starten(); p = A.p;
     eingabe([[path.join(AUS, sich)]]); await klick(p, 'Sicherung wiederherstellen'); await W(1500);

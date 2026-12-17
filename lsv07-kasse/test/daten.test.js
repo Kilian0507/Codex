@@ -139,7 +139,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
   zus(html.includes("default-src 'none'"), 'Blatt lädt nichts nach');
   const boese = { ...D.finde(s, 'A2'), abrechnung: { ...D.finde(s, 'A2').abrechnung, posten: { training: [], sonder: [], wettkampf: [{ datum: '2026-01-01', name: 'x', abschnitte: '<img src=x>', betrag: 1 }], km: [{ datum: '2026-01-01', beschreibung: 'y', km: '<b>1</b>', tage: '<i>2</i>', betrag: 1 }] } } };
   const hb = B.blatt(boese, 'LSV 07');
-  zus(!/<img|<b>1|<i>2/.test(hb), 'Zahlenfelder im Blatt nie als HTML');
+  zus(!/<img src=x|<b>1|<i>2/.test(hb) && hb.includes('data:image/png;base64'), 'Zahlenfelder im Blatt nie als HTML (Logo ist drin)');
   const c = B.jahresCsv([{ ...D.finde(s, 'A1'), empfaenger: '=HYPERLINK("x")' }]);
   zus(c.includes(`"'=HYPERLINK(""x"")"`), 'CSV ohne Formel-Einschleusung');
   t.speichern(); t.sperren(); await t.entsperren('Rote-Rosen-duften-123');

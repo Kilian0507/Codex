@@ -40,9 +40,8 @@
   }
   function knopf(text, fn, cls) { const b = el('button', { class: 'knopf ' + (cls || ''), type: 'button', text }); b.addEventListener('click', beschaeftigt(b, fn)); return b; }
   function feld(label, input, hilfe) { return el('label', { class: 'feld' }, el('span', { text: label }), input, hilfe ? el('small', { class: 'leise', text: hilfe }) : null); }
-  function logo() {
-    const s = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1f5fd6"/><path d="M8 11h16v12H8z" fill="none" stroke="#fff" stroke-width="2"/><path d="M8 15h16" stroke="#fff" stroke-width="2"/><circle cx="20" cy="19.5" r="1.6" fill="#fff"/></svg>', 'image/svg+xml').documentElement;
-    return el('div', { class: 'logo' }, document.importNode(s, true), el('b', { text: 'LSV07 Kasse' }));
+  function logo(klein) {
+    return el('div', { class: 'logo' + (klein ? ' klein' : '') }, el('img', { src: 'logo.png', alt: 'LSV Finanzabteilung' }));
   }
   function svgKnoten(text) {
     const d = new DOMParser().parseFromString(text, 'image/svg+xml');
@@ -116,7 +115,7 @@
       einrichtenVerein(p1.value);
     }, 'haupt');
     p2.addEventListener('keydown', (e) => { if (e.key === 'Enter') weiter.click(); });
-    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(1, 4),
+    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(1, 5),
       el('h1', { text: 'Passwort festlegen' }),
       el('p', { class: 'leise', text: 'Damit wird die Kasse beim Start geöffnet. Mindestens 10 Zeichen — ein Satz aus mehreren Wörtern ist gut zu merken und sicher.' }),
       feld('Passwort', p1), feld('Passwort wiederholen', p2),
@@ -131,7 +130,7 @@
       const f = await fingerabdruck(code.value, 'VEREIN1');
       fp.textContent = f ? 'Fingerabdruck: ' + f + ' — muss genauso im internen Bereich stehen.' : (code.value.trim() ? 'Das sieht noch nicht wie ein vollständiger Prüfschlüssel aus.' : ' ');
     });
-    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(2, 4),
+    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(2, 5),
       el('h1', { text: 'Prüfschlüssel des Vereins' }),
       el('p', { text: 'Im internen Bereich unter Abrechnung → Kassenwart → Kassen-App steht der Prüfschlüssel. Kopieren und hier einfügen. Daran erkennt die App, dass eine Datei wirklich vom Verein kommt und nicht verändert wurde.' }),
       feld('Prüfschlüssel', code), fp,
@@ -145,7 +144,7 @@
   }
   function einrichtenNotfall(r) {
     const letzte = el('input', { maxlength: 5, class: 'mono', style: 'width:120px;text-transform:uppercase' });
-    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(3, 4),
+    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(3, 5),
       el('h1', { text: 'Notfallcode' }),
       el('p', { text: 'Mit diesem Code kommt man an die Kasse, wenn das Passwort vergessen ist — und auf einem neuen Computer an die Sicherung. Er wird nur jetzt angezeigt.' }),
       el('div', { class: 'code', id: 'notfallcode', text: r.notfallcode }),
@@ -154,11 +153,28 @@
       el('h3', { text: 'Zur Kontrolle: die letzten fünf Zeichen des Codes' }), letzte,
       el('div', { class: 'zeile', style: 'margin-top:14px' }, knopf('Weiter', async () => {
         if (letzte.value.trim().toUpperCase() !== r.notfallcode.slice(-5)) throw new Error('Die letzten fünf Zeichen stimmen nicht. Bitte den Code aufschreiben bzw. drucken.');
-        einrichtenApp(r);
+        einrichtenSicherung(r);
       }, 'haupt')))));
   }
+  function einrichtenSicherung(r) {
+    const stand = el('div', { class: 'leise', text: 'Noch kein Ordner gewählt.' });
+    const weiter = knopf('Weiter', async () => einrichtenApp(r), 'haupt');
+    weiter.disabled = true;
+    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(4, 5),
+      el('h1', { text: 'Speicherort für die Sicherung' }),
+      el('p', { text: 'Hierhin legt die App automatisch eine Sicherung — jedes Mal vor dem Sperren und vor dem Beenden. Es liegt dort immer nur die neueste; die ältere wird ersetzt. Die Sicherung ist verschlüsselt.' }),
+      el('p', { class: 'leise', text: 'Am besten nicht auf demselben Datenträger wie die App: z. B. ein USB-Stick, ein Netzlaufwerk oder ein Cloud-Ordner (OneDrive, Dropbox …). Öffnen lässt sie sich nur mit Passwort oder Notfallcode.' }),
+      el('div', { class: 'zeile' }, knopf('Ordner wählen…', async () => {
+        const x = await ruf('sicherungOrdnerWaehlen');
+        if (!x) return;
+        stand.textContent = x.ordner + (x.sicherung && x.sicherung.ok ? ' — erste Sicherung geschrieben.' : ' — Sicherung fehlgeschlagen: ' + ((x.sicherung && x.sicherung.fehler) || ''));
+        stand.className = x.sicherung && x.sicherung.ok ? 'gutbox' : 'fehler';
+        weiter.disabled = !(x.sicherung && x.sicherung.ok);
+      })), stand,
+      el('div', { class: 'zeile', style: 'margin-top:14px' }, weiter))));
+  }
   function einrichtenApp(r) {
-    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(4, 4),
+    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(), schritte(5, 5),
       el('h1', { text: 'Diesen Computer im internen Bereich hinterlegen' }),
       el('p', { text: 'Den App-Schlüssel kopieren und im internen Bereich unter Kassenwart → Kassen-App → „Computer mit der Kassen-App“ einfügen. Erst dann sind Export-Dateien für diesen Computer lesbar.' }),
       el('div', { class: 'code klein mono', id: 'appcode', text: r.app_code }),
@@ -168,13 +184,17 @@
   }
 
   // ── Sperre ──────────────────────────────────────────────────────────
-  function sperre(meldung) {
+  function sperre(info) {
+    const meldung = info && typeof info === 'object' ? info.grund : info;
+    const sich = info && typeof info === 'object' ? info.sicherung : null;
     const pw = el('input', { type: 'password', autocomplete: 'current-password', id: 'pw' });
     const auf = knopf('Öffnen', async () => { await ruf('entsperren', { passwort: pw.value }); pw.value = ''; haupt(); }, 'haupt');
     pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') auf.click(); });
     const texte = { zeit: 'Nach längerer Pause gesperrt.', bildschirm: 'Gesperrt, weil der Bildschirm gesperrt wurde.', ruhezustand: 'Gesperrt (Ruhezustand).' };
     setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(),
       meldung && texte[meldung] ? el('div', { class: 'warn', text: texte[meldung] }) : null,
+      sich && !sich.ok ? el('div', { class: 'fehler', text: 'Die automatische Sicherung ist fehlgeschlagen: ' + (sich.fehler || '') + ' Nach dem Öffnen unter Einstellungen prüfen.' }) : null,
+      sich && sich.ok ? el('div', { class: 'leise', style: 'margin-bottom:8px', text: '✓ Gesichert.' }) : null,
       feld('Passwort', pw),
       el('div', { class: 'zeile' }, auf, knopf('Passwort vergessen?', async () => notfallFormular())))));
     pw.focus();
@@ -197,7 +217,7 @@
     if (neu) ansicht = neu;
     const u = await ruf('uebersicht');
     const nb = (text, an, fn, zahl) => el('button', { class: an ? 'an' : '', onclick: fn, type: 'button' }, el('span', { text }), zahl != null ? el('span', { class: 'zahl', text: String(zahl) }) : null);
-    const nav = el('nav', null, logo(),
+    const nav = el('nav', null, logo(true),
       nb('Offen', ansicht.art === 'offen', () => haupt({ art: 'offen' }), u.offen.length),
       el('div', { class: 'grp', text: 'Archiv' }),
       u.jahre.length ? u.jahre.map((j) => nb(String(j.jahr), ansicht.art === 'jahr' && ansicht.jahr === j.jahr, () => haupt({ art: 'jahr', jahr: j.jahr }), j.anzahl)) : el('div', { class: 'leise', style: 'padding:4px 10px', text: 'noch leer' }),
@@ -205,8 +225,12 @@
       u.storniert ? nb('Storniert', ansicht.art === 'storniert', () => haupt({ art: 'storniert' }), u.storniert) : null,
       nb('Protokoll', ansicht.art === 'protokoll', () => haupt({ art: 'protokoll' })),
       nb('Einstellungen', ansicht.art === 'einst', () => haupt({ art: 'einst' })),
-      el('div', { class: 'unten' }, nb('Sperren', false, async () => { await ruf('sperren'); sperre(); })));
+      el('div', { class: 'unten' }, nb('Sperren', false, async () => { await ruf('sperren'); })));
     const main = el('main');
+    const st = await ruf('status');
+    if (!st.sicherung_ordner) main.append(el('div', { class: 'warn', style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
+      el('span', { style: 'flex:1', text: 'Für die automatische Sicherung ist noch kein Speicherort festgelegt. Bis dahin wird beim Sperren und Beenden nicht gesichert.' }),
+      knopf('Speicherort wählen…', async () => { const x = await ruf('sicherungOrdnerWaehlen'); if (x) { hinweis(x.sicherung.ok ? 'Gesichert nach ' + x.ordner : x.sicherung.fehler, !x.sicherung.ok); haupt(); } }, 'haupt')));
     setze(el('div', { class: 'rahmen' }, nav, main), el('div', { class: 'ziehen', text: 'Hier loslassen: Export-Datei einlesen oder Rechnung erfassen' }));
     if (ansicht.art === 'offen') offenAnsicht(main, u);
     else if (ansicht.art === 'jahr') await jahrAnsicht(main, ansicht.jahr);
@@ -293,9 +317,20 @@
         el('div', { class: 'code klein mono', text: s.app_code }),
         el('p', { class: 'leise', text: 'Fingerabdruck ' + s.app_fp + ' · Prüfschlüssel des Vereins ' + s.verein_fp + ' · Version ' + s.version }),
         knopf('App-Schlüssel kopieren', async () => { await ruf('kopieren', { text: s.app_code }); hinweis('Kopiert.'); })),
-      el('div', { class: 'karte', style: 'margin-top:14px' }, el('h2', { text: 'Sicherung' }),
-        el('p', { text: 'Die Sicherungsdatei enthält alles (verschlüsselt). Auf einem neuen Computer: App installieren → „Sicherung wiederherstellen“ → mit Passwort oder Notfallcode öffnen. Regelmäßig sichern, z. B. auf einen USB-Stick.' }),
-        knopf('Sicherung erstellen', async () => { const r = await ruf('sicherung'); if (r) { hinweis('Sicherung gespeichert.'); await ruf('ordnerZeigen', { pfad: r.pfad }); } }, 'haupt')),
+      await (async () => {
+        const sx = await ruf('sicherungStatus');
+        const zeile = (k, v) => el('div', null, el('span', { class: 'leise', text: k + ': ' }), v);
+        return el('div', { class: 'karte', style: 'margin-top:14px', id: 'sicherung-karte' }, el('h2', { text: 'Automatische Sicherung' }),
+          el('p', { text: 'Vor jedem Sperren und vor dem Beenden legt die App die neueste Sicherung in diesen Ordner; die ältere wird ersetzt. Die Datei ist verschlüsselt (öffnen nur mit Passwort oder Notfallcode). Auf einem neuen Computer: App installieren → „Sicherung wiederherstellen“.' }),
+          zeile('Ordner', el('span', { class: 'mono', text: sx.ordner || '— noch keiner —' })),
+          zeile('Letzte Sicherung', el('span', { text: sx.datei ? zeit(sx.datei.am) + ' (' + Math.max(1, Math.round(sx.datei.groesse / 1024)) + ' KB)' : '— noch keine —' })),
+          sx.letzte && !sx.letzte.ok ? el('div', { class: 'fehler', text: 'Letzter Versuch fehlgeschlagen: ' + sx.letzte.fehler }) : null,
+          el('div', { class: 'zeile', style: 'margin-top:10px' },
+            knopf(sx.ordner ? 'Ordner ändern…' : 'Ordner wählen…', async () => { const x = await ruf('sicherungOrdnerWaehlen'); if (x) { hinweis(x.sicherung.ok ? 'Gesichert.' : x.sicherung.fehler, !x.sicherung.ok); haupt({ art: 'einst' }); } }, sx.ordner ? '' : 'haupt'),
+            sx.ordner ? knopf('Jetzt sichern', async () => { await ruf('sicherungJetzt'); hinweis('Gesichert.'); haupt({ art: 'einst' }); }, 'haupt') : null,
+            sx.datei ? knopf('Im Ordner zeigen', async () => ruf('ordnerZeigen', { pfad: sx.datei.pfad })) : null,
+            knopf('Zusätzliche Sicherung woanders…', async () => { const r = await ruf('sicherung'); if (r) { hinweis('Sicherung gespeichert.'); await ruf('ordnerZeigen', { pfad: r.pfad }); } })));
+      })(),
       el('div', { class: 'karte', style: 'margin-top:14px' }, el('h2', { text: 'Automatisch sperren' }),
         el('div', { class: 'zeile' }, el('span', { text: 'Nach' }), min, el('span', { text: 'Minuten ohne Bedienung' }), knopf('Speichern', async () => { await ruf('einstellungen', { sperre_min: min.value }); hinweis('Gespeichert.'); }))),
       el('div', { class: 'karte', style: 'margin-top:14px' }, el('h2', { text: 'Passwort ändern' }),

@@ -1,7 +1,7 @@
 {
   "name": "lsv07-kasse",
   "productName": "LSV07 Kasse",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Kassen-App des LSV07: Abrechnungen bezahlen, Belege abheften, Archiv nach Jahren. Offline und verschlüsselt.",
   "main": "src/main.js",
   "author": "LSV07",
@@ -46,7 +46,8 @@
         "name": "LSV07 Kassen-Export",
         "description": "Abrechnungen für die LSV07 Kassen-App",
         "mimeType": "application/x-lsv07kasse",
-        "role": "Viewer"
+        "role": "Viewer",
+        "icon": "datei"
       }
     ],
     "linux": {

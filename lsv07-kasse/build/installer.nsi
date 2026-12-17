@@ -47,6 +47,7 @@ Section "Installieren"
   Sleep 1500
   SetOutPath "$INSTDIR"
   File /r "..\dist\win-unpacked\*"
+  File "datei.ico"   ; Symbol der Export-Dateien (.lsv07kasse)
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
 
   CreateShortCut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
@@ -55,7 +56,7 @@ Section "Installieren"
   ; Doppelklick auf .lsv07kasse öffnet die App
   WriteRegStr HKCU "Software\Classes\.lsv07kasse" "" "${KLASSE}"
   WriteRegStr HKCU "Software\Classes\${KLASSE}" "" "LSV07 Kassen-Export"
-  WriteRegStr HKCU "Software\Classes\${KLASSE}\DefaultIcon" "" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "Software\Classes\${KLASSE}\DefaultIcon" "" "$INSTDIR\datei.ico"
   WriteRegStr HKCU "Software\Classes\${KLASSE}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
 
   ; Eintrag in „Apps & Features“

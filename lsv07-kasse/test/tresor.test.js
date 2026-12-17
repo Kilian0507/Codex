@@ -91,6 +91,22 @@ const wirft = async (fn, re) => { try { await fn(); return false; } catch (e) { 
   for (let i = 0; i < 4; i++) await wirft(() => t.entsperren('falsch-falsch-' + i));
   const tb = Date.now(); await wirft(() => t.entsperren('falsch-falsch-x'));
   zus(Date.now() - tb > 1900, '5. Fehlversuch wartet (' + (Date.now() - tb) + ' ms)');
+  // ── Automatische Sicherung: immer nur die neueste, verschlüsselt ──
+  const d6 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tr6-')), ziel6 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ziel6-'));
+  const t6 = new Tresor(d6); await t6.einrichten('Gruene-Wiese-hinterm-Haus', { n: 1, iban: 'DE89370400440532013000' });
+  zus(t6.geaendert === true, 'Nach Einrichten: Änderung vermerkt');
+  const p6 = t6.sicherungSchreiben(ziel6, 'LSV07-Kasse-Sicherung.lsv07sicherung');
+  zus(t6.geaendert === false && fs.existsSync(p6) && !fs.readFileSync(p6).includes('DE89'), 'Sicherung geschrieben, verschlüsselt');
+  const alt6 = fs.readFileSync(p6);
+  t6.daten().n = 2; t6.speichern(); zus(t6.geaendert === true, 'Speichern vermerkt Änderung');
+  t6.sicherungSchreiben(ziel6, 'LSV07-Kasse-Sicherung.lsv07sicherung');
+  zus(fs.readdirSync(ziel6).length === 1 && !fs.readFileSync(p6).equals(alt6), 'Neueste ersetzt die ältere (nur eine Datei im Ordner)');
+  const d7 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tr7-')); const t7 = new Tresor(d7); t7.sicherungEinspielen(fs.readFileSync(p6));
+  await t7.entsperren('Gruene-Wiese-hinterm-Haus'); zus(t7.daten().n === 2, 'Automatische Sicherung lässt sich wiederherstellen (neuester Stand)');
+  zus(await wirft(() => t6.sicherungSchreiben(path.join(ziel6, 'gibt-es-nicht'), 'x.lsv07sicherung'), /nicht erreichbar/) && t6.geaendert === false, 'Fehlender Ordner (USB-Stick weg): klare Meldung');
+  t6.sperren(); zus(await wirft(() => t6.sicherungSchreiben(ziel6, 'y')), 'Gesperrt: keine Sicherung');
+  for (const x of [d6, ziel6, d7]) fs.rmSync(x, { recursive: true, force: true });
+
   // ── Alles löschen ──
   const d5 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tr5-')); const t5 = new Tresor(d5);
   await t5.einrichten('Blaue-Wolken-ziehen-5', { x: 1 }); const bid = crypto.randomUUID(); t5.belegSpeichern(bid, Buffer.from('%PDF-'));

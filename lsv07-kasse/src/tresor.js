@@ -157,6 +157,7 @@ class Tresor {
     try { this.laden(); } catch (e) { this.sperren(); throw e; }
     k.pw = await this.einpacken(neuesPasswort, 'pw', dek, k.kdf);
     atomarSchreiben(this.kopfDatei, JSON.stringify(k, null, 1));
+    this.geaendert = true;
   }
 
   async passwortAendern(alt, neu) {
@@ -168,6 +169,7 @@ class Tresor {
     dek.fill(0);
     k.pw = await this.einpacken(neu, 'pw', this.dek, k.kdf);
     atomarSchreiben(this.kopfDatei, JSON.stringify(k, null, 1));
+    this.geaendert = true;
   }
 
   /** Neuen Notfallcode erzeugen (der alte gilt danach nicht mehr). */
@@ -180,6 +182,7 @@ class Tresor {
     const notfallcode = notfallcodeNeu();
     k.nc = await this.einpacken(notfallcode, 'nc', this.dek, k.kdf);
     atomarSchreiben(this.kopfDatei, JSON.stringify(k, null, 1));
+    this.geaendert = true;
     return { notfallcode };
   }
 
@@ -234,6 +237,7 @@ class Tresor {
     klar.fill(0);
     if (fs.existsSync(this.datenDatei)) fs.copyFileSync(this.datenDatei, this.datenDatei + '.vorher');
     atomarSchreiben(this.datenDatei, roh);
+    this.geaendert = true;
   }
 
   // ── Belege (Dateien) ─────────────────────────────────────────────────
@@ -245,10 +249,12 @@ class Tresor {
     if (!this.offen()) throw new TresorFehler('Gesperrt.');
     fs.mkdirSync(this.belegOrdner, { recursive: true, mode: 0o700 });
     atomarSchreiben(this.belegPfad(id), zu(this.dek, inhalt, 'beleg|' + id));
+    this.geaendert = true;
   }
   belegLoeschen(id) {
     if (!this.offen()) throw new TresorFehler('Gesperrt.');
     try { fs.unlinkSync(this.belegPfad(id)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    this.geaendert = true;
   }
   belegLesen(id) {
     if (!this.offen()) throw new TresorFehler('Gesperrt.');
@@ -256,6 +262,22 @@ class Tresor {
   }
 
   // ── Sicherung ────────────────────────────────────────────────────────
+  /**
+   * Automatische Sicherung: immer dieselbe Datei im gewählten Ordner, die
+   * neueste ersetzt die ältere. Geschrieben wird erst daneben, dann
+   * umbenannt — bricht etwas ab, bleibt die vorige Sicherung ganz.
+   * Die Datei ist verschlüsselt wie der Tresor selbst.
+   */
+  sicherungSchreiben(ordner, name) {
+    if (!this.offen()) throw new TresorFehler('Gesperrt.');
+    let st;
+    try { st = fs.statSync(ordner); } catch (e) { throw new TresorFehler('Der Speicherort für die Sicherung ist nicht erreichbar: ' + ordner); }
+    if (!st.isDirectory()) throw new TresorFehler('Der Speicherort für die Sicherung ist kein Ordner: ' + ordner);
+    const ziel = path.join(ordner, name);
+    try { atomarSchreiben(ziel, this.sicherung()); } catch (e) { throw new TresorFehler('Die Sicherung ließ sich nicht schreiben (' + (e.code || e.message) + '): ' + ordner); }
+    this.geaendert = false;
+    return ziel;
+  }
   /** Alles (verschlüsselt, wie es liegt) als eine Datei. */
   sicherung() {
     if (!this.offen()) throw new TresorFehler('Gesperrt.');
