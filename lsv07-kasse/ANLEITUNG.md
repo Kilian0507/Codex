@@ -81,8 +81,8 @@ allen lesbar.
 2. Die heruntergeladene Datei `LSV07-Kasse-….lsv07kasse` per E-Mail an die
    Finanzabteilung schicken. Sie ist verschlüsselt — nur die hinterlegten
    Computer können sie öffnen.
-3. Die eigene Abrechnung ist nie dabei (Vier-Augen-Prinzip). Die exportiert
-   jemand anderes.
+3. Auch die eigene Abrechnung ist dabei. Wer seine eigene genehmigt oder
+   bezahlt setzt, steht dafür ausdrücklich im Protokoll.
 
 ### In der App
 1. Die Datei per **Doppelklick** öffnen (oder in die App ziehen, oder

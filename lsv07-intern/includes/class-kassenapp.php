@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  *    unterschrieben hat.
  *  - App-Schlüssel (X25519): je Computer einer, hier hinterlegt. Jeder
  *    Export ist nur für diese Computer lesbar.
- *  - Exportiert wird, was genehmigt und noch nicht bezahlt ist — nie die
- *    eigene Abrechnung (Vier-Augen-Prinzip, wie bei „bezahlt").
+ *  - Exportiert wird, was genehmigt und noch nicht bezahlt ist — seit
+ *    9.36.3 auch die eigene Abrechnung (wie beim Genehmigen/Bezahlen).
  *  - „Bezahlt" tippt der Kassenwart danach hier an (wie bisher).
  */
 class LSV07I_Kassenapp {
@@ -140,28 +140,23 @@ class LSV07I_Kassenapp {
 
     // ── Aufrufe ──────────────────────────────────────────────────────────
 
-    /** Abrechnungen, die exportiert würden: genehmigt, offen, nicht archiviert, nicht die eigenen. */
+    /** Abrechnungen, die exportiert würden: genehmigt, offen, nicht archiviert (auch die eigenen). */
     private static function offene() {
         global $wpdb;
         $p   = $wpdb->prefix;
-        $uid = get_current_user_id();
-        $ids = $wpdb->get_col( $wpdb->prepare(
+        $ids = $wpdb->get_col(
             "SELECT a.id FROM {$p}lsv07i_abrechnung a
                JOIN {$p}lsv07i_trainer t ON t.id = a.trainer_id
               WHERE a.abr_status = 'genehmigt' AND COALESCE(a.bezahlt,0) = 0 AND COALESCE(a.archiviert,0) = 0
-                AND ( t.wp_user_id IS NULL OR t.wp_user_id <> %d )
-           ORDER BY a.jahr, a.quartal, a.id", $uid ) );
-        $eigene = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM {$p}lsv07i_abrechnung a JOIN {$p}lsv07i_trainer t ON t.id = a.trainer_id
-              WHERE a.abr_status = 'genehmigt' AND COALESCE(a.bezahlt,0) = 0 AND COALESCE(a.archiviert,0) = 0 AND t.wp_user_id = %d", $uid ) );
-        return [ array_map( 'intval', (array) $ids ), $eigene ];
+           ORDER BY a.jahr, a.quartal, a.id" );
+        return [ array_map( 'intval', (array) $ids ) ];
     }
 
     public static function info() {
         self::pruefen();
         try { [ $pk ] = self::pruefschluessel(); }
         catch ( RuntimeException $e ) { wp_send_json_error( [ 'message' => $e->getMessage() ] ); }
-        [ $ids, $eigene ] = self::offene();
+        [ $ids ] = self::offene();
         $summe = 0.0;
         foreach ( $ids as $id ) { $a = LSV07I_Ajax_Abrechnung::load_abrechnung( $id ); $summe += (float) ( $a['gesamt'] ?? 0 ); }
         wp_send_json_success( [
@@ -170,7 +165,6 @@ class LSV07I_Kassenapp {
             'apps'       => array_map( fn( $a ) => [ 'id' => $a['id'], 'name' => $a['name'], 'fp' => $a['fp'], 'am' => $a['am'] ], self::apps_oder_fehler() ),
             'anzahl'     => count( $ids ),
             'summe'      => round( $summe, 2 ),
-            'eigene'     => $eigene,
         ] );
     }
 

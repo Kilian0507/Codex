@@ -161,15 +161,18 @@ class LSV07I_Ajax_Abrechnung {
     }
 
     /**
-     * Vier Augen: Niemand genehmigt oder bezahlt seine EIGENE Abrechnung —
-     * auch kein Administrator. Eigen heisst: das Trainer-Profil der
-     * Abrechnung hängt am angemeldeten Konto.
+     * Eigene Abrechnung? (Trainer-Profil hängt am angemeldeten Konto.)
+     *
+     * Bis 9.36.2 galt hier das Vier-Augen-Prinzip: niemand genehmigte oder
+     * bezahlte seine eigene Abrechnung. Seit 9.36.3 auf Wunsch des Vereins
+     * erlaubt — dafür steht es im Protokoll ausdrücklich dabei.
      */
-    private static function nicht_eigene( $abr ) {
+    private static function ist_eigene( $abr ) {
         $uid = get_current_user_id();
-        if ( $uid && (int) ( $abr['trainer_wp_user_id'] ?? 0 ) === $uid ) {
-            wp_send_json_error( [ 'message' => 'Die eigene Abrechnung muss jemand anderes bearbeiten (Vier-Augen-Prinzip).' ], 403 );
-        }
+        return $uid && (int) ( $abr['trainer_wp_user_id'] ?? 0 ) === $uid;
+    }
+    private static function eigen_vermerk( $abr ) {
+        return self::ist_eigene( $abr ) ? ' (eigene Abrechnung)' : '';
     }
 
     /**
@@ -882,7 +885,6 @@ class LSV07I_Ajax_Abrechnung {
         $p = $wpdb->prefix;
         $abr_id = absint( $_POST['abrechnung_id'] ?? 0 );
         $vorher = self::abr_mit_trainer( $abr_id );
-        self::nicht_eigene( $vorher );
         if ( $vorher['abr_status'] !== 'eingereicht' ) {
             wp_send_json_error( [ 'message' => 'Genehmigt werden kann nur eine eingereichte Abrechnung.' ], 409 );
         }
@@ -894,7 +896,7 @@ class LSV07I_Ajax_Abrechnung {
         );
         $abr = self::load_abrechnung( $abr_id );
         self::protokoll( 'abrechnung.genehmigen', $abr,
-            sprintf( 'Gesamt %.2f €, Stundensatz %.2f €', $abr['gesamt'], $abr['stundensatz'] ) );
+            sprintf( 'Gesamt %.2f €, Stundensatz %.2f €', $abr['gesamt'], $abr['stundensatz'] ) . self::eigen_vermerk( $vorher ) );
 
         // Mail an Kassenwart
         LSV07I_Mail::abrechnung_genehmigt_kassenwart(
@@ -945,7 +947,7 @@ class LSV07I_Ajax_Abrechnung {
         self::festschreibung_loesen( $abr_id );
 
         $abr     = self::load_abrechnung( $abr_id );
-        self::protokoll( 'abrechnung.zurueckgeben', $abr, 'Aus „' . $vorher['abr_status'] . '": ' . $grund );
+        self::protokoll( 'abrechnung.zurueckgeben', $abr, 'Aus „' . $vorher['abr_status'] . '": ' . $grund . self::eigen_vermerk( $vorher ) );
         $trainer = $wpdb->get_row( $wpdb->prepare(
             "SELECT * FROM {$p}lsv07i_trainer WHERE id = %d LIMIT 1", $abr['trainer_id']
         ), ARRAY_A );
@@ -1577,12 +1579,11 @@ class LSV07I_Ajax_Abrechnung {
         $status = absint( $_POST['bezahlt'] ?? 1 );
         if ( ! $abr_id ) wp_send_json_error( [ 'message' => 'Keine Abrechnung angegeben.' ] );
         $vorher = self::abr_mit_trainer( $abr_id );
-        self::nicht_eigene( $vorher );
         if ( $vorher['abr_status'] !== 'genehmigt' ) {
             wp_send_json_error( [ 'message' => 'Als bezahlt gilt nur eine genehmigte Abrechnung.' ], 409 );
         }
         self::protokoll( $status ? 'abrechnung.bezahlt' : 'abrechnung.bezahlt_zurueck', self::load_abrechnung( $abr_id ),
-            $status ? 'Als bezahlt markiert' : 'Bezahlt-Markierung zurückgenommen' );
+            ( $status ? 'Als bezahlt markiert' : 'Bezahlt-Markierung zurückgenommen' ) . self::eigen_vermerk( $vorher ) );
 
         if ( $status ) {
             $wpdb->update( $p . 'lsv07i_abrechnung',

@@ -53,7 +53,7 @@ Fotos öffnet); Krypto nur aus Node/BoringSSL.
   aus dem geheimen Teil abgeleitet, nicht aus der Datenbank gelesen; ohne
   Tresor-Schlüssel außerhalb der Datenbank kein Export. Die Datei enthält
   keine E-Mail und keine Anschrift, nur ein pseudonymes Personen-Kürzel.
-* **Fachlich**: Vier-Augen (eigene Abrechnung nie im Export); IBAN-Wechsel
+* **Fachlich**: eigene Abrechnungen sind seit 9.36.3 erlaubt (im Protokoll vermerkt); IBAN-Wechsel
   gegenüber der letzten Zahlung sperrt den QR-Code bis zur dokumentierten
   Prüfung; nichts wird gelöscht (Storno/Rücknahme mit Grund, Protokoll).
 

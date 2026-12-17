@@ -4570,7 +4570,6 @@ function kwAppLaden(){
     }
     var d=r.data, s='';
     s+='<b>'+d.anzahl+'</b> '+(d.anzahl===1?'Abrechnung':'Abrechnungen')+' offen, zusammen <b>'+eur(d.summe)+'</b>.';
-    if(d.eigene) s+='<br><span class="i-muted">'+d.eigene+' eigene '+(d.eigene===1?'Abrechnung ist':'Abrechnungen sind')+' nicht dabei (Vier-Augen-Prinzip) — die exportiert jemand anderes.</span>';
     if(!d.apps.length) s+='<br><span style="color:#c0392b">Noch kein Computer hinterlegt — erst unten einrichten.</span>';
     $('#kw-app-stand').html(s);
     $('#kw-app-export').prop('disabled',!(d.anzahl&&d.apps.length));
