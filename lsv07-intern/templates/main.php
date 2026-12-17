@@ -1289,6 +1289,11 @@ if($cT||$cV):
   <div class="i-tabs">
    <button class="i-tab on" data-panel="i-p-kw-liste">Genehmigte Abrechnungen</button>
    <button class="i-tab" data-panel="i-p-kw-jahr">Jahresübersicht</button>
+   <?php $_kwApp = class_exists('LSV07I_Kassenapp') && ( LSV07I_Access::is_finanzwart()
+                   || ( $_lsvPerm && LSV07I_Permissions::can_current( LSV07I_Permissions::ABRECHNUNG_KASSE_BEZAHLT ) ) );
+   if ( $_kwApp ):?>
+   <button class="i-tab" data-panel="i-p-kw-app">Kassen-App</button>
+   <?php endif;?>
   </div>
   <div id="i-p-kw-liste" class="i-panel" style="display:block">
    <div class="i-card">
@@ -1309,6 +1314,39 @@ if($cT||$cV):
     <div class="i-card-bd" id="kw-jahr-content"><span class="i-muted">Bitte auf "Laden" klicken.</span></div>
    </div>
   </div>
+  <?php if ( $_kwApp ):?>
+  <div id="i-p-kw-app" class="i-panel" style="display:none">
+   <div class="i-card">
+    <div class="i-card-hd">Export für die Kassen-App</div>
+    <div class="i-card-bd" id="kw-app">
+     <p class="i-muted" style="margin:0 0 12px">Alle genehmigten, noch nicht bezahlten Abrechnungen als
+      verschlüsselte Datei. Nur die unten hinterlegten Computer können sie öffnen. Die Datei selbst per
+      E-Mail an die Finanzabteilung schicken. „Bezahlt“ danach wie gewohnt im Reiter „Genehmigte Abrechnungen“ antippen.</p>
+     <div id="kw-app-stand" class="i-muted">Wird geladen…</div>
+     <p style="margin:12px 0 0"><button id="kw-app-export" class="i-btn i-btn-p" disabled>Export-Datei erstellen</button></p>
+    </div>
+   </div>
+   <div class="i-card">
+    <div class="i-card-hd">Einrichtung</div>
+    <div class="i-card-bd">
+     <p style="margin:0 0 6px"><b>1. Prüfschlüssel des Vereins</b> — beim Einrichten der App eintragen.
+      Daran erkennt die App, dass eine Datei wirklich von hier kommt.</p>
+     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <input id="kw-app-pruef" class="i-ctl" readonly style="flex:1;min-width:220px;font-family:monospace;font-size:12px">
+      <button id="kw-app-pruef-kopie" class="i-btn i-btn-g">Kopieren</button>
+     </div>
+     <p class="i-muted" style="margin:4px 0 16px">Fingerabdruck: <span id="kw-app-pruef-fp" style="font-family:monospace"></span> — muss in der App genauso stehen.</p>
+     <p style="margin:0 0 6px"><b>2. Computer mit der Kassen-App</b> — den App-Schlüssel aus der App hier einfügen.</p>
+     <div id="kw-app-liste"></div>
+     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <input id="kw-app-name" class="i-ctl" maxlength="60" placeholder="Name, z. B. Laptop Kassenwart" style="flex:1;min-width:160px">
+      <input id="kw-app-code" class="i-ctl" placeholder="KASSE1:…" autocomplete="off" spellcheck="false" style="flex:2;min-width:220px;font-family:monospace;font-size:12px">
+      <button id="kw-app-add" class="i-btn i-btn-g">Hinterlegen</button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <?php endif;?>
  </div>
  <?php endif;?>
  <?php if($cSW):?>

@@ -1,0 +1,20 @@
+const { _electron: electron } = require('playwright');
+const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
+const APP = path.join(__dirname, '..');
+const W = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const B = fs.mkdtempSync(path.join(require('os').tmpdir(), 'sp-'));
+  const env = { ...process.env, NODE_OPTIONS: '', LSV07KASSE_TEST: '1', LSV07KASSE_DATEN: B };
+  const a = await electron.launch({ executablePath: APP + '/node_modules/electron/dist/electron', args: ['--no-sandbox', APP], env });
+  const p = await a.firstWindow(); await W(800);
+  const verein = JSON.parse(execSync('php ' + __dirname + '/bauen.php', { input: JSON.stringify({ apps: [], abrechnungen: [], schluessel: 'e2e' }) })).verein;
+  const r = await p.evaluate(async (v) => { const x = await window.kasse.einrichten({ passwort: 'Sperr-Test-12345', verein: v }); return x.ok && (await window.kasse.einstellungen({ sperre_min: 1 })).ok; }, verein);
+  await p.reload(); await W(800);
+  const offen = await p.locator('.rahmen').count();
+  const t0 = Date.now();
+  await p.locator('#pw').waitFor({ timeout: 110000 }).catch(() => {});
+  const ok = r && offen === 1 && await p.locator('#pw').count() === 1 && /Pause/.test(await p.locator('.warn').innerText().catch(() => ''));
+  const zu = await p.evaluate(() => window.kasse.uebersicht().then((x) => x.ok));
+  console.log((ok && !zu ? '✓' : '✗') + ' Automatisch gesperrt nach ' + Math.round((Date.now() - t0) / 1000) + ' s ohne Bedienung, Daten danach unerreichbar');
+  await a.close(); fs.rmSync(B, { recursive: true, force: true });
+})();

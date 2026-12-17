@@ -1,0 +1,179 @@
+# LSV07 Kasse — Anleitung
+
+Die Kassen-App bekommt die genehmigten Abrechnungen aus dem internen Bereich
+als verschlüsselte Datei. In der App wird überwiesen (QR-Code), abgeheftet
+und nach Jahren archiviert. Rechnungen mit Foto oder PDF lassen sich dazu
+erfassen. Die App hat **keine Verbindung ins Internet**. Alles bleibt
+verschlüsselt auf dem Computer.
+
+---
+
+## 1. Installieren
+
+Die App ist nicht bei Apple oder Microsoft registriert. Darum warnt der
+Computer beim **ersten** Start einmal. Das ist normal.
+
+### Windows
+1. `LSV07-Kasse-Setup-1.0.0.exe` starten.
+2. Falls „Der Computer wurde durch Windows geschützt“ erscheint:
+   **Weitere Informationen** → **Trotzdem ausführen**.
+3. Installieren. Administratorrechte sind nicht nötig.
+4. Danach öffnet ein Doppelklick auf eine `.lsv07kasse`-Datei die App.
+
+### Mac
+1. Das ZIP passend zum Mac entpacken:
+   * **Apple-Chip (M1, M2, M3, M4 …)**: `…-mac-arm64.zip`
+   * **Intel**: `…-mac-x64.zip`
+   * Welcher Chip? Apfel-Menü → *Über diesen Mac* → „Chip“ bzw.
+     „Prozessor“.
+2. **LSV07 Kasse** in den Ordner *Programme* ziehen.
+3. Beim ersten Start: **Rechtsklick** (oder Ctrl-Klick) auf die App →
+   **Öffnen** → **Öffnen**.
+   Ab macOS 15: Erscheint „kann nicht geöffnet werden“, dann
+   *Systemeinstellungen → Datenschutz & Sicherheit* → ganz unten
+   **Dennoch öffnen**.
+4. Für den Doppelklick: Rechtsklick auf eine `.lsv07kasse`-Datei →
+   *Informationen* → *Öffnen mit:* **LSV07 Kasse** → **Alle ändern …**.
+
+### Linux
+* **Debian/Ubuntu**: `sudo apt install ./LSV07-Kasse-1.0.0.deb`. Der
+  Doppelklick auf `.lsv07kasse` ist danach eingerichtet.
+* **Andere**: `LSV07-Kasse-1.0.0.AppImage` ausführbar machen
+  (`chmod +x`) und starten.
+
+---
+
+## 2. Einrichten (einmal je Computer)
+
+1. **Neu einrichten**.
+2. **Passwort** festlegen (mindestens 10 Zeichen). Gut merkbar und sicher
+   ist ein Satz aus mehreren Wörtern.
+3. **Prüfschlüssel des Vereins** einfügen.
+   * Er steht im internen Bereich unter *Abrechnung → Kassenwart →
+     Kassen-App*.
+   * Die App zeigt einen **Fingerabdruck**. Er muss genau gleich im
+     internen Bereich stehen. Erst dann bestätigen.
+4. **Notfallcode** — nur jetzt sichtbar.
+   * *Als PDF zum Drucken speichern* → ausdrucken → sicher verwahren
+     (z. B. Vereinsordner, Tresor). Danach die PDF-Datei löschen.
+   * Nicht fotografieren und nicht mailen.
+   * Zur Kontrolle fragt die App die letzten fünf Zeichen ab.
+5. **App-Schlüssel** kopieren und im internen Bereich unter *Kassenwart →
+   Kassen-App → „Computer mit der Kassen-App“* mit einem Namen hinterlegen
+   (z. B. „Laptop Kassenwart“).
+   * Der Fingerabdruck dort muss mit dem in der App übereinstimmen.
+
+**Mehrere Computer** (z. B. Kassenwart und Vertretung): auf jedem Computer
+einrichten und jeden App-Schlüssel hinterlegen. Jeder Export ist dann auf
+allen lesbar.
+
+---
+
+## 3. Der Ablauf
+
+### Im internen Bereich (Kassenwart)
+1. *Abrechnung → Kassenwart → Kassen-App* → **Export-Datei erstellen**.
+2. Die heruntergeladene Datei `LSV07-Kasse-….lsv07kasse` per E-Mail an die
+   Finanzabteilung schicken. Sie ist verschlüsselt — nur die hinterlegten
+   Computer können sie öffnen.
+3. Die eigene Abrechnung ist nie dabei (Vier-Augen-Prinzip). Die exportiert
+   jemand anderes.
+
+### In der App
+1. Die Datei per **Doppelklick** öffnen (oder in die App ziehen, oder
+   *Export-Datei öffnen*). Ist die App gesperrt, wird sie nach dem
+   Entsperren eingelesen.
+2. Unter **Offen** stehen alle zu zahlenden Vorgänge mit Summe.
+3. Einen Vorgang anklicken. Die **Banking-App** scannt den **QR-Code**
+   (Girocode): Empfänger, IBAN, Betrag und Zweck stehen dann schon in der
+   Überweisung.
+   * Ohne Handy: Neben jedem Feld steht **Kopieren**.
+4. Nach dem Überweisen auf **Bezahlt** tippen → Datum bestätigen.
+   * Der Vorgang bekommt eine **Belegnummer** (z. B. `2026-001`) und liegt
+     im **Archiv** unter dem Jahr der Zahlung.
+5. Danach im internen Bereich wie gewohnt **„bezahlt“** antippen.
+
+### Warnungen — bitte ernst nehmen
+* **„IBAN ungültig“**: kein QR-Code. Die Person muss ihre Stammdaten im
+  internen Bereich berichtigen; danach neu exportieren.
+* **„Achtung: neue IBAN“**: Die Person hat eine andere IBAN als bei der
+  letzten Zahlung. Das kann echt sein — oder Betrug. **Bei der Person
+  persönlich oder telefonisch nachfragen** (nicht per E-Mail). Dann
+  eintragen, wie geprüft wurde, und **freigeben**. Erst danach gibt es einen
+  QR-Code.
+* **„fehlt im neuesten Export“**: Der Vorgang ist in der App noch offen,
+  aber nicht mehr in der neuesten Datei. Vielleicht schon bezahlt oder
+  zurückgenommen. Vor dem Überweisen prüfen.
+* **Gefälschte oder veränderte Datei**: Die App öffnet sie nicht und sagt
+  das.
+
+---
+
+## 4. Rechnungen erfassen
+
+1. **Rechnung erfassen**.
+2. Pflicht: **Betrag, Empfänger, IBAN, Zweck**. Das Datum steht schon auf
+   heute.
+3. **Foto oder PDF** der Rechnung: *Datei wählen …* oder einfach in die App
+   ziehen.
+   * Erlaubt: PDF, JPG, PNG, HEIC (iPhone). Bis 25 MB je Datei.
+4. **Speichern** → QR-Code → überweisen → **Bezahlt**.
+
+Belege lassen sich auch später hinzufügen (z. B. eine Quittung) — auch nach
+der Zahlung. Entfernen geht nur, solange der Vorgang offen ist.
+
+---
+
+## 5. Nichts geht verloren
+
+* **Nichts wird gelöscht.**
+  * Falsches wird **storniert** (mit Grund). Es bleibt sichtbar.
+  * Eine Zahlung, die nicht ausgeführt wurde, wird **zurückgenommen**
+    (mit Grund). Die alte Belegnummer bleibt im Verlauf, die neue Zahlung
+    bekommt eine neue Nummer.
+* Jeder Vorgang hat einen **Verlauf**.
+* Das **Protokoll** zeigt alles, was in der App geschehen ist.
+
+### Archiv und Jahresabschluss
+* Links unter **Archiv** stehen die Jahre.
+* **Jahr als ZIP exportieren** erzeugt für die Kassenprüfung:
+  * `Uebersicht-<Jahr>.pdf` und `.csv` (für Tabellen),
+  * je Zahlung einen Ordner `<Belegnummer>_<Empfänger>` mit `Blatt.pdf`
+    (alle Angaben, Positionen, Verlauf) und den Belegen,
+  * `Protokoll-<Jahr>.csv`.
+* **Achtung:** Dieses ZIP ist **nicht verschlüsselt**. Sicher ablegen,
+  nicht per E-Mail verschicken.
+
+---
+
+## 6. Sicherheit und Sicherung
+
+* **Sperre**: nach 10 Minuten ohne Bedienung (einstellbar), beim Sperren des
+  Bildschirms und im Ruhezustand. Zum Öffnen: Passwort.
+* **Sicherung**: *Einstellungen → Sicherung erstellen*. Die Datei
+  (`.lsv07sicherung`) ist verschlüsselt. Regelmäßig z. B. auf einen
+  USB-Stick legen.
+* **Passwort vergessen**: Im Sperrbildschirm *Passwort vergessen?* →
+  Notfallcode + neues Passwort.
+* **Neuer Computer / Festplatte kaputt**: App installieren → **Sicherung
+  wiederherstellen** → mit Passwort oder Notfallcode öffnen. Der App-Schlüssel
+  zieht mit um. Er muss im internen Bereich nicht neu hinterlegt werden.
+* **Notfallcode verloren oder gesehen**: *Einstellungen → Neuer
+  Notfallcode*. Danach eine neue Sicherung erstellen (alte Sicherungen
+  öffnen weiter mit dem alten Code).
+* **Computer weg (verloren, verkauft)**: im internen Bereich den Computer
+  **entfernen**. Neue Exporte kann er dann nicht mehr öffnen.
+
+## 7. Datenschutz
+
+* In der App stehen Namen, IBANs und Beträge von Übungsleitern und
+  Empfängern. Alles liegt verschlüsselt (AES-256) auf dem Computer.
+* Die App sendet **nichts** ins Internet. Es gibt keine automatischen
+  Updates und keine Statistik.
+* Weitergegeben wird nur, was du selbst exportierst (PDF, ZIP).
+* Deinstallieren lässt die verschlüsselten Kassendaten liegen. Wer sie
+  wirklich löschen will, löscht den Datenordner von Hand. Vorher eine
+  Sicherung aufheben (Aufbewahrungsfristen!).
+  * Windows: `%APPDATA%\LSV07 Kasse`
+  * Mac: `~/Library/Application Support/LSV07 Kasse`
+  * Linux: `~/.config/LSV07 Kasse`

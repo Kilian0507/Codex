@@ -4557,6 +4557,66 @@ $('#rg-send').on('click',function(){
 });
 var S_kwData = [];  // gecachte KW-Daten
 
+/* ── Kassen-App (9.36.0): Export-Datei + Einrichtung ──────────────────
+   Die Datei baut der Server (verschlüsselt, unterschrieben); hier wird
+   sie nur als Download angeboten. Nichts davon bleibt im Browser liegen. */
+function kwAppLaden(){
+  $('#kw-app-stand').html('<span class="i-muted">Wird geladen…</span>');
+  ajax('lsv07i_kassenapp_info',{},{still:true}).done(function(r){
+    if(!r||!r.success){ $('#kw-app-stand').html('<span class="i-muted">'+esc(r&&r.data&&r.data.message||'Fehler beim Laden.')+'</span>'); $('#kw-app-export').prop('disabled',true); return; }
+    var d=r.data, s='';
+    s+='<b>'+d.anzahl+'</b> '+(d.anzahl===1?'Abrechnung':'Abrechnungen')+' offen, zusammen <b>'+eur(d.summe)+'</b>.';
+    if(d.eigene) s+='<br><span class="i-muted">'+d.eigene+' eigene '+(d.eigene===1?'Abrechnung ist':'Abrechnungen sind')+' nicht dabei (Vier-Augen-Prinzip) — die exportiert jemand anderes.</span>';
+    if(!d.apps.length) s+='<br><span style="color:#c0392b">Noch kein Computer hinterlegt — erst unten einrichten.</span>';
+    $('#kw-app-stand').html(s);
+    $('#kw-app-export').prop('disabled',!(d.anzahl&&d.apps.length));
+    $('#kw-app-pruef').val(d.pruef_code);
+    $('#kw-app-pruef-fp').text(d.pruef_fp);
+    var l='';
+    if(!d.apps.length) l='<span class="i-muted">Noch keiner.</span>';
+    $.each(d.apps,function(i,a){
+      l+='<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(127,127,127,.2)">'
+        +'<div style="flex:1"><b>'+esc(a.name)+'</b><br><span class="i-muted" style="font-family:monospace;font-size:12px">'+esc(a.fp)+'</span> <span class="i-muted">· seit '+esc(de(String(a.am).slice(0,10)))+'</span></div>'
+        +'<button class="i-btn i-btn-g kw-app-del" data-id="'+esc(a.id)+'" data-name="'+esc(a.name)+'">Entfernen</button></div>';
+    });
+    $('#kw-app-liste').html(l);
+  });
+}
+$(document).on('click','.i-tab[data-panel="i-p-kw-app"]',kwAppLaden);
+$(document).on('click','#kw-app-pruef-kopie',function(){
+  var v=$('#kw-app-pruef').val(); if(!v) return;
+  var fertig=function(){ toast('Prüfschlüssel kopiert.'); };
+  if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(v).then(fertig,function(){ $('#kw-app-pruef').trigger('select'); });
+  else { $('#kw-app-pruef').trigger('select'); try{ document.execCommand('copy'); fertig(); }catch(e){} }
+});
+$(document).on('click','#kw-app-add',function(){
+  var name=$.trim($('#kw-app-name').val()), code=$.trim($('#kw-app-code').val());
+  if(!name||!code){ toast('Bitte Name und App-Schlüssel eingeben.','err'); return; }
+  var $b=$(this).beschaeftigt('Prüfe…');
+  ajax('lsv07i_kassenapp_schluessel_add',{name:name,code:code}).done(function(r){
+    if(r&&r.success){ $('#kw-app-name,#kw-app-code').val(''); toast(r.data.message); kwAppLaden(); }
+    else toast(r&&r.data&&r.data.message||'Fehler.','err');
+  }).always(function(){ $b.frei('Hinterlegen'); });
+});
+$(document).on('click','.kw-app-del',function(){
+  var id=$(this).data('id'), name=$(this).data('name');
+  if(!confirm('Computer „'+name+'“ entfernen? Neue Exporte kann er dann nicht mehr öffnen.')) return;
+  ajax('lsv07i_kassenapp_schluessel_del',{id:id}).done(function(r){
+    if(r&&r.success){ toast(r.data.message); kwAppLaden(); } else toast(r&&r.data&&r.data.message||'Fehler.','err');
+  });
+});
+$(document).on('click','#kw-app-export',function(){
+  var $b=$(this).beschaeftigt('Erstelle…');
+  ajax('lsv07i_kassenapp_export',{}).done(function(r){
+    if(!r||!r.success){ toast(r&&r.data&&r.data.message||'Export fehlgeschlagen.','err'); return; }
+    var blob=new Blob([r.data.inhalt],{type:'application/octet-stream'});
+    var url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url; a.download=r.data.dateiname; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); },1000);
+    toast(r.data.anzahl+' Abrechnungen ('+String(r.data.summe.toFixed(2)).replace('.',',')+' €) exportiert. Datei jetzt per E-Mail an die Finanzabteilung schicken.');
+  }).always(function(){ $b.frei('Export-Datei erstellen'); });
+});
+
 $('#kw-laden').on('click', function () {
   var isAdmin=LSV07I.access&&LSV07I.access.is_admin_raw;
   var $btn = $(this).beschaeftigt('Laden…');

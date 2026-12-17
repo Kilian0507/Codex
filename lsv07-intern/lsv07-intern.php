@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.35.0
+ * Version:     9.36.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.35.0' );
+define( 'LSV07I_VERSION',  '9.36.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -109,6 +109,8 @@ require_once LSV07I_DIR . 'includes/class-ajax-reflexion.php';
 require_once LSV07I_DIR . 'includes/class-reflexion-public.php';
 require_once LSV07I_DIR . 'includes/class-ajax-abrechnung.php';
 require_once LSV07I_DIR . 'includes/class-ajax-sonderabrechnung.php';
+require_once LSV07I_DIR . 'includes/class-kassenapp-format.php';
+require_once LSV07I_DIR . 'includes/class-kassenapp.php';
 require_once LSV07I_DIR . 'includes/class-ajax-triathlon.php';
 require_once LSV07I_DIR . 'includes/class-ajax-fitness.php';
 require_once LSV07I_DIR . 'includes/class-ajax-import.php';
@@ -1197,6 +1199,7 @@ add_action( 'plugins_loaded', function () {
     LSV07I_Reflexion_Public::init();
     LSV07I_Ajax_Abrechnung::init();
     LSV07I_Ajax_Sonderabrechnung::init();
+    LSV07I_Kassenapp::init();
     LSV07I_Ajax_Triathlon::init();
     LSV07I_Ajax_Fitness::init();
     LSV07I_Ajax_Personen_Admin::init();

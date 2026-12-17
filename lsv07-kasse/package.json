@@ -1,0 +1,86 @@
+{
+  "name": "lsv07-kasse",
+  "productName": "LSV07 Kasse",
+  "version": "1.0.0",
+  "description": "Kassen-App des LSV07: Abrechnungen bezahlen, Belege abheften, Archiv nach Jahren. Offline und verschlüsselt.",
+  "main": "src/main.js",
+  "author": "LSV07",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/alle.js",
+    "test:e2e": "node test/e2e.test.js",
+    "bauen": "./bauen.sh"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^1.8.0",
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0",
+    "resedit": "^2.0.2"
+  },
+  "build": {
+    "appId": "de.lsv07.kasse",
+    "productName": "LSV07 Kasse",
+    "copyright": "LSV07",
+    "files": [
+      "src/**/*",
+      "ui/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "asar": true,
+    "afterPack": "build/afterPack.js",
+    "electronLanguages": [
+      "de",
+      "en-US"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "lsv07kasse",
+        "name": "LSV07 Kassen-Export",
+        "description": "Abrechnungen für die LSV07 Kassen-App",
+        "mimeType": "application/x-lsv07kasse",
+        "role": "Viewer"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "icon": "build/icon.png",
+      "maintainer": "LSV07",
+      "synopsis": "Kassen-App des LSV07 (offline)",
+      "executableName": "lsv07-kasse",
+      "artifactName": "LSV07-Kasse-${version}.${ext}"
+    },
+    "deb": {
+      "packageName": "lsv07-kasse"
+    },
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "signAndEditExecutable": false,
+      "executableName": "lsv07-kasse"
+    },
+    "mac": {
+      "target": [
+        "dir"
+      ],
+      "identity": null,
+      "category": "public.app-category.finance",
+      "hardenedRuntime": false,
+      "icon": "build/icon.png"
+    },
+    "publish": null
+  },
+  "homepage": "https://lsv07.info"
+}
