@@ -4719,11 +4719,23 @@ $(document).on('click', '.kw-pdf-btn', function (e) {
   kwGeneratePdf(a);
 });
 
+/* Rückfrage IM Knopf statt confirm(): Den Browser-Dialog kann man
+   abschalten („Keine weiteren Dialoge“, manche App-Ansichten am Handy) —
+   dann liefert confirm() stumm „Abbrechen“, und der Knopf tat nichts.
+   Erster Tipp: Knopf fragt („Wirklich? Nochmal tippen“), zweiter Tipp
+   innerhalb von 4 Sekunden: ausführen. */
+function zweiterTipp($b, frage) {
+  if ($b.data('sicher')) { clearTimeout($b.data('sicherUhr')); $b.data('sicher', 0).removeClass('i-btn-r').text($b.data('sicherText')); return true; }
+  $b.data('sicherText', $b.text()).data('sicher', 1).addClass('i-btn-r').text(frage);
+  $b.data('sicherUhr', setTimeout(function () { $b.data('sicher', 0).removeClass('i-btn-r').text($b.data('sicherText')); }, 4000));
+  return false;
+}
+
 // Bezahlt markieren
 $(document).on('click', '.kw-bezahlt-btn', function (e) {
   e.stopPropagation();
   var id = $(this).data('kwid');
-  if (!confirm('Abrechnung als bezahlt markieren?')) return;
+  if (!zweiterTipp($(this), 'Bezahlt? Nochmal tippen')) return;
   var $b = $(this).prop('disabled', true);
   ajax('lsv07i_abr_bezahlt', {abrechnung_id: id, bezahlt: 1}).done(function (r) {
     if (r.success) {
@@ -4740,7 +4752,7 @@ $(document).on('click', '.kw-bezahlt-btn', function (e) {
 $(document).on('click', '.kw-unbezahlt-btn', function (e) {
   e.stopPropagation();
   var id = $(this).data('kwid');
-  if (!confirm('Bezahlt-Markierung entfernen?')) return;
+  if (!zweiterTipp($(this), 'Zurücknehmen? Nochmal tippen')) return;
   var $b = $(this).prop('disabled', true);
   ajax('lsv07i_abr_bezahlt', {abrechnung_id: id, bezahlt: 0}).done(function (r) {
     if (r.success) {
