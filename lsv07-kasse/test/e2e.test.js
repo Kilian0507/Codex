@@ -98,7 +98,8 @@ async function qrLesen(p) {
     zus((await p.locator('.eintrag[data-id=A2]').innerText()).includes('<img src=x') && await p.locator('.eintrag img').count() === 0, 'HTML im Namen wird als Text gezeigt');
     zus(/167,60/.test(await p.locator('main').innerText()), 'Summe offen 167,60 €');
     eingabe([[exPfad]]); await klick(p, 'Export-Datei öffnen'); await W(800);
-    zus(/Schon eingelesen/.test(await p.locator('.dialog').innerText()), 'Zweites Einlesen: nichts doppelt');
+    const zw = await p.locator('.dialog').innerText();
+    zus(/schon am .* eingelesen/.test(zw) && /0 neu/.test(zw) && await p.locator('.eintrag').count() === 3, 'Zweites Einlesen: nichts doppelt');
     await klick(p, 'OK');
     const fremd = bauen({ apps: [appCode], schluessel: 'fremd2', abrechnungen: [abr('A9', 'Mallory', 'DE02120300000000202051', 999)] }).datei;
     const fp = path.join(BASIS, 'boese.lsv07kasse'); fs.writeFileSync(fp, fremd);
@@ -175,6 +176,24 @@ async function qrLesen(p) {
     zus(/1 neu/.test(await p.locator('.dialog').innerText().catch(() => '')), 'Ihre Datei landet in der laufenden App');
     await klick(p, 'OK');
 
+    console.log('— Storno + endgültig löschen —');
+    await p.locator('.eintrag[data-id=A3]').click(); await W(600);
+    await klick(p, 'Stornieren…'); await p.locator('.dialog textarea').fill('Doppelt eingereicht'); await klick(p, 'Stornieren'); await W(600);
+    await klick(p, 'Schließen');
+    zus(await p.locator('nav button', { hasText: 'Storniert' }).count() === 1 && await p.locator('.eintrag[data-id=A3]').count() === 0, 'Storniert: aus „Offen“ verschwunden, eigener Punkt in der Leiste');
+    eingabe([[exPfad]]); await klick(p, 'Export-Datei öffnen'); await W(800);
+    zus(/A3.*storniert/.test(await p.locator('.dialog').innerText()), 'Erneut einlesen: Hinweis, A3 bleibt storniert');
+    await klick(p, 'OK');
+    await p.locator('nav button', { hasText: 'Storniert' }).click(); await W(600);
+    zus(/Doppelt eingereicht/.test(await p.locator('main').innerText()), 'Ansicht „Storniert“ zeigt Grund');
+    await p.locator('main .eintrag[data-id=A3]').getByRole('button', { name: 'Endgültig löschen…' }).click(); await W(300);
+    await klick(p, 'Endgültig löschen'); await W(800);
+    zus(await p.locator('nav button', { hasText: 'Storniert' }).count() === 0, 'Endgültig gelöscht (Leistenpunkt weg)');
+    eingabe([[exPfad]]); await klick(p, 'Export-Datei öffnen'); await W(800);
+    zus(/1 neu/.test(await p.locator('.dialog').innerText()), 'Dieselbe Datei bringt A3 wieder');
+    await klick(p, 'OK');
+    zus(await p.locator('.eintrag[data-id=A3]').count() === 1, 'A3 wieder offen');
+
     console.log('— Sicherung + Sperre —');
     await p.locator('nav button', { hasText: 'Einstellungen' }).click(); await W(600);
     await klick(p, 'Sicherung erstellen'); await W(1000);
@@ -221,6 +240,20 @@ async function qrLesen(p) {
     eingabe([[path.join(AUS, sich)]]); await klick(p, 'Sicherung wiederherstellen'); await W(1500);
     await p.locator('#pw').fill('Fahrrad-Keller-2026'); await klick(p, 'Öffnen'); await W(800);
     zus(await p.locator('nav button', { hasText: jahr }).count() === 1, 'Sicherung: Archiv da');
+
+    console.log('— Alle Daten löschen —');
+    await p.locator('nav button', { hasText: 'Einstellungen' }).click(); await W(600);
+    const karte = p.locator('.karte', { hasText: 'Alle Daten löschen' });
+    await karte.locator('input[type=password]').fill('falsch-falsch-1'); await karte.locator('input').nth(1).fill('LÖSCHEN');
+    await karte.getByRole('button', { name: 'Alle Daten endgültig löschen' }).click(); await W(1200);
+    zus(/stimmt nicht/.test(await p.locator('#hinweis').innerText()) && fs.existsSync(path.join(D2, 'tresor', 'kopf.json')), 'Falsches Passwort: nichts gelöscht');
+    await karte.locator('input[type=password]').fill('Fahrrad-Keller-2026'); await karte.locator('input').nth(1).fill('loeschen');
+    await karte.getByRole('button', { name: 'Alle Daten endgültig löschen' }).click(); await W(800);
+    zus(fs.existsSync(path.join(D2, 'tresor', 'kopf.json')), 'Ohne korrektes LÖSCHEN: nichts gelöscht');
+    await karte.locator('input').nth(1).fill('LÖSCHEN');
+    await karte.getByRole('button', { name: 'Alle Daten endgültig löschen' }).click(); await W(1500);
+    const uebrig = fs.readdirSync(path.join(D2, 'tresor'), { recursive: true }).filter((x) => fs.statSync(path.join(D2, 'tresor', x)).isFile());
+    zus(await p.getByText('Willkommen').isVisible() && uebrig.length === 0, 'Alle Daten gelöscht, App wie neu (übrig: ' + uebrig.join(',') + ')');
     zus(!p.FEHLER.length, 'Keine Fehler ' + p.FEHLER.join(' | '));
     await A.a.close(); A = null;
   } catch (e) { zus(false, 'Abbruch: ' + e.stack); }

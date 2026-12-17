@@ -14,7 +14,7 @@ Die App ist nicht bei Apple oder Microsoft registriert. Darum warnt der
 Computer beim **ersten** Start einmal. Das ist normal.
 
 ### Windows
-1. `LSV07-Kasse-Setup-1.0.1.exe` starten.
+1. `LSV07-Kasse-Setup-1.0.2.exe` starten.
 2. Falls „Der Computer wurde durch Windows geschützt“ erscheint:
    **Weitere Informationen** → **Trotzdem ausführen**.
 3. Installieren. Administratorrechte sind nicht nötig.
@@ -36,9 +36,9 @@ Computer beim **ersten** Start einmal. Das ist normal.
    *Informationen* → *Öffnen mit:* **LSV07 Kasse** → **Alle ändern …**.
 
 ### Linux
-* **Debian/Ubuntu**: `sudo apt install ./LSV07-Kasse-1.0.1.deb`. Der
+* **Debian/Ubuntu**: `sudo apt install ./LSV07-Kasse-1.0.2.deb`. Der
   Doppelklick auf `.lsv07kasse` ist danach eingerichtet.
-* **Andere**: `LSV07-Kasse-1.0.1.AppImage` ausführbar machen
+* **Andere**: `LSV07-Kasse-1.0.2.AppImage` ausführbar machen
   (`chmod +x`) und starten.
 
 ---
@@ -133,10 +133,18 @@ der Zahlung. Entfernen geht nur, solange der Vorgang offen ist.
 
 ---
 
-## 5. Nichts geht verloren
+## 5. Nachvollziehbar abheften
 
-* **Nichts wird gelöscht.**
-  * Falsches wird **storniert** (mit Grund). Es bleibt sichtbar.
+* **Bezahltes bleibt.** Es lässt sich nicht löschen, nur zurücknehmen.
+  * Falsches wird **storniert** (mit Grund). Es erscheint links unter
+    **Storniert** und bleibt dort, bis es endgültig gelöscht wird.
+  * **Endgültig löschen** (bei einem stornierten Vorgang oder „Alle
+    endgültig löschen“ unter *Storniert*): Der Vorgang samt Belegen ist weg.
+    Im Protokoll bleibt nur ein Vermerk, dass gelöscht wurde.
+  * **Erneut einlesen:** Solange eine Abrechnung storniert ist, bleibt sie
+    das — auch wenn sie wieder in einer Export-Datei steht. Nach dem
+    endgültigen Löschen bringt dieselbe (oder eine neue) Export-Datei sie
+    wieder herein.
   * Eine Zahlung, die nicht ausgeführt wurde, wird **zurückgenommen**
     (mit Grund). Die alte Belegnummer bleibt im Verlauf, die neue Zahlung
     bekommt eine neue Nummer.
@@ -172,6 +180,12 @@ der Zahlung. Entfernen geht nur, solange der Vorgang offen ist.
   öffnen weiter mit dem alten Code).
 * **Computer weg (verloren, verkauft)**: im internen Bereich den Computer
   **entfernen**. Neue Exporte kann er dann nicht mehr öffnen.
+* **Alle Daten löschen**: *Einstellungen → Alle Daten löschen* — mit
+  Passwort und dem Wort `LÖSCHEN`. Löscht auf diesem Computer alles
+  (Abrechnungen, Rechnungen, Belege, Archiv, Protokoll, Passwort,
+  App-Schlüssel); danach ist die App wie neu. Vorher eine Sicherung
+  erstellen, wenn die Daten noch gebraucht werden. Im internen Bereich den
+  Computer danach entfernen.
 
 ## 7. Datenschutz
 
@@ -180,9 +194,10 @@ der Zahlung. Entfernen geht nur, solange der Vorgang offen ist.
 * Die App sendet **nichts** ins Internet. Es gibt keine automatischen
   Updates und keine Statistik.
 * Weitergegeben wird nur, was du selbst exportierst (PDF, ZIP).
-* Deinstallieren lässt die verschlüsselten Kassendaten liegen. Wer sie
-  wirklich löschen will, löscht den Datenordner von Hand. Vorher eine
-  Sicherung aufheben (Aufbewahrungsfristen!).
+* Deinstallieren lässt die verschlüsselten Kassendaten liegen. Zum
+  Löschen vorher in der App *Einstellungen → Alle Daten löschen* — oder
+  den Datenordner von Hand löschen. Vorher eine Sicherung aufheben
+  (Aufbewahrungsfristen!).
   * Windows: `%APPDATA%\LSV07 Kasse`
   * Mac: `~/Library/Application Support/LSV07 Kasse`
   * Linux: `~/.config/LSV07 Kasse`

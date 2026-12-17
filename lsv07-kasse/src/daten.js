@@ -82,11 +82,13 @@ function importieren(s, text) {
   try { r = format.oeffnen(text, sk, vereinPk(s)); } catch (e) { throw new Fehler(e.message); } finally { sk.fill(0); }
   const d = r.inhalt;
   if (!d || d.typ !== 'abrechnungen' || !Array.isArray(d.abrechnungen) || typeof d.export_id !== 'string') throw new Fehler('Unbekannter Inhalt in der Datei.');
+  /* Dieselbe Datei nochmal: kein Abbruch mehr (1.0.2). Vorhandenes wird
+     über die Vorgangsnummer erkannt und nicht doppelt angelegt; endgültig
+     Gelöschtes kommt so aber wieder herein. */
   const frueher = s.importe.find((i) => i.export_id === d.export_id);
-  if (frueher) return { neu: [], gleich: d.abrechnungen.map((a) => a.id), aktualisiert: [], hinweise: [`Diese Datei wurde schon am ${frueher.am.slice(0, 10)} eingelesen.`], kopf: r.kopf, schon: true };
   d.abrechnungen.forEach(abrechnungPruefen);
 
-  const erg = { neu: [], gleich: [], aktualisiert: [], hinweise: [], kopf: r.kopf };
+  const erg = { neu: [], gleich: [], aktualisiert: [], storniert: [], hinweise: [], kopf: r.kopf, schon: !!frueher };
   const inDatei = new Set();
   for (const a of d.abrechnungen) {
     inDatei.add(a.id);
@@ -97,11 +99,17 @@ function importieren(s, text) {
     };
     const alt = s.vorgaenge.find((v) => v.id === a.id);
     const pk = personKey(a);
+    if (alt && alt.status === 'storniert') {
+      // Bleibt storniert, auch wenn der interne Bereich sie weiter als offen führt
+      erg.storniert.push(a.id);
+      erg.hinweise.push(`${a.id} (${alt.empfaenger}) ist hier storniert und bleibt es. Zum erneuten Einlesen erst unter „Storniert“ endgültig löschen.`);
+      continue;
+    }
     if (alt) {
       const anders = ['empfaenger', 'iban', 'betrag'].filter((k) => String(alt[k]) !== String(felder[k]));
       if (!anders.length) { erg.gleich.push(a.id); alt.abrechnung = a; continue; }
       if (alt.status !== 'offen') {
-        erg.hinweise.push(`${a.id} (${a.trainer.name}) ist hier schon ${alt.status === 'bezahlt' ? 'bezahlt' : 'storniert'}, die Datei nennt aber andere Werte (${anders.join(', ')}). Nichts geändert — bitte prüfen.`);
+        erg.hinweise.push(`${a.id} (${a.trainer.name}) ist hier schon bezahlt, die Datei nennt aber andere Werte (${anders.join(', ')}). Nichts geändert — bitte prüfen.`);
         continue;
       }
       const was = anders.map((k) => k === 'betrag' ? `Betrag ${eur(alt.betrag)} → ${eur(felder.betrag)}` : k === 'iban' ? `IBAN ${ibanKurz(alt.iban)} → ${ibanKurz(felder.iban)}` : `Empfänger ${alt.empfaenger} → ${felder.empfaenger}`).join(', ');
@@ -135,8 +143,9 @@ function importieren(s, text) {
     erg.hinweise.push(`${v.id} (${v.empfaenger}) ist hier noch offen, fehlt aber in dieser Datei — im internen Bereich schon bezahlt oder zurückgenommen?`);
   }
   for (const id of inDatei) { const v = s.vorgaenge.find((x) => x.id === id); if (v) delete v.fehlt_seit; }
-  s.importe.push({ export_id: d.export_id, am: jetzt(), erstellt: r.kopf.erstellt, von: txt(d.exportiert_von, 80), anzahl: d.abrechnungen.length, neu: erg.neu.length });
-  log(s, `Export-Datei vom ${String(r.kopf.erstellt).slice(0, 16).replace('T', ' ')} eingelesen: ${erg.neu.length} neu, ${erg.aktualisiert.length} aktualisiert, ${erg.gleich.length} unverändert`);
+  if (frueher) erg.hinweise.unshift(`Diese Datei wurde schon am ${frueher.am.slice(0, 10)} eingelesen.` + (erg.neu.length ? '' : ' Nichts Neues darin.'));
+  s.importe.push({ export_id: d.export_id, am: jetzt(), erstellt: r.kopf.erstellt, von: txt(d.exportiert_von, 80), anzahl: d.abrechnungen.length, neu: erg.neu.length, wiederholt: !!frueher });
+  log(s, `Export-Datei vom ${String(r.kopf.erstellt).slice(0, 16).replace('T', ' ')} eingelesen${frueher ? ' (erneut)' : ''}: ${erg.neu.length} neu, ${erg.aktualisiert.length} aktualisiert, ${erg.gleich.length} unverändert` + (erg.storniert.length ? `, ${erg.storniert.length} storniert` : ''));
   return erg;
 }
 
@@ -306,12 +315,30 @@ function stornieren(t, id, grund) {
   log(s, `${id} storniert: ${grund}`, id);
 }
 
+/**
+ * Stornierten Vorgang endgültig löschen — samt seiner Belege im Tresor.
+ * Nur Storniertes (Bezahltes bleibt für die Kasse aufbewahrt). Im
+ * Protokoll bleibt eine Zeile, dass gelöscht wurde. Danach lässt sich die
+ * Abrechnung aus einer Export-Datei wieder einlesen.
+ */
+function endgueltigLoeschen(t, id) {
+  const s = t.daten(); const v = finde(s, id);
+  if (v.status !== 'storniert') throw new Fehler('Endgültig löschen lässt sich nur ein stornierter Vorgang.');
+  for (const d of [...(v.dateien || []), ...(v.entfernt || [])]) t.belegLoeschen(d.id);
+  s.vorgaenge = s.vorgaenge.filter((x) => x !== v);
+  log(s, `${id} endgültig gelöscht (war storniert: ${v.storno_grund || '–'}; ${eur(v.betrag)} an ${v.empfaenger})`, id);
+}
+function stornierte(s) {
+  return s.vorgaenge.filter((v) => v.status === 'storniert').sort((a, b) => String(b.storniert_am || '').localeCompare(String(a.storniert_am || ''))).map(kurz);
+}
+
 // ── Sicht für die Oberfläche ────────────────────────────────────────────
 function kurz(v) {
   return {
     id: v.id, art: v.art, art_name: ART_NAME[v.art], status: v.status, empfaenger: v.empfaenger, iban: v.iban, bic: v.bic,
     betrag: v.betrag, zweck: v.zweck, datum: v.datum, bezahlt_am: v.bezahlt_am || null, nummer: v.nummer || null, jahr: v.jahr || null,
     warnung: offeneWarnung(v) || null, dateien: v.dateien.length, fehlt_seit: v.fehlt_seit || null,
+    storniert_am: v.storniert_am || null, storno_grund: v.storno_grund || null,
     titel: v.art === 'rechnung' ? v.zweck : (v.art === 'sonder' ? `Sonderabrechnung ${v.abrechnung.jahr}` : `${BEREICH_NAME[v.abrechnung.bereich] || ''} ${v.abrechnung.quartal}/${v.abrechnung.jahr}`),
   };
 }
@@ -338,5 +365,5 @@ function detail(s, id) {
 
 module.exports = {
   Fehler, leer, einrichten, betragLesen, importieren, rechnungAnlegen, rechnungAendern, dateiHinzufuegen, dateiEntfernen, warnungBestaetigen,
-  qrFuer, bezahlt, zuruecknehmen, stornieren, uebersicht, jahr, detail, finde, eur, heute, dateiTyp, ibanKurz, MAX_DATEI, ART_NAME, BEREICH_NAME,
+  qrFuer, bezahlt, zuruecknehmen, stornieren, endgueltigLoeschen, stornierte, uebersicht, jahr, detail, finde, eur, heute, dateiTyp, ibanKurz, MAX_DATEI, ART_NAME, BEREICH_NAME,
 };

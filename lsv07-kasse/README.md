@@ -22,6 +22,10 @@ Ausgabe auf die neueste stabile Version heben, weil die App fremde PDFs und
 Fotos öffnet); Krypto nur aus Node/BoringSSL.
 
 ## Versionen
+* **1.0.2** — Stornierte endgültig löschen (samt Belegen, Vermerk im
+  Protokoll); eigene Ansicht „Storniert“; dieselbe Export-Datei lässt sich
+  erneut einlesen (bringt endgültig Gelöschtes zurück, Storniertes bleibt
+  storniert); „Alle Daten löschen“ (Passwort + LÖSCHEN, Schlüssel zuerst).
 * **1.0.1** — Sicherheitsprüfung: Electron 45.8.1 (statt 33.2.1, viele
   Chromium-Lücken geschlossen); Betrag „12.50“ wurde als 1.250 € gelesen
   (behoben, unklare Beträge abgelehnt); zu leichte Passwörter abgelehnt;
@@ -55,7 +59,8 @@ Fotos öffnet); Krypto nur aus Node/BoringSSL.
   keine E-Mail und keine Anschrift, nur ein pseudonymes Personen-Kürzel.
 * **Fachlich**: eigene Abrechnungen sind seit 9.36.3 erlaubt (im Protokoll vermerkt); IBAN-Wechsel
   gegenüber der letzten Zahlung sperrt den QR-Code bis zur dokumentierten
-  Prüfung; nichts wird gelöscht (Storno/Rücknahme mit Grund, Protokoll).
+  Prüfung; Bezahltes wird nie gelöscht (Rücknahme mit Grund), Storniertes
+  erst auf ausdrücklichen Wunsch (Vermerk im Protokoll).
 
 ## Testen
 ```

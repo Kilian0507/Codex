@@ -131,7 +131,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
   zus(u.jahre.length === 1 && u.jahre[0].anzahl === 2 && Math.abs(u.jahre[0].summe - (87.6 + 1234)) < 0.001, 'Jahr 2026: 2 Zahlungen');
   zus(u.offen.map((x) => x.id).sort().join() === ['A2', 'A4', r2.id].sort().join(), 'Offen: A2, A4, Rechnung 2');
   zus(D.jahr(s, 2026).map((x) => x.nummer).join() === '2026-002,2026-003', 'Jahresliste nach Nummer');
-  zus(s.protokoll.length === 26 && s.protokoll.some((p) => /zurückgenommen/.test(p.was)), 'Protokoll vollständig (' + s.protokoll.length + ')');
+  zus(s.protokoll.length === 27 && s.protokoll.some((p) => /zurückgenommen/.test(p.was)), 'Protokoll vollständig (' + s.protokoll.length + ')');
 
   // Berichte
   const html = B.blatt(D.finde(s, 'A2'), 'LSV 07');
@@ -144,6 +144,28 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
   zus(c.includes(`"'=HYPERLINK(""x"")"`), 'CSV ohne Formel-Einschleusung');
   t.speichern(); t.sperren(); await t.entsperren('Rote-Rosen-duften-123');
   zus(t.daten().vorgaenge.length === 11, 'Nach Sperren/Entsperren alles da');
+  // ── Storno, endgültig löschen, wieder einlesen ──
+  const s2 = t.daten();
+  r = D.importieren(s2, e1);
+  zus(r.schon && r.storniert.includes('A3') && D.finde(s2, 'A3').status === 'storniert' && r.hinweise.some((h) => /A3.*storniert.*endgültig/.test(h)), 'Gleiche Datei erneut: Storniertes bleibt storniert, Hinweis');
+  zus(wirft(() => D.endgueltigLoeschen(t, 'A2'), /nur ein stornierter/), 'Offenes lässt sich nicht endgültig löschen');
+  zus(wirft(() => D.endgueltigLoeschen(t, 'A1'), /nur ein stornierter/), 'Bezahltes lässt sich nicht endgültig löschen');
+  zus(D.stornierte(s2).map((x) => x.id).includes('A3') && D.uebersicht(s2).storniert >= 1, 'Liste „Storniert“');
+  D.endgueltigLoeschen(t, 'A3');
+  zus(!s2.vorgaenge.some((v) => v.id === 'A3') && s2.protokoll.some((p) => /A3 endgültig gelöscht/.test(p.was)), 'A3 endgültig gelöscht, Vermerk im Protokoll');
+  r = D.importieren(s2, e1);
+  zus(r.neu.includes('A3') && D.finde(s2, 'A3').status === 'offen', 'Dieselbe Datei bringt A3 wieder (offen)');
+  const rb = D.rechnungAnlegen(t, { betrag: '9,99', empfaenger: 'Beleg Test', iban: 'DE89370400440532013000', zweck: 'mit Beleg' }, [{ name: 'b.pdf', inhalt: PDF }]);
+  const belegDatei = path.join(dir, 'belege', rb.dateien[0].id + '.bin');
+  D.dateiEntfernen(t, rb.id, rb.dateien[0].id);   // auch entfernte Belege gehen mit
+  D.dateiHinzufuegen(t, rb.id, { name: 'c.pdf', inhalt: PDF });
+  const beleg2 = path.join(dir, 'belege', rb.dateien[0].id + '.bin');
+  D.stornieren(t, rb.id, 'Falsch erfasst');
+  zus(fs.existsSync(belegDatei) && fs.existsSync(beleg2), 'Belege vor dem Löschen im Tresor');
+  D.endgueltigLoeschen(t, rb.id);
+  zus(!fs.existsSync(belegDatei) && !fs.existsSync(beleg2), 'Endgültig löschen entfernt auch die Belegdateien (auch entfernte)');
+  t.speichern(); t.sperren(); await t.entsperren('Rote-Rosen-duften-123');
+  zus(!t.daten().vorgaenge.some((v) => v.id === rb.id), 'Gelöscht bleibt gelöscht (nach Neustart)');
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(`\n${ok} bestanden, ${f.length} fehlgeschlagen`); f.forEach((x) => console.log('✗ ' + x)); process.exitCode = f.length ? 1 : 0;
 })();

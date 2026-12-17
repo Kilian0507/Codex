@@ -183,6 +183,35 @@ class Tresor {
     return { notfallcode };
   }
 
+  /** Stimmt das Passwort? (ohne etwas zu öffnen oder zu ändern) */
+  async passwortPruefen(passwort) {
+    await this.bremse();
+    const dek = await this.auspacken(String(passwort || ''), 'pw', this.kopf());
+    if (!dek) { this.fehlversuche++; return false; }
+    dek.fill(0); this.fehlversuche = 0; return true;
+  }
+
+  /**
+   * ALLES löschen: Kopf (mit den eingepackten Schlüsseln) zuerst — damit
+   * ist der Rest schon nicht mehr zu entschlüsseln —, dann Daten und
+   * Belege. Danach ist die App wie neu. Sicherungsdateien, die anderswo
+   * liegen, bleiben, wo sie sind.
+   */
+  allesLoeschen() {
+    const weg = (f) => { try { fs.unlinkSync(f); } catch (e) { if (e.code !== 'ENOENT') throw e; } };
+    if (fs.existsSync(this.kopfDatei)) {
+      const gr = fs.statSync(this.kopfDatei).size;
+      const fd = fs.openSync(this.kopfDatei, 'r+');
+      try { fs.writeSync(fd, crypto.randomBytes(gr), 0, gr, 0); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      weg(this.kopfDatei);
+    }
+    this.sperren();
+    for (const f of fs.readdirSync(this.ordner)) if (/^(daten\.bin|kopf\.json)/.test(f)) weg(path.join(this.ordner, f));
+    if (fs.existsSync(this.belegOrdner)) {
+      for (const f of fs.readdirSync(this.belegOrdner)) weg(path.join(this.belegOrdner, f));
+    }
+  }
+
   sperren() {
     if (this.dek) this.dek.fill(0);
     this.dek = null;
@@ -216,6 +245,10 @@ class Tresor {
     if (!this.offen()) throw new TresorFehler('Gesperrt.');
     fs.mkdirSync(this.belegOrdner, { recursive: true, mode: 0o700 });
     atomarSchreiben(this.belegPfad(id), zu(this.dek, inhalt, 'beleg|' + id));
+  }
+  belegLoeschen(id) {
+    if (!this.offen()) throw new TresorFehler('Gesperrt.');
+    try { fs.unlinkSync(this.belegPfad(id)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   belegLesen(id) {
     if (!this.offen()) throw new TresorFehler('Gesperrt.');

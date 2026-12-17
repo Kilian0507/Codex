@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const AUFRUFE = ['status', 'einrichten', 'entsperren', 'notfall', 'sperren', 'aktiv', 'passwortAendern', 'notfallcodeErneuern', 'notfallblatt',
   'einstellungen', 'uebersicht', 'jahr', 'detail', 'qr', 'protokoll', 'importDialog', 'importPfade', 'belegeWaehlen', 'rechnungAnlegen',
   'rechnungAendern', 'dateiHinzu', 'dateiEntfernen', 'dateiAnsehen', 'pdfFenster', 'dateiSpeichern', 'bestaetigen', 'bezahlt', 'zuruecknehmen', 'stornieren',
-  'blattPdf', 'jahrExport', 'sicherung', 'sicherungEinspielen', 'kopieren', 'ordnerZeigen'];
+  'stornierte', 'endgueltigLoeschen', 'alleDatenLoeschen', 'blattPdf', 'jahrExport', 'sicherung', 'sicherungEinspielen', 'kopieren', 'ordnerZeigen'];
 const EREIGNISSE = ['gesperrt', 'import-ergebnis', 'datei-wartet', 'menue'];
 
 const api = {};

@@ -91,6 +91,14 @@ const wirft = async (fn, re) => { try { await fn(); return false; } catch (e) { 
   for (let i = 0; i < 4; i++) await wirft(() => t.entsperren('falsch-falsch-' + i));
   const tb = Date.now(); await wirft(() => t.entsperren('falsch-falsch-x'));
   zus(Date.now() - tb > 1900, '5. Fehlversuch wartet (' + (Date.now() - tb) + ' ms)');
-  for (const x of [d, d2, d3, d4]) fs.rmSync(x, { recursive: true, force: true });
+  // ── Alles löschen ──
+  const d5 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tr5-')); const t5 = new Tresor(d5);
+  await t5.einrichten('Blaue-Wolken-ziehen-5', { x: 1 }); const bid = crypto.randomUUID(); t5.belegSpeichern(bid, Buffer.from('%PDF-'));
+  zus(!(await t5.passwortPruefen('falsch-falsch-9')) && await t5.passwortPruefen('Blaue-Wolken-ziehen-5') && t5.offen(), 'Passwort prüfen ohne Nebenwirkung');
+  t5.allesLoeschen();
+  const rest = fs.readdirSync(d5, { recursive: true }).filter((x) => fs.statSync(path.join(d5, x)).isFile());
+  zus(!t5.existiert() && !t5.offen() && rest.length === 0, 'Alles löschen: keine Datei übrig (' + rest.join(',') + ')');
+  await t5.einrichten('Neue-Kasse-anlegen-6', {}); zus(t5.offen(), 'Danach neu einrichten möglich');
+  for (const x of [d, d2, d3, d4, d5]) fs.rmSync(x, { recursive: true, force: true });
   console.log(`\n${ok} bestanden, ${f.length} fehlgeschlagen`); f.forEach((x) => console.log('✗ ' + x)); process.exitCode = f.length ? 1 : 0;
 })();

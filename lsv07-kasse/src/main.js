@@ -290,6 +290,17 @@ const AUFRUFE = {
   bezahlt({ id, datum }) { offen(); D.bezahlt(tresor, String(id), datum); speichern(); return true; },
   zuruecknehmen({ id, grund }) { offen(); D.zuruecknehmen(tresor, String(id), grund); speichern(); return true; },
   stornieren({ id, grund }) { offen(); D.stornieren(tresor, String(id), grund); speichern(); return true; },
+  stornierte() { return D.stornierte(offen()); },
+  endgueltigLoeschen({ id }) { offen(); D.endgueltigLoeschen(tresor, String(id)); speichern(); return true; },
+  async alleDatenLoeschen({ passwort, bestaetigung }) {
+    offen();
+    if (String(bestaetigung || '').trim().toUpperCase() !== 'LÖSCHEN') throw new TresorFehler('Zur Bestätigung bitte LÖSCHEN eintippen.');
+    if (!(await tresor.passwortPruefen(passwort))) throw new TresorFehler('Das Passwort stimmt nicht.');
+    for (const w of belegFenster) if (!w.isDestroyed()) w.close();
+    ansichten.clear(); await ablageLeeren().catch(() => {});
+    tresor.allesLoeschen();
+    return true;
+  },
   async blattPdf({ id }) {
     const s = offen(); const v = D.finde(s, String(id));
     const ziel = await speicherOrt(`${v.nummer || v.id}_${sicherName(v.empfaenger)}.pdf`, [{ name: 'PDF', extensions: ['pdf'] }]);

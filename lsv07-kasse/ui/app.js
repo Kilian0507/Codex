@@ -202,6 +202,7 @@
       el('div', { class: 'grp', text: 'Archiv' }),
       u.jahre.length ? u.jahre.map((j) => nb(String(j.jahr), ansicht.art === 'jahr' && ansicht.jahr === j.jahr, () => haupt({ art: 'jahr', jahr: j.jahr }), j.anzahl)) : el('div', { class: 'leise', style: 'padding:4px 10px', text: 'noch leer' }),
       el('div', { class: 'grp', text: 'Mehr' }),
+      u.storniert ? nb('Storniert', ansicht.art === 'storniert', () => haupt({ art: 'storniert' }), u.storniert) : null,
       nb('Protokoll', ansicht.art === 'protokoll', () => haupt({ art: 'protokoll' })),
       nb('Einstellungen', ansicht.art === 'einst', () => haupt({ art: 'einst' })),
       el('div', { class: 'unten' }, nb('Sperren', false, async () => { await ruf('sperren'); sperre(); })));
@@ -210,6 +211,7 @@
     if (ansicht.art === 'offen') offenAnsicht(main, u);
     else if (ansicht.art === 'jahr') await jahrAnsicht(main, ansicht.jahr);
     else if (ansicht.art === 'protokoll') await protokollAnsicht(main);
+    else if (ansicht.art === 'storniert') await stornoAnsicht(main);
     else await einstAnsicht(main);
   }
   function aktionen() {
@@ -249,6 +251,30 @@
     main.append(el('div', { class: 'warn', text: 'Hinweis: Der ZIP-Export ist nicht verschlüsselt. Sicher ablegen (z. B. Vereinsordner) und nicht per E-Mail verschicken.' }));
     main.append(el('div', { class: 'liste' }, l.map((v) => eintrag(v, () => detail(v.id)))));
   }
+  async function loeschenFragen(text) {
+    return frage('Endgültig löschen?', text + ' Das lässt sich nicht rückgängig machen. Im Protokoll bleibt nur ein Vermerk, dass gelöscht wurde. Danach lässt sich die Abrechnung aus einer Export-Datei wieder einlesen.', { okText: 'Endgültig löschen', gefahr: true });
+  }
+  async function stornoAnsicht(main) {
+    const l = await ruf('stornierte');
+    main.append(el('div', { class: 'kopfzeile' },
+      el('div', null, el('h1', { text: 'Storniert' }), el('div', { class: 'leise', text: 'Stornierte Vorgänge bleiben hier, bis sie endgültig gelöscht werden. Erst danach lässt sich eine Abrechnung aus einer Export-Datei wieder einlesen.' })),
+      l.length ? knopf('Alle endgültig löschen…', async () => {
+        if (!await loeschenFragen(`${l.length} stornierte Vorgänge samt Belegen werden gelöscht.`)) return;
+        for (const v of l) await ruf('endgueltigLoeschen', { id: v.id });
+        hinweis('Gelöscht.'); haupt({ art: 'offen' });
+      }) : null));
+    if (!l.length) { main.append(el('div', { class: 'leer', text: 'Nichts storniert.' })); return; }
+    main.append(el('div', { class: 'liste' }, l.map((v) => {
+      const e = eintrag(v, () => detail(v.id));
+      e.append(el('div', { class: 'leise', style: 'grid-column:1/-1', text: 'Storniert ' + zeit(v.storniert_am) + ': ' + (v.storno_grund || '') }),
+        el('div', { style: 'grid-column:1/-1' }, knopf('Endgültig löschen…', async (ev) => {
+          if (!await loeschenFragen(`„${v.empfaenger}“ (${v.id}, ${eur(v.betrag)}) samt Belegen wird gelöscht.`)) return;
+          await ruf('endgueltigLoeschen', { id: v.id }); hinweis('Gelöscht.'); haupt({ art: l.length > 1 ? 'storniert' : 'offen' });
+        })));
+      e.querySelectorAll('button').forEach((b) => b.addEventListener('click', (ev) => ev.stopPropagation()));
+      return e;
+    })));
+  }
   async function protokollAnsicht(main) {
     const l = await ruf('protokoll');
     main.append(el('div', { class: 'kopfzeile' }, el('div', null, el('h1', { text: 'Protokoll' }), el('div', { class: 'leise', text: 'Alles, was in dieser Kasse geschehen ist. Einträge lassen sich nicht ändern oder löschen.' }))));
@@ -280,7 +306,20 @@
         feld('Passwort', ncPw), knopf('Neuen Notfallcode erzeugen', async () => {
           const r = await ruf('notfallcodeErneuern', { passwort: ncPw.value }); ncPw.value = '';
           ncAus.replaceChildren(el('div', { class: 'code', text: r.notfallcode }), knopf('Als PDF zum Drucken speichern', async () => { const x = await ruf('notfallblatt', { code: r.notfallcode }); if (x) hinweis('Gespeichert.'); }));
-        }), ncAus));
+        }), ncAus),
+      (() => {
+        const pw = el('input', { type: 'password', autocomplete: 'current-password' });
+        const best = el('input', { placeholder: 'LÖSCHEN', autocomplete: 'off', spellcheck: 'false', style: 'max-width:200px' });
+        return el('div', { class: 'karte', style: 'margin-top:14px;border-color:#e5a4a0' }, el('h2', { text: 'Alle Daten löschen' }),
+          el('p', { text: 'Löscht auf diesem Computer alles: Abrechnungen, Rechnungen, Belege, Archiv, Protokoll, Passwort und App-Schlüssel. Danach ist die App wie neu installiert. Das lässt sich nicht rückgängig machen.' }),
+          el('div', { class: 'warn', text: 'Vorher eine Sicherung erstellen, wenn die Daten noch gebraucht werden (Aufbewahrungsfristen der Kasse!). Sicherungsdateien an anderen Orten bleiben bestehen. Im internen Bereich danach den Computer entfernen.' }),
+          feld('Passwort', pw), feld('Zur Bestätigung LÖSCHEN eintippen', best),
+          knopf('Alle Daten endgültig löschen', async () => {
+            if (best.value.trim().toUpperCase() !== 'LÖSCHEN') throw new Error('Zur Bestätigung bitte LÖSCHEN eintippen.');
+            await ruf('alleDatenLoeschen', { passwort: pw.value, bestaetigung: best.value }); pw.value = '';
+            hinweis('Alle Daten sind gelöscht.'); start();
+          }));
+      })());
   }
 
   // ── Import ──────────────────────────────────────────────────────────
@@ -288,8 +327,8 @@
     if (!liste || !liste.length) return;
     const teile = liste.map((r) => el('div', { class: 'karte', style: 'margin-bottom:10px' }, el('b', { text: r.datei }),
       r.fehler ? el('div', { class: 'fehler', text: r.fehler }) : el('div', null,
-        el('div', { class: r.schon ? 'warn' : 'gutbox', text: r.schon ? 'Schon eingelesen — nichts geändert.' : `${r.neu.length} neu, ${r.aktualisiert.length} aktualisiert, ${r.gleich.length} unverändert.` }),
-        r.hinweise.filter((h) => !r.schon || !/schon am/.test(h)).map((h) => el('div', { class: 'warn', text: h })),
+        el('div', { class: r.schon && !r.neu.length ? 'warn' : 'gutbox', text: `${r.neu.length} neu, ${r.aktualisiert.length} aktualisiert, ${r.gleich.length} unverändert` + ((r.storniert || []).length ? `, ${r.storniert.length} storniert` : '') + '.' }),
+        r.hinweise.map((h) => el('div', { class: 'warn', text: h })),
         el('div', { class: 'leise', text: 'Erstellt ' + zeit(r.kopf && r.kopf.erstellt) }))));
     ueberlagerung(el('div', { class: 'dialog' }, el('h2', { text: 'Export-Datei eingelesen' }), teile,
       el('div', { class: 'zeile', style: 'justify-content:flex-end' }, knopf('OK', async () => { schliessen(); haupt({ art: 'offen' }); }, 'haupt'))), 'dialog');
@@ -422,6 +461,11 @@
     if (v.status === 'offen') akt.push(knopf('Stornieren…', async () => {
       const r = await frage('Stornieren?', 'Der Vorgang bleibt mit Grund im Archiv sichtbar, wird aber nicht bezahlt.', { okText: 'Stornieren', mitGrund: true, platzhalter: 'z. B. doppelt eingereicht', gefahr: true });
       if (!r) return; await ruf('stornieren', { id, grund: r.grund }); hinweis('Storniert.'); await haupt(); detail(id);
+    }));
+    if (v.status === 'storniert') akt.push(knopf('Endgültig löschen…', async () => {
+      if (!await loeschenFragen(`„${v.empfaenger}“ (${v.id}, ${eur(v.betrag)}) samt Belegen wird gelöscht.`)) return;
+      await ruf('endgueltigLoeschen', { id }); schliessen(); hinweis('Gelöscht.');
+      haupt({ art: (await ruf('stornierte')).length ? 'storniert' : 'offen' });
     }));
     if (v.status === 'bezahlt') akt.push(knopf('Zahlung zurücknehmen…', async () => {
       const r = await frage('Zahlung zurücknehmen?', 'Nur wenn die Überweisung nicht ausgeführt wurde oder zurückkam. Die alte Belegnummer bleibt im Verlauf.', { okText: 'Zurücknehmen', mitGrund: true, platzhalter: 'z. B. Überweisung kam zurück', gefahr: true });
