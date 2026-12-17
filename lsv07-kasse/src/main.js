@@ -10,7 +10,7 @@
  *    (preload.js). Jeder Aufruf wird auf das eigene Fenster geprüft.
  *  - Keine neuen Fenster, keine Navigation, keine Berechtigungen.
  */
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, clipboard, powerMonitor, shell, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, clipboard, powerMonitor, shell, protocol, nativeTheme, nativeImage } = require('electron');
 const crypto = require('crypto');
 const { fileURLToPath } = require('url');
 const fs = require('fs');
@@ -19,6 +19,9 @@ const { Tresor, TresorFehler } = require('./tresor');
 const D = require('./daten');
 const B = require('./berichte');
 const zip = require('./zip');
+const KA = require('./kontoauszug');
+const Q = require('./qr');
+const jsQR = require('./vendor/jsqr');
 
 /* Sandbox für alle Prozesse. Ausnahme nur für die Prüfläufe als root
    (Container), die mit --no-sandbox starten müssen. */
@@ -46,6 +49,28 @@ const ORDNER = path.join(app.getPath('userData'), 'tresor');
 const MAX_EXPORT = 20 * 1024 * 1024;
 const UI = path.join(__dirname, '..', 'ui', 'index.html');
 
+/* Darstellung (Design, Schriftgröße, Verdecken): nicht geheim, daher
+   außerhalb des Tresors — so gilt sie schon auf dem Sperrbildschirm. */
+const OBERFLAECHE = path.join(app.getPath('userData'), 'oberflaeche.json');
+const ober = { thema: 'system', zoom: 0, verdecken: true };
+function oberLaden() {
+  try {
+    const o = JSON.parse(fs.readFileSync(OBERFLAECHE, 'utf8'));
+    if (['system', 'hell', 'dunkel'].includes(o.thema)) ober.thema = o.thema;
+    if (Number.isInteger(o.zoom) && o.zoom >= -3 && o.zoom <= 5) ober.zoom = o.zoom;
+    if (typeof o.verdecken === 'boolean') ober.verdecken = o.verdecken;
+  } catch (e) { /* Standard */ }
+}
+function oberSpeichern() { try { fs.writeFileSync(OBERFLAECHE, JSON.stringify(ober), { mode: 0o600 }); } catch (e) { /* nicht schlimm */ } }
+function oberAnwenden() {
+  nativeTheme.themeSource = { system: 'system', hell: 'light', dunkel: 'dark' }[ober.thema];
+  if (fenster && !fenster.isDestroyed()) fenster.webContents.setZoomLevel(ober.zoom);
+}
+function zoomen(d) {
+  ober.zoom = d === 0 ? 0 : Math.max(-3, Math.min(5, ober.zoom + d));
+  oberAnwenden(); oberSpeichern(); senden('oberflaeche', { ...ober });
+}
+
 let fenster = null;
 let tresor = null;
 let wartend = [];                 // per Doppelklick geöffnete Dateien, bis entsperrt
@@ -54,14 +79,19 @@ let letzteAktivitaet = Date.now();
 // ── Einzelinstanz + Datei-Öffnen ───────────────────────────────────────
 // Nur eine Instanz: eine zweite reicht ihre Dateien weiter und endet sofort (nie zwei Schreiber am Tresor)
 if (!app.requestSingleInstanceLock()) { app.exit(0); process.exit(0); }
+let wartendSicherung = null;       // per Doppelklick geöffnete Sicherungsdatei
 function dateienAusArgs(argv) { return argv.slice(1).filter((a) => /\.lsv07kasse$/i.test(a) && fs.existsSync(a)); }
+function sicherungAusArgs(argv) { return argv.slice(1).filter((a) => /\.lsv07sicherung$/i.test(a) && fs.existsSync(a)).pop() || null; }
+function sicherungMerken(p) { if (!p) return; wartendSicherung = p; senden('sicherung-wartet', path.basename(p)); }
 app.on('second-instance', (e, argv) => {
   wartend.push(...dateienAusArgs(argv));
+  sicherungMerken(sicherungAusArgs(argv));
   if (fenster) { if (fenster.isMinimized()) fenster.restore(); fenster.focus(); }
   abarbeiten();
 });
-app.on('open-file', (e, p) => { e.preventDefault(); wartend.push(p); abarbeiten(); });   // macOS
+app.on('open-file', (e, p) => { e.preventDefault(); if (/\.lsv07sicherung$/i.test(p)) sicherungMerken(p); else { wartend.push(p); abarbeiten(); } });   // macOS
 wartend.push(...dateienAusArgs(process.argv));
+wartendSicherung = sicherungAusArgs(process.argv);
 
 function abarbeiten() {
   if (!fenster || !tresor || !tresor.offen() || !tresor.daten().einrichtung) { if (fenster && wartend.length) senden('datei-wartet', wartend.length); return; }
@@ -96,13 +126,22 @@ function fensterAuf() {
   fenster = new BrowserWindow({
     width: 1180, height: 820, minWidth: 760, minHeight: 560, show: false, title: 'LSV07 Kasse',
     icon: path.join(__dirname, '..', 'ui', 'icon.png'),
-    backgroundColor: '#f6f7f9',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#12151a' : '#f6f7f9',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
       webSecurity: true, spellcheck: false, devTools: !app.isPackaged, plugins: false, navigateOnDragDrop: false,
     },
   });
   fenster.loadFile(UI);
+  fenster.webContents.on('did-finish-load', () => fenster && fenster.webContents.setZoomLevel(ober.zoom));
+  fenster.webContents.on('zoom-changed', (e, richtung) => zoomen(richtung === 'in' ? 1 : -1));
+  // Fenster nicht im Vordergrund: Oberfläche verdecken (Schulterblick, Bildschirm teilen)
+  fenster.on('blur', () => setTimeout(() => {
+    // Eigene Beleg-Fenster (PDF neben der Kasse) verdecken nicht
+    const f = BrowserWindow.getFocusedWindow();
+    if (!f || !belegFenster.has(f)) senden('fokus', false);
+  }, 60));
+  fenster.on('focus', () => senden('fokus', true));
   fenster.once('ready-to-show', () => fenster.show());
   fenster.on('close', (e) => { if (!vorDemBeenden()) { e.preventDefault(); return; } darfBeenden = true; });
   fenster.on('closed', () => { fenster = null; });
@@ -114,10 +153,24 @@ function menue() {
     ...(mac ? [{ role: 'appMenu' }] : []),
     { label: 'Datei', submenu: [
       { label: 'Export-Datei öffnen…', accelerator: 'CmdOrCtrl+O', click: () => senden('menue', 'oeffnen') },
+      { label: 'Rechnung erfassen…', accelerator: 'CmdOrCtrl+N', click: () => senden('menue', 'neu') },
+      { label: 'Kontoauszug abgleichen…', click: () => senden('menue', 'kontoauszug') },
+      { type: 'separator' },
       { label: 'Sperren', accelerator: 'CmdOrCtrl+L', click: () => sperren('menue') },
       { type: 'separator' }, mac ? { role: 'close' } : { role: 'quit', label: 'Beenden' }] },
     { role: 'editMenu', label: 'Bearbeiten' },
-    { label: 'Ansicht', submenu: [{ role: 'zoomIn', label: 'Größer' }, { role: 'zoomOut', label: 'Kleiner' }, { role: 'resetZoom', label: 'Normalgröße' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Vollbild' }] },
+    { label: 'Kasse', submenu: [
+      { label: 'Suchen', accelerator: 'CmdOrCtrl+F', click: () => senden('menue', 'suche') },
+      { label: 'Bezahlt markieren', accelerator: 'CmdOrCtrl+B', click: () => senden('menue', 'bezahlt') },
+      { type: 'separator' },
+      { label: 'Startseite', accelerator: 'CmdOrCtrl+1', click: () => senden('menue', 'start') },
+      { label: 'Offen', accelerator: 'CmdOrCtrl+2', click: () => senden('menue', 'offen') }] },
+    { label: 'Ansicht', submenu: [
+      { label: 'Größer', accelerator: 'CmdOrCtrl+Plus', click: () => zoomen(1) },
+      { label: 'Größer', accelerator: 'CmdOrCtrl+=', visible: false, acceleratorWorksWhenHidden: true, click: () => zoomen(1) },
+      { label: 'Kleiner', accelerator: 'CmdOrCtrl+-', click: () => zoomen(-1) },
+      { label: 'Normalgröße', accelerator: 'CmdOrCtrl+0', click: () => zoomen(0) },
+      { type: 'separator' }, { role: 'togglefullscreen', label: 'Vollbild' }] },
   ]));
 }
 
@@ -138,13 +191,23 @@ let letzteAuto = null;            // { ok, am, pfad } oder { ok:false, am, fehle
  * Ordner (ersetzt die ältere). Ohne Änderung seit der letzten Sicherung
  * und mit vorhandener Datei wird nicht neu geschrieben.
  */
+const MAX_WEITERE = 3;
+function sicherungOrte(s) {
+  const e = s.einstellungen || {};
+  return [e.sicherung_ordner, ...(Array.isArray(e.sicherung_weitere) ? e.sicherung_weitere : [])].filter(Boolean);
+}
+/* ok = an allen Orten gesichert; teilweise = an mindestens einem. */
 function autoSichern(erzwingen) {
   if (!tresor || !tresor.offen()) return { ok: true, nichts: true };
-  const ordner = (tresor.daten().einstellungen || {}).sicherung_ordner;
-  if (!ordner) return (letzteAuto = { ok: false, am: Date.now(), fehler: 'Es ist noch kein Speicherort für die automatische Sicherung festgelegt (Einstellungen).' });
-  if (!erzwingen && !tresor.geaendert && fs.existsSync(path.join(ordner, AUTO_NAME))) return { ok: true, nichts: true };
-  try { return (letzteAuto = { ok: true, am: Date.now(), pfad: tresor.sicherungSchreiben(ordner, AUTO_NAME) }); }
-  catch (e) { return (letzteAuto = { ok: false, am: Date.now(), fehler: e.message }); }
+  const orte = sicherungOrte(tresor.daten());
+  if (!orte.length) return (letzteAuto = { ok: false, am: Date.now(), fehler: 'Es ist noch kein Speicherort für die automatische Sicherung festgelegt (Einstellungen).' });
+  if (!erzwingen && !tresor.geaendert && orte.every((o) => fs.existsSync(path.join(o, AUTO_NAME)))) return { ok: true, nichts: true };
+  let erg;
+  try { erg = tresor.sicherungSchreibenAlle(orte, AUTO_NAME); } catch (e) { erg = orte.map((o) => ({ ordner: o, ok: false, fehler: e.message })); }
+  for (const x of erg) if (x.pfad) geschrieben.add(path.resolve(x.pfad));
+  const gut = erg.filter((x) => x.ok), schlecht = erg.filter((x) => !x.ok);
+  return (letzteAuto = { ok: !schlecht.length, teilweise: gut.length > 0 && schlecht.length > 0, am: Date.now(), orte: erg,
+    pfad: gut.length ? gut[0].pfad : null, fehler: schlecht.length ? schlecht.map((x) => x.fehler).join(' ') : null });
 }
 function ordnerPruefen(ordner) {
   let st;
@@ -158,12 +221,12 @@ function ordnerPruefen(ordner) {
 
 function sperren(grund) {
   for (const w of belegFenster) if (!w.isDestroyed()) w.close();
-  ansichten.clear();
+  ansichten.clear(); vorschauCache.clear(); abgleichOffen = null; ersatz = null;
   ablageLeeren().catch(() => {});
   if (tresor && tresor.offen()) {
     const sich = autoSichern(false);        // erst sichern, dann sperren
     tresor.sperren();
-    senden('gesperrt', { grund: grund || '', sicherung: sich.nichts ? null : { ok: sich.ok, fehler: sich.fehler || null } });
+    senden('gesperrt', { grund: grund || '', sicherung: sich.nichts ? null : { ok: sich.ok, teilweise: !!sich.teilweise, fehler: sich.fehler || null } });
   }
 }
 
@@ -172,7 +235,7 @@ let darfBeenden = false;
 function vorDemBeenden() {
   if (darfBeenden) return true;
   const r = autoSichern(false);
-  if (r.ok) return true;
+  if (r.ok || r.teilweise) return true;     // an mindestens einem Ort gesichert
   if (TEST) return true;
   const wahl = dialog.showMessageBoxSync(fenster && !fenster.isDestroyed() ? fenster : undefined, {
     type: 'warning', buttons: ['Nicht beenden', 'Trotzdem beenden'], defaultId: 0, cancelId: 0, title: 'Sicherung',
@@ -217,12 +280,95 @@ function dateiLesen(p) {
   if (st.size > D.MAX_DATEI) throw new Error(`„${path.basename(p)}“ ist größer als 25 MB.`);
   return { name: path.basename(p), inhalt: fs.readFileSync(p) };
 }
+/* Seite aus dem Speicher (beleg://), damit auch große Seiten mit Fotos gehen */
 async function pdfAusHtml(html) {
+  const token = crypto.randomBytes(16).toString('hex');
+  ansichten.set(token, { typ: 'text/html; charset=utf-8', daten: Buffer.from(html, 'utf8') });
   const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
   try {
-    await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    await w.loadURL('beleg://' + token + '/seite.html');
     return await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
-  } finally { w.destroy(); }
+  } finally { ansichten.delete(token); w.destroy(); }
+}
+
+// ── Vorschaubilder, Fotos, Girocode lesen ──────────────────────────────
+const vorschauCache = new Map();      // Beleg-ID → data:-URL (nur im Speicher, beim Sperren geleert)
+function vorschauFuer(beleg) {
+  if (vorschauCache.has(beleg.id)) return vorschauCache.get(beleg.id);
+  let url = null;
+  if (beleg.typ === 'image/jpeg' || beleg.typ === 'image/png') {
+    try { const img = nativeImage.createFromBuffer(tresor.belegLesen(beleg.id)); if (!img.isEmpty()) url = img.resize({ height: 112, quality: 'good' }).toDataURL(); } catch (e) { url = null; }
+  }
+  vorschauCache.set(beleg.id, url);
+  return url;
+}
+/** Eingaben der Oberfläche → [{ name, inhalt }]: Pfade (Dialog/Ziehen) oder bearbeitete Fotos (base64). */
+function dateienLesen(liste) {
+  if (!Array.isArray(liste)) return [];
+  if (liste.length > 24) throw new Error('Zu viele Dateien auf einmal.');
+  return liste.map((x) => {
+    if (x && typeof x.daten === 'string') {
+      if (x.daten.length > D.MAX_DATEI * 1.4) throw new Error('Ein Foto ist größer als 25 MB.');
+      return { name: String(x.name || 'Foto.jpg').slice(0, 120), inhalt: Buffer.from(x.daten, 'base64') };
+    }
+    return dateiLesen(String((x && x.pfad) || x));
+  });
+}
+/** Optional: alle Fotos (JPG/PNG) zu einer PDF-Datei, PDFs und andere bleiben einzeln. */
+async function zusammenfassen(dateien, alsPdf) {
+  if (!alsPdf) return dateien;
+  const fotos = dateien.filter((d) => ['image/jpeg', 'image/png'].includes(D.dateiTyp(d.inhalt)));
+  if (!fotos.length) return dateien;
+  const pdf = await pdfAusHtml(B.fotoSeiten(fotos.map((d) => ({ typ: D.dateiTyp(d.inhalt), inhalt: d.inhalt }))));
+  const rest = dateien.filter((d) => !fotos.includes(d));
+  const name = (fotos.length === 1 ? fotos[0].name.replace(/\.[^.]+$/, '') : `Belege-${fotos.length}-Fotos`) + '.pdf';
+  return [{ name, inhalt: Buffer.from(pdf) }, ...rest];
+}
+function qrAusBild(img) {
+  if (!img || img.isEmpty()) return null;
+  const breite = img.getSize().width;
+  for (const w of [...new Set([Math.min(breite, 1600), Math.min(breite, 2600), Math.min(breite, 900)])]) {
+    const b = w < breite ? img.resize({ width: w, quality: 'good' }) : img;
+    const { width, height } = b.getSize();
+    const bmp = b.toBitmap();
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < rgba.length; i += 4) { rgba[i] = bmp[i + 2]; rgba[i + 1] = bmp[i + 1]; rgba[i + 2] = bmp[i]; rgba[i + 3] = 255; }
+    const r = jsQR(rgba, width, height, { inversionAttempts: 'attemptBoth' });
+    if (r) return r;
+  }
+  return null;
+}
+/* PDF: im unsichtbaren Fenster des eingebauten Betrachters zeigen, abfotografieren, QR suchen. */
+async function qrAusPdf(buf) {
+  const token = crypto.randomBytes(16).toString('hex');
+  ansichten.set(token, { typ: 'application/pdf', daten: buf });
+  try {
+    for (const frag of ['page=1&view=Fit', 'page=1&zoom=200,0,842', 'page=1&zoom=200,0,421', 'page=1&zoom=200,297,842', 'page=1&zoom=200,297,421', 'page=2&view=Fit']) {
+      const w = new BrowserWindow({ show: false, width: 1000, height: 1000, paintWhenInitiallyHidden: true,
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true, spellcheck: false, devTools: false } });
+      try {
+        await w.loadURL('beleg://' + token + '/beleg.pdf#toolbar=0&navpanes=0&scrollbar=0&' + frag).catch(() => {});
+        await new Promise((ok) => setTimeout(ok, 1200));
+        const r = qrAusBild(await w.webContents.capturePage());
+        if (r) return r;
+      } finally { w.destroy(); }
+    }
+    return null;
+  } finally { ansichten.delete(token); }
+}
+
+let abgleichOffen = null;     // Vorgang → Buchungsdatum aus dem zuletzt gelesenen Kontoauszug
+let ersatz = null;            // gewählte Sicherung zum Ersetzen (nur im Speicher)
+function ersatzLaden(p) {
+  const st = fs.statSync(p);
+  if (!st.isFile()) throw new Error('Keine Datei.');
+  if (st.size > 4 * 1024 * 1024 * 1024) throw new Error('Datei zu groß.');
+  const buf = fs.readFileSync(p);
+  Tresor.sicherungPruefen(buf);
+  let info = null;
+  try { info = tresor.sicherungKontrollieren(buf); } catch (e) { info = null; }
+  ersatz = { buf, name: path.basename(p) };
+  return { name: path.basename(p), am: st.mtime.toISOString(), groesse: st.size, gleicheKasse: !!info, info };
 }
 function sicherName(s) { return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'x'; }
 
@@ -257,7 +403,16 @@ const AUFRUFE = {
     return { existiert: ex, offen: tresor.offen(), eingerichtet: !!(s && s.einrichtung), version: app.getVersion(), plattform: process.platform,
       app_code: s && s.einrichtung ? s.einrichtung.app_code : null, app_fp: s && s.einrichtung ? s.einrichtung.app_fp : null,
       verein_fp: s && s.einrichtung ? s.einrichtung.verein_fp : null, sperre_min: s ? s.einstellungen.sperre_min : null, wartend: wartend.length,
-      sicherung_ordner: s ? (s.einstellungen.sicherung_ordner || null) : null };
+      sicherung_ordner: s ? (s.einstellungen.sicherung_ordner || null) : null,
+      wartende_sicherung: wartendSicherung ? path.basename(wartendSicherung) : null, oberflaeche: { ...ober } };
+  },
+  oberflaeche() { return { ...ober }; },
+  oberflaecheSetzen({ thema, zoom, verdecken }) {
+    if (thema !== undefined) { if (!['system', 'hell', 'dunkel'].includes(thema)) throw new Error('Unbekanntes Design.'); ober.thema = thema; }
+    if (zoom !== undefined) { const z = Number(zoom); if (!Number.isInteger(z) || z < -3 || z > 5) throw new Error('Unbekannte Größe.'); ober.zoom = z; }
+    if (verdecken !== undefined) ober.verdecken = !!verdecken;
+    oberAnwenden(); oberSpeichern();
+    return { ...ober };
   },
   async einrichten({ passwort, verein }) {
     // Erst den Code prüfen, dann den Tresor anlegen — kein halber Zustand
@@ -281,6 +436,64 @@ const AUFRUFE = {
   },
   einstellungen({ sperre_min }) { const s = offen(); const m = Math.round(Number(sperre_min)); if (!(m >= 1 && m <= 120)) throw new Error('Bitte 1 bis 120 Minuten.'); s.einstellungen.sperre_min = m; speichern(); return true; },
   uebersicht() { return D.uebersicht(offen()); },
+  statistik() {
+    const st = D.statistik(offen());
+    const orte = sicherungOrte(tresor.daten());
+    let letzte = null;
+    for (const o of orte) { try { const m = fs.statSync(path.join(o, AUTO_NAME)).mtime.toISOString(); if (!letzte || m > letzte) letzte = m; } catch (e) { /* fehlt */ } }
+    return { ...st, sicherung: { orte: orte.length, letzte, fehler: letzteAuto && !letzteAuto.ok ? letzteAuto.fehler : null } };
+  },
+  suche({ q }) { return D.suche(offen(), String(q || '').slice(0, 200)); },
+  notiz({ id, text }) { offen(); D.notizSetzen(tresor, String(id), text); speichern(); return true; },
+  mehrfach({ ids, aktion, wert }) { offen(); const r = D.mehrfach(tresor, (ids || []).slice(0, 500), String(aktion), wert); if (r.ok.length) speichern(); return r; },
+  vorschauen({ ids }) {
+    const s = offen(); const aus = {};
+    for (const id of (ids || []).slice(0, 300)) { const v = s.vorgaenge.find((x) => x.id === String(id)); if (v && v.dateien[0]) aus[v.id] = vorschauFuer(v.dateien[0]); }
+    return aus;
+  },
+  bildLaden({ pfad }) {
+    offen();
+    const d = dateiLesen(String(pfad || ''));
+    const typ = D.dateiTyp(d.inhalt);
+    if (typ !== 'image/jpeg' && typ !== 'image/png') throw new Error('Nur Fotos (JPG, PNG) lassen sich hier bearbeiten.');
+    return { name: d.name, typ, daten: d.inhalt.toString('base64') };
+  },
+  async girocodeLesen({ pfad, daten }) {
+    offen();
+    const buf = typeof daten === 'string' ? Buffer.from(daten.slice(0, D.MAX_DATEI * 1.4), 'base64') : dateiLesen(String(pfad || '')).inhalt;
+    const typ = D.dateiTyp(buf);
+    let r = null;
+    if (typ === 'application/pdf') r = await qrAusPdf(buf);
+    else if (typ === 'image/jpeg' || typ === 'image/png') r = qrAusBild(nativeImage.createFromBuffer(buf));
+    else return { fehler: 'Aus diesem Format lässt sich kein QR-Code lesen (nur JPG, PNG oder PDF).' };
+    if (!r) return { fehler: 'Kein QR-Code gefunden. Tipp: Foto gerade und scharf, QR-Code gut sichtbar — oder die Angaben abtippen.' };
+    return Q.epcLesen(r.binaryData);
+  },
+  async kontoauszugWaehlen() {
+    const s = offen();
+    const [p] = await oeffnenOrt([{ name: 'Kontoauszug (CSV, CAMT-XML, ZIP)', extensions: ['csv', 'txt', 'xml', 'zip'] }], false);
+    if (!p) return null;
+    const st = fs.statSync(p);
+    if (!st.isFile() || st.size > 20 * 1024 * 1024) throw new Error('Die Datei ist zu groß (höchstens 20 MB).');
+    const a = KA.lesen(fs.readFileSync(p), path.basename(p));
+    const r = KA.abgleich(s, a.zeilen, D.heute());
+    abgleichOffen = new Map(r.vorschlaege.filter((v) => !v.warnung).map((v) => [v.id, v.buchung.datum]));
+    return { datei: path.basename(p), format: a.format, ...r };
+  },
+  kontoauszugUebernehmen({ ids }) {
+    const s = offen();
+    if (!abgleichOffen) throw new Error('Bitte den Kontoauszug neu einlesen.');
+    const erg = { ok: [], fehler: [] };
+    for (const id of [...new Set((ids || []).map(String))].slice(0, 500)) {
+      const datum = abgleichOffen.get(id);
+      if (!datum) { erg.fehler.push({ id, text: 'Nicht im Abgleich.' }); continue; }
+      try { D.bezahlt(tresor, id, datum, 'per Kontoauszug abgeglichen'); erg.ok.push(id); } catch (e) { if (!(e instanceof D.Fehler)) throw e; erg.fehler.push({ id, text: e.message }); }
+    }
+    abgleichOffen = null;
+    s.protokoll.push({ am: new Date().toISOString(), was: `Kontoauszug abgeglichen: ${erg.ok.length} als bezahlt abgeheftet`, ref: '' });
+    speichern();
+    return erg;
+  },
   jahr({ jahr }) { return D.jahr(offen(), jahr); },
   detail({ id }) { return D.detail(offen(), String(id)); },
   qr({ id }) { return D.qrFuer(offen(), String(id)); },
@@ -302,14 +515,20 @@ const AUFRUFE = {
     const pfade = await oeffnenOrt([{ name: 'Foto oder PDF', extensions: ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'heif'] }], true);
     return pfade.map((p) => ({ pfad: p, name: path.basename(p), groesse: fs.statSync(p).size }));
   },
-  rechnungAnlegen({ felder, pfade }) {
+  async rechnungAnlegen({ felder, pfade, dateien, alsPdf }) {
     offen();
-    const v = D.rechnungAnlegen(tresor, felder || {}, (pfade || []).map(dateiLesen));
+    const ein = await zusammenfassen([...(pfade || []).map((p) => dateiLesen(String(p))), ...dateienLesen(dateien)], !!alsPdf);
+    const v = D.rechnungAnlegen(tresor, felder || {}, ein);
     speichern();
     return { id: v.id };
   },
   rechnungAendern({ id, felder }) { offen(); D.rechnungAendern(tresor, String(id), felder || {}); speichern(); return true; },
-  dateiHinzu({ id, pfade }) { offen(); for (const p of (pfade || [])) D.dateiHinzufuegen(tresor, String(id), dateiLesen(p)); speichern(); return true; },
+  async dateiHinzu({ id, pfade, dateien, alsPdf }) {
+    offen();
+    const ein = await zusammenfassen([...(pfade || []).map((p) => dateiLesen(String(p))), ...dateienLesen(dateien)], !!alsPdf);
+    for (const d of ein) D.dateiHinzufuegen(tresor, String(id), d);
+    speichern(); return true;
+  },
   dateiEntfernen({ id, dateiId }) { offen(); D.dateiEntfernen(tresor, String(id), String(dateiId)); speichern(); return true; },
   dateiAnsehen({ id, dateiId }) {
     const s = offen(); const v = D.finde(s, String(id));
@@ -354,6 +573,15 @@ const AUFRUFE = {
     tresor.allesLoeschen();
     return true;
   },
+  async blaetterPdf({ ids }) {
+    const s = offen();
+    const liste = [...new Set((ids || []).map(String))].slice(0, 200).map((id) => D.finde(s, id));
+    if (!liste.length) throw new Error('Nichts ausgewählt.');
+    const ziel = await speicherOrt(`Kasse-${liste.length}-Blaetter.pdf`, [{ name: 'PDF', extensions: ['pdf'] }]);
+    if (!ziel) return null;
+    schreibe(ziel, await pdfAusHtml(B.blaetter(liste, 'LSV 07')));
+    return { pfad: ziel, anzahl: liste.length };
+  },
   async blattPdf({ id }) {
     const s = offen(); const v = D.finde(s, String(id));
     const ziel = await speicherOrt(`${v.nummer || v.id}_${sicherName(v.empfaenger)}.pdf`, [{ name: 'PDF', extensions: ['pdf'] }]);
@@ -391,10 +619,14 @@ const AUFRUFE = {
     schreibe(ziel, tresor.sicherung());
     return { pfad: ziel };
   },
-  async sicherungEinspielen() {
-    if (tresor.existiert()) throw new Error('Hier ist schon eine Kasse eingerichtet.');
-    const [p] = await oeffnenOrt([{ name: 'Sicherung', extensions: ['lsv07sicherung'] }], false);
+  async sicherungEinspielen({ pfad, wartende } = {}) {
+    if (tresor.existiert()) throw new Error('Hier ist schon eine Kasse eingerichtet. Zum Ersetzen: Einstellungen → „Sicherung einspielen“.');
+    let p = null;
+    if (wartende && wartendSicherung) p = wartendSicherung;
+    else if (pfad && /\.lsv07sicherung$/i.test(String(pfad))) p = String(pfad);
+    else [p] = await oeffnenOrt([{ name: 'Sicherung', extensions: ['lsv07sicherung'] }, { name: 'Alle Dateien', extensions: ['*'] }], false);
     if (!p) return null;
+    wartendSicherung = null;
     const st = fs.statSync(p); if (st.size > 4 * 1024 * 1024 * 1024) throw new Error('Datei zu groß.');
     tresor.sicherungEinspielen(fs.readFileSync(p));
     return true;
@@ -406,6 +638,7 @@ const AUFRUFE = {
     ordnerPruefen(ordner);
     const vorher = s.einstellungen.sicherung_ordner || null;
     s.einstellungen.sicherung_ordner = ordner;
+    if (Array.isArray(s.einstellungen.sicherung_weitere)) s.einstellungen.sicherung_weitere = s.einstellungen.sicherung_weitere.filter((o) => !gleicherPfad(o, ordner));
     s.protokoll.push({ am: new Date().toISOString(), was: 'Speicherort der automatischen Sicherung: ' + ordner + (vorher ? ' (vorher ' + vorher + ')' : ''), ref: '' });
     speichern();
     const r = autoSichern(true);
@@ -414,11 +647,82 @@ const AUFRUFE = {
   },
   sicherungStatus() {
     const s = offen(); const ordner = s.einstellungen.sicherung_ordner || null;
-    let datei = null;
-    if (ordner) { try { const st = fs.statSync(path.join(ordner, AUTO_NAME)); datei = { pfad: path.join(ordner, AUTO_NAME), am: st.mtime.toISOString(), groesse: st.size }; geschrieben.add(path.resolve(datei.pfad)); } catch (e) { datei = null; } }
-    return { ordner, datei, letzte: letzteAuto, name: AUTO_NAME };
+    const info = (o) => { try { const st = fs.statSync(path.join(o, AUTO_NAME)); const d = { pfad: path.join(o, AUTO_NAME), am: st.mtime.toISOString(), groesse: st.size }; geschrieben.add(path.resolve(d.pfad)); return d; } catch (e) { return null; } };
+    const orte = sicherungOrte(s).map((o, i) => ({ ordner: o, haupt: i === 0 && o === ordner, datei: info(o) }));
+    return { ordner, datei: ordner ? info(ordner) : null, orte, letzte: letzteAuto, name: AUTO_NAME, max_weitere: MAX_WEITERE };
   },
-  sicherungJetzt() { offen(); const r = autoSichern(true); if (!r.ok) throw new TresorFehler(r.fehler); if (r.pfad) geschrieben.add(path.resolve(r.pfad)); return r; },
+  async sicherungOrtHinzu() {
+    const s = offen();
+    if (!s.einstellungen.sicherung_ordner) throw new TresorFehler('Bitte zuerst den Haupt-Speicherort wählen.');
+    const weitere = Array.isArray(s.einstellungen.sicherung_weitere) ? s.einstellungen.sicherung_weitere : [];
+    if (weitere.length >= MAX_WEITERE) throw new TresorFehler(`Höchstens ${MAX_WEITERE} weitere Speicherorte.`);
+    const ordner = await ordnerWaehlen();
+    if (!ordner) return null;
+    ordnerPruefen(ordner);
+    if (sicherungOrte(s).some((o) => gleicherPfad(o, ordner))) throw new TresorFehler('Dieser Ordner ist schon eingetragen.');
+    s.einstellungen.sicherung_weitere = [...weitere, ordner];
+    s.protokoll.push({ am: new Date().toISOString(), was: 'Weiterer Speicherort für die Sicherung: ' + ordner, ref: '' });
+    speichern();
+    return { ordner, sicherung: autoSichern(true) };
+  },
+  sicherungOrtEntfernen({ ordner }) {
+    const s = offen();
+    const weitere = Array.isArray(s.einstellungen.sicherung_weitere) ? s.einstellungen.sicherung_weitere : [];
+    const neu = weitere.filter((o) => o !== String(ordner));
+    if (neu.length === weitere.length) throw new TresorFehler('Nur weitere Speicherorte lassen sich entfernen; den Haupt-Speicherort bitte ändern.');
+    s.einstellungen.sicherung_weitere = neu;
+    s.protokoll.push({ am: new Date().toISOString(), was: 'Speicherort für die Sicherung entfernt: ' + ordner + ' (die Datei dort bleibt liegen)', ref: '' });
+    speichern();
+    return true;
+  },
+  /** Lässt sich die Sicherung wirklich öffnen? (eingetragener Ort oder frei gewählte Datei) */
+  async sicherungPruefen({ ordner, waehlen }) {
+    const s = offen();
+    let p;
+    if (waehlen) { [p] = await oeffnenOrt([{ name: 'Sicherung', extensions: ['lsv07sicherung'] }, { name: 'Alle Dateien', extensions: ['*'] }], false); if (!p) return null; }
+    else {
+      const o = sicherungOrte(s).find((x) => x === String(ordner));
+      if (!o) throw new TresorFehler('Unbekannter Speicherort.');
+      p = path.join(o, AUTO_NAME);
+      if (!fs.existsSync(p)) throw new TresorFehler('Dort liegt noch keine Sicherung.');
+    }
+    const st = fs.statSync(p);
+    if (st.size > 4 * 1024 * 1024 * 1024) throw new TresorFehler('Datei zu groß.');
+    const r = tresor.sicherungKontrollieren(fs.readFileSync(p));
+    s.protokoll.push({ am: new Date().toISOString(), was: `Sicherung geprüft (${path.basename(p)}): ${r.vorgaenge} Vorgänge, ${r.belege} Belege lesbar` + (r.fehlen ? `, ${r.fehlen} fehlen/beschädigt` : ''), ref: '' });
+    speichern();
+    return { ...r, datei: path.basename(p), am: st.mtime.toISOString() };
+  },
+  /* Sicherung in eine eingerichtete Kasse einspielen: ersetzt alles, vorher Sicherheitskopie. */
+  async sicherungErsetzenWaehlen({ wartende, pfad } = {}) {
+    offen();
+    let p = null;
+    if (wartende && wartendSicherung) { p = wartendSicherung; wartendSicherung = null; }
+    else if (pfad && /\.lsv07sicherung$/i.test(String(pfad))) p = String(pfad);
+    else [p] = await oeffnenOrt([{ name: 'Sicherung', extensions: ['lsv07sicherung'] }, { name: 'Alle Dateien', extensions: ['*'] }], false);
+    if (!p) return null;
+    return ersatzLaden(p);
+  },
+  async sicherungErsetzen({ passwort, bestaetigung }) {
+    offen();
+    if (!ersatz) throw new TresorFehler('Bitte zuerst die Sicherung wählen.');
+    if (String(bestaetigung || '').trim().toUpperCase() !== 'ERSETZEN') throw new TresorFehler('Zur Bestätigung bitte ERSETZEN eintippen.');
+    if (!(await tresor.passwortPruefen(passwort))) throw new TresorFehler('Das Passwort stimmt nicht.');
+    const d = new Date(); const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    const ziel = await speicherOrt(`Kasse-vor-Wiederherstellung-${stamp}.lsv07sicherung`, [{ name: 'Sicherung', extensions: ['lsv07sicherung'] }]);
+    if (!ziel) return null;
+    tresor.daten().protokoll.push({ am: d.toISOString(), was: 'Sicherheitskopie vor dem Einspielen einer Sicherung (' + ersatz.name + ')', ref: '' });
+    speichern();
+    schreibe(ziel, tresor.sicherung());
+    tresor.sicherungKontrollieren(fs.readFileSync(ziel));     // Kopie lesbar? sonst Abbruch
+    const buf = ersatz.buf; ersatz = null;
+    for (const w of belegFenster) if (!w.isDestroyed()) w.close();
+    ansichten.clear(); vorschauCache.clear(); await ablageLeeren().catch(() => {});
+    tresor.allesLoeschen();
+    tresor.sicherungEinspielen(buf);
+    return { kopie: ziel };
+  },
+  sicherungJetzt() { offen(); const r = autoSichern(true); if (!r.ok && !r.teilweise) throw new TresorFehler(r.fehler); return r; },
   async kopieren({ text }) {
     // Zwischenablage wird beim Sperren und nach 2 Minuten wieder geleert (falls unverändert)
     offen();
@@ -455,6 +759,7 @@ app.whenReady().then(() => {
     return new Response(x.daten, { headers: { 'content-type': x.typ, 'cache-control': 'no-store' } });
   });
   fs.mkdirSync(ORDNER, { recursive: true, mode: 0o700 });
+  oberLaden(); oberAnwenden();
   tresor = new Tresor(ORDNER);
   aufrufeAnmelden();
   fensterAuf();

@@ -191,12 +191,14 @@ function rechnungFelder(f) {
   const ib = qr.iban(f.iban);
   const zweck = txt(f.zweck, 140);
   const datum = f.datum || heute();
+  const faellig = f.faellig ? String(f.faellig) : '';
   if (!(betrag >= 0.01) || betrag > 999999.99) throw new Fehler('Bitte einen gültigen Betrag eingeben, z. B. 49,90.');
   if (!empfaenger) throw new Fehler('Bitte den Empfänger eingeben.');
   if (!ib) throw new Fehler('Die IBAN ist nicht gültig. Bitte prüfen (Tippfehler?).');
   if (!zweck) throw new Fehler('Bitte den Zweck eingeben (z. B. „Rechnung 4711 Schwimmbretter“).');
   if (!istDatum(datum)) throw new Fehler('Das Datum ist ungültig.');
-  return { betrag, empfaenger, iban: ib, bic: '', zweck, datum };
+  if (faellig && !istDatum(faellig)) throw new Fehler('Das Zahlungsziel ist ungültig.');
+  return { betrag, empfaenger, iban: ib, bic: '', zweck, datum, faellig };
 }
 
 function rechnungAnlegen(t, f, dateien = []) {
@@ -219,8 +221,8 @@ function rechnungAendern(t, id, f) {
   if (v.art !== 'rechnung') throw new Fehler('Abrechnungen kommen aus dem internen Bereich und werden dort geändert.');
   if (v.status !== 'offen') throw new Fehler('Nur offene Rechnungen lassen sich ändern.');
   const neu = rechnungFelder(f);
-  const was = ['betrag', 'empfaenger', 'iban', 'zweck', 'datum'].filter((k) => String(v[k]) !== String(neu[k]))
-    .map((k) => `${k}: ${k === 'betrag' ? eur(v[k]) : k === 'iban' ? ibanKurz(v[k]) : v[k]} → ${k === 'betrag' ? eur(neu[k]) : k === 'iban' ? ibanKurz(neu[k]) : neu[k]}`);
+  const was = ['betrag', 'empfaenger', 'iban', 'zweck', 'datum', 'faellig'].filter((k) => String(v[k] || '') !== String(neu[k] || ''))
+    .map((k) => `${k === 'faellig' ? 'Zahlungsziel' : k}: ${k === 'betrag' ? eur(v[k]) : k === 'iban' ? ibanKurz(v[k]) : (v[k] || '–')} → ${k === 'betrag' ? eur(neu[k]) : k === 'iban' ? ibanKurz(neu[k]) : (neu[k] || '–')}`);
   if (!was.length) return v;
   Object.assign(v, neu, { person: neu.iban });
   if (was.some((w) => w.startsWith('iban'))) v.warnungen = v.warnungen.filter((w) => w.art !== 'iban_geaendert');
@@ -278,7 +280,7 @@ function qrFuer(s, id) {
 
 function naechsteNummer(s, jahr) { s.zaehler[jahr] = (s.zaehler[jahr] || 0) + 1; return `${jahr}-${String(s.zaehler[jahr]).padStart(3, '0')}`; }
 
-function bezahlt(t, id, datum) {
+function bezahlt(t, id, datum, wie) {
   const s = t.daten(); const v = finde(s, id);
   if (v.status !== 'offen') throw new Fehler('Der Vorgang ist nicht offen.');
   const w = offeneWarnung(v);
@@ -290,8 +292,9 @@ function bezahlt(t, id, datum) {
   v.gebucht_am = jetzt();
   if (v.art !== 'rechnung' && v.person) s.personen[v.person] = { iban: v.iban, name: v.empfaenger, seit: datum };
   else if (v.art === 'rechnung') s.personen['r:' + v.empfaenger.toLowerCase()] = { iban: v.iban, name: v.empfaenger, seit: datum };
-  verlauf(v, `Bezahlt am ${datum}, Belegnummer ${v.nummer}`);
-  log(s, `${id} bezahlt: ${eur(v.betrag)} an ${v.empfaenger} (${ibanKurz(v.iban)}), Belegnummer ${v.nummer}`, id);
+  const zusatz = wie ? ' — ' + txt(wie, 120) : '';
+  verlauf(v, `Bezahlt am ${datum}, Belegnummer ${v.nummer}${zusatz}`);
+  log(s, `${id} bezahlt: ${eur(v.betrag)} an ${v.empfaenger} (${ibanKurz(v.iban)}), Belegnummer ${v.nummer}${zusatz}`, id);
   return v;
 }
 function zuruecknehmen(t, id, grund) {
@@ -339,11 +342,18 @@ function kurz(v) {
     betrag: v.betrag, zweck: v.zweck, datum: v.datum, bezahlt_am: v.bezahlt_am || null, nummer: v.nummer || null, jahr: v.jahr || null,
     warnung: offeneWarnung(v) || null, dateien: v.dateien.length, fehlt_seit: v.fehlt_seit || null,
     storniert_am: v.storniert_am || null, storno_grund: v.storno_grund || null,
+    faellig: v.faellig || null, ueberfaellig: istUeberfaellig(v), notiz: v.notiz || '',
+    beleg1: v.dateien[0] ? { id: v.dateien[0].id, typ: v.dateien[0].typ } : null,
     titel: v.art === 'rechnung' ? v.zweck : (v.art === 'sonder' ? `Sonderabrechnung ${v.abrechnung.jahr}` : `${BEREICH_NAME[v.abrechnung.bereich] || ''} ${v.abrechnung.quartal}/${v.abrechnung.jahr}`),
   };
 }
+function istUeberfaellig(v, h) { return v.status === 'offen' && !!v.faellig && v.faellig < (h || heute()); }
+/* Überfällige zuerst, dann nach Zahlungsziel bzw. Datum. */
+function offenSortieren(a, b) {
+  return (istUeberfaellig(b) - istUeberfaellig(a)) || (a.faellig || a.datum || '').localeCompare(b.faellig || b.datum || '') || a.id.localeCompare(b.id);
+}
 function uebersicht(s) {
-  const offen = s.vorgaenge.filter((v) => v.status === 'offen').sort((a, b) => (a.datum || '').localeCompare(b.datum || '') || a.id.localeCompare(b.id));
+  const offen = s.vorgaenge.filter((v) => v.status === 'offen').sort(offenSortieren);
   const jahre = {};
   for (const v of s.vorgaenge) if (v.status === 'bezahlt') { const j = jahre[v.jahr] = jahre[v.jahr] || { jahr: v.jahr, anzahl: 0, summe: 0 }; j.anzahl++; j.summe = cent(j.summe + v.betrag); }
   return {
@@ -351,7 +361,85 @@ function uebersicht(s) {
     jahre: Object.values(jahre).sort((a, b) => b.jahr - a.jahr),
     storniert: s.vorgaenge.filter((v) => v.status === 'storniert').length,
     letzter_import: s.importe.length ? s.importe[s.importe.length - 1] : null,
+    ueberfaellig: offen.filter((v) => istUeberfaellig(v)).length,
   };
+}
+
+// ── Suche über alles ───────────────────────────────────────────────────
+function norm(x) { return String(x == null ? '' : x).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss'); }
+function deDatum(d) { return d && /^\d{4}-\d\d-\d\d/.test(d) ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : ''; }
+function heuhaufen(v) {
+  const k = kurz(v);
+  const b = cent(v.betrag).toFixed(2);
+  return norm([v.id, v.nummer, v.empfaenger, v.iban, v.zweck, k.titel, v.datum, deDatum(v.datum), v.bezahlt_am, deDatum(v.bezahlt_am), v.faellig, deDatum(v.faellig),
+    b, b.replace('.', ','), eur(v.betrag), v.notiz, v.storno_grund, ART_NAME[v.art], v.status,
+    ...(v.dateien || []).map((d) => d.name), v.abrechnung && v.abrechnung.trainer ? v.abrechnung.trainer.name : ''].filter(Boolean).join(' \u0001 '));
+}
+/**
+ * Suche: jedes Wort muss vorkommen (Name, Betrag, IBAN, Zweck, Belegnummer,
+ * Datum, Notiz, Dateiname …) — über alle Jahre und Zustände.
+ */
+function suche(s, q) {
+  const woerter = norm(q).split(/\s+/).filter(Boolean).slice(0, 8);
+  if (!woerter.length) return [];
+  const treffer = s.vorgaenge.filter((v) => {
+    const h = heuhaufen(v); const hk = h.replace(/\s+/g, '');
+    return woerter.every((w) => h.includes(w) || (w.length >= 4 && /^[a-z]{2}\d/.test(w) && hk.includes(w)));
+  });
+  return treffer.sort((a, b) => String(b.bezahlt_am || b.datum || '').localeCompare(String(a.bezahlt_am || a.datum || ''))).slice(0, 200).map(kurz);
+}
+
+// ── Zahlen für die Startseite ──────────────────────────────────────────
+function statistik(s, h) {
+  h = h || heute();
+  const monat = h.slice(0, 7), jahrJetzt = Number(h.slice(0, 4));
+  const summe = (l) => ({ anzahl: l.length, summe: cent(l.reduce((x, v) => x + v.betrag, 0)) });
+  const offen = s.vorgaenge.filter((v) => v.status === 'offen');
+  const bez = s.vorgaenge.filter((v) => v.status === 'bezahlt');
+  const monate = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(jahrJetzt, Number(h.slice(5, 7)) - 1 - i, 1));
+    const m = d.toISOString().slice(0, 7);
+    monate.push({ monat: m, ...summe(bez.filter((v) => String(v.bezahlt_am).startsWith(m))) });
+  }
+  return {
+    offen: summe(offen), ueberfaellig: summe(offen.filter((v) => istUeberfaellig(v, h))),
+    warnungen: offen.filter((v) => offeneWarnung(v)).length,
+    monat: summe(bez.filter((v) => String(v.bezahlt_am).startsWith(monat))),
+    jahr: { ...summe(bez.filter((v) => v.jahr === jahrJetzt)), jahr: jahrJetzt },
+    belege: s.vorgaenge.reduce((x, v) => x + v.dateien.length, 0),
+    monate,
+    naechste: offen.filter((v) => v.faellig).sort(offenSortieren).slice(0, 5).map(kurz),
+  };
+}
+
+// ── Mehrere auf einmal ─────────────────────────────────────────────────
+/** Jeder Vorgang für sich: Was nicht geht, steht mit Grund in „fehler“. */
+function mehrfach(t, ids, aktion, wert) {
+  if (!Array.isArray(ids) || !ids.length) throw new Fehler('Nichts ausgewählt.');
+  if (ids.length > 500) throw new Fehler('Zu viele auf einmal.');
+  if (aktion === 'stornieren' && txt(wert, 200).length < 5) throw new Fehler('Bitte einen Grund angeben.');
+  const erg = { ok: [], fehler: [] };
+  for (const id of [...new Set(ids.map(String))]) {
+    try {
+      if (aktion === 'bezahlt') bezahlt(t, id, wert);
+      else if (aktion === 'stornieren') stornieren(t, id, wert);
+      else throw new Fehler('Unbekannte Aktion.');
+      erg.ok.push(id);
+    } catch (e) { if (!(e instanceof Fehler)) throw e; erg.fehler.push({ id, text: e.message }); }
+  }
+  return erg;
+}
+
+// ── Notiz ──────────────────────────────────────────────────────────────
+function notizSetzen(t, id, text) {
+  const s = t.daten(); const v = finde(s, id);
+  const n = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 2000);
+  if (n === (v.notiz || '')) return v;
+  if (n) v.notiz = n; else delete v.notiz;
+  verlauf(v, n ? 'Notiz geändert' : 'Notiz gelöscht');
+  log(s, `${id}: Notiz ${n ? 'geändert' : 'gelöscht'}`, id);
+  return v;
 }
 function jahr(s, j) {
   j = Number(j);
@@ -360,10 +448,11 @@ function jahr(s, j) {
 function detail(s, id) {
   const v = finde(s, id);
   return { ...kurz(v), abrechnung: v.abrechnung || null, dateien: v.dateien, entfernt: v.entfernt || [], warnungen: v.warnungen, verlauf: v.verlauf,
-    frueher: v.frueher || [], storno_grund: v.storno_grund || null, iban_lesbar: qr.ibanLesbar(v.iban) };
+    frueher: v.frueher || [], storno_grund: v.storno_grund || null, iban_lesbar: qr.ibanLesbar(v.iban), notiz: v.notiz || '' };
 }
 
 module.exports = {
   Fehler, leer, einrichten, betragLesen, importieren, rechnungAnlegen, rechnungAendern, dateiHinzufuegen, dateiEntfernen, warnungBestaetigen,
   qrFuer, bezahlt, zuruecknehmen, stornieren, endgueltigLoeschen, stornierte, uebersicht, jahr, detail, finde, eur, heute, dateiTyp, ibanKurz, MAX_DATEI, ART_NAME, BEREICH_NAME,
+  suche, statistik, mehrfach, notizSetzen, istUeberfaellig, kurz, cent, txt, istDatum,
 };

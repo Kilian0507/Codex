@@ -35,7 +35,19 @@ function seite(titel, inhalt) {
 }
 
 /** Ein Blatt je Vorgang: was, an wen, wann bezahlt, Positionen, Verlauf. */
-function blatt(v, verein) {
+function blatt(v, verein) { return seite(`${v.nummer || v.id} ${v.empfaenger}`, blattInhalt(v, verein)); }
+/** Mehrere Blätter in einer PDF-Datei, jedes auf eigener Seite. */
+function blaetter(liste, verein) {
+  return seite(`${liste.length} Blätter`, liste.map((v) => blattInhalt(v, verein)).join('<div style="break-after:page"></div>'));
+}
+/** Fotos zu einer PDF-Datei: je Foto eine Seite, eingepasst. */
+function fotoSeiten(bilder) {
+  const typOk = (t) => t === 'image/jpeg' || t === 'image/png';
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>Belege</title>
+<style>@page{size:A4;margin:8mm}html,body{margin:0}.s{height:280mm;display:flex;align-items:center;justify-content:center;break-after:page;overflow:hidden}.s:last-child{break-after:auto}img{max-width:194mm;max-height:280mm;object-fit:contain}</style></head><body>`
+    + bilder.filter((b) => typOk(b.typ)).map((b) => `<div class="s"><img src="data:${b.typ};base64,${b.inhalt.toString('base64')}" alt=""></div>`).join('') + '</body></html>';
+}
+function blattInhalt(v, verein) {
   const a = v.abrechnung;
   let pos = '';
   if (a) {
@@ -55,7 +67,7 @@ function blatt(v, verein) {
   }
   const status = v.status === 'bezahlt' ? `<span class="stempel">BEZAHLT ${de(v.bezahlt_am)}</span>` : v.status === 'storniert' ? '<span class="stempel" style="color:#b91c1c;border-color:#b91c1c">STORNIERT</span>' : '<span class="k">offen</span>';
   const titel = (ART_NAME[v.art] || '') + (a ? (a.art === 'sonder' ? ` ${a.jahr}` : ` ${BEREICH_NAME[a.bereich] || ''} ${a.quartal}/${a.jahr}`) : '');
-  return seite(`${v.nummer || v.id} ${v.empfaenger}`, `
+  return `
 <div class="kopf"><div style="display:flex;gap:5mm;align-items:center">${logoImg(16)}<div><h1>${h(titel)}</h1><div class="k">${h(verein || '')} · Vorgang ${h(v.id)}${v.nummer ? ' · Belegnummer <b>' + h(v.nummer) + '</b>' : ''}</div></div></div><div>${status}</div></div>
 <div class="box"><table><tbody>
 <tr><td class="k">Empfänger</td><td><b>${h(v.empfaenger)}</b></td></tr>
@@ -63,11 +75,12 @@ function blatt(v, verein) {
 <tr><td class="k">Betrag</td><td><b>${eur(v.betrag)}</b></td></tr>
 <tr><td class="k">Verwendungszweck</td><td>${h(v.zweck)}</td></tr>
 <tr><td class="k">Datum</td><td>${de(v.datum)}</td></tr>
+${v.faellig ? `<tr><td class="k">Zahlungsziel</td><td>${de(v.faellig)}</td></tr>` : ''}
 ${v.dateien && v.dateien.length ? `<tr><td class="k">Belege</td><td>${v.dateien.map((d) => h(d.name)).join('<br>')}</td></tr>` : ''}
 </tbody></table></div>
 ${pos}
 <h2>Verlauf</h2><table><tbody>${(v.verlauf || []).map((x) => `<tr><td style="width:38mm" class="k">${h(zeit(x.am))}</td><td>${h(x.was)}</td></tr>`).join('')}</tbody></table>
-<p class="fuss">Erstellt mit der LSV07 Kassen-App am ${h(zeit(new Date().toISOString()))}.</p>`);
+<p class="fuss">Erstellt mit der LSV07 Kassen-App am ${h(zeit(new Date().toISOString()))}.</p>`;
 }
 
 function jahresliste(jahr, liste, verein) {
@@ -105,4 +118,4 @@ function jahresCsv(liste) {
 }
 function protokollCsv(eintraege) { return csv([['Zeit', 'Vorgang', 'Was'], ...eintraege.map((e) => [zeit(e.am), e.ref, e.was])]); }
 
-module.exports = { blatt, jahresliste, notfallblatt, jahresCsv, protokollCsv, h, de };
+module.exports = { blatt, blaetter, fotoSeiten, jahresliste, notfallblatt, jahresCsv, protokollCsv, h, de };

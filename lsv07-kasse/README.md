@@ -14,14 +14,35 @@ Offline-App für den Kassenwart. Gegenstück zum Export im internen Bereich
 | `src/daten.js` | Fachlogik: Import, Warnungen, bezahlt, Storno, Belege, Archiv |
 | `src/qr.js` | Girocode (EPC069-12) + QR-Kodierer, bitgleich mit `lsv07-abrechnung/includes/class-qr.php` |
 | `src/zip.js` | ZIP schreiben/lesen (eigene Sicherungen, streng) |
+| `src/kontoauszug.js` | Kontoauszug lesen (CSV, CAMT.053/052, ZIP) und offene Vorgänge zuordnen |
+| `src/vendor/jsqr.js` | jsQR 1.4.0 (Apache-2.0) zum Lesen von QR-Codes auf Rechnungen, unverändert |
 | `src/berichte.js` | Druckseiten (Blatt, Jahresübersicht, Notfallblatt), CSV |
 | `ui/` | Oberfläche (ohne Framework, strenge CSP) |
 
-Keine Laufzeit-Abhängigkeiten außer Electron (fest gepinnt — bei jeder neuen
+Keine Laufzeit-Abhängigkeiten außer Electron und dem mitgelieferten jsQR (fest gepinnt — bei jeder neuen
 Ausgabe auf die neueste stabile Version heben, weil die App fremde PDFs und
 Fotos öffnet); Krypto nur aus Node/BoringSSL.
 
 ## Versionen
+* **1.2.0** — Startseite (Kacheln + Diagramm Auszahlungen je Monat, auch als
+  Tabelle); Suche über alles und alle Jahre; Filter/Sortierung; Mehrfachauswahl
+  (bezahlt, stornieren, Blätter als eine PDF); Tastenkürzel; Design hell/dunkel/
+  System und Schriftgröße (gemerkt, `oberflaeche.json` ohne Kassendaten);
+  Zahlungsziel mit „überfällig“ oben; Notiz je Vorgang (nicht im PDF, Text nicht
+  im Protokoll); Vorschaubilder (nur im Speicher); Foto drehen/zuschneiden
+  (Neukodierung ohne Metadaten); mehrere Fotos zu einer PDF; Girocode von Foto
+  oder PDF lesen (lokal, jsQR; PDF über den eingebauten Betrachter im
+  unsichtbaren Fenster); mehrere Sicherungsorte; Sicherung prüfen
+  (probeweise Entschlüsselung aller Daten und Belege); Sicherung in eine
+  eingerichtete Kasse einspielen (mit geprüfter Sicherheitskopie),
+  Doppelklick/Ziehen auf `.lsv07sicherung`, Wiederherstellen auch im ersten
+  Einrichtungsschritt; Inhalt verdecken, wenn das Fenster nicht vorne ist;
+  Kontoauszug-Abgleich (CSV/CAMT, nur Vorschläge, sichere Treffer = Betrag +
+  IBAN bzw. Vorgangsnummer, Auszug wird nicht gespeichert). Windows-Installer
+  zusätzlich als ZIP und als Fassung ohne Installation.
+  *Nicht umgesetzt:* Entsperren per Fingerabdruck (Windows Hello / Touch ID) —
+  braucht ein natives Zusatzmodul bzw. den Schlüsselbund und ist hier nicht
+  prüfbar; ungetestete Sicherheitsfunktionen werden nicht ausgeliefert.
 * **1.1.0** — Automatische Sicherung: Speicherort bei der Einrichtung
   (Einstellungen änderbar, nicht in den App-Daten), vor jedem Sperren und vor
   dem Beenden, immer nur die neueste (atomar ersetzt), verschlüsselt; ohne
@@ -54,7 +75,13 @@ Fotos öffnet); Krypto nur aus Node/BoringSSL.
   CSP `default-src 'none'`. Jede Netzanfrage wird abgebrochen (auch aus dem
   Hauptprozess). Keine neuen Fenster, keine Navigation, keine
   Berechtigungen, kein Rechtschreib-Download. PDFs in eigenem Fenster aus dem
-  Speicher (`beleg://`), nie entschlüsselt auf der Platte.
+  Speicher (`beleg://`), nie entschlüsselt auf der Platte. Auch das QR-Lesen
+  aus PDFs (unsichtbares Fenster, gleiche Sandbox) und das Zusammenfassen
+  von Fotos laufen nur im Speicher.
+* **Kontoauszug**: wird nur im Speicher gelesen; XML mit DOCTYPE/ENTITY
+  abgelehnt; ZIP mit Größen- und Anzahlgrenzen; übernommen werden nur
+  Vorgänge aus dem zuletzt angezeigten Abgleich (Hauptprozess merkt sich die
+  Zuordnung, die Oberfläche kann kein Datum unterschieben).
 * **Paket**: Fuses (kein RunAsNode, keine NODE_OPTIONS, kein
   `--inspect`, nur aus `app.asar`). Fern-Debugging wird abgewiesen.
   DevTools aus. Mac: ATS ohne Ausnahmen.
@@ -72,7 +99,7 @@ Fotos öffnet); Krypto nur aus Node/BoringSSL.
 ```
 npm ci
 node node_modules/electron/install.js   # Electron lädt sein Programm nicht mehr selbst; Prüfsumme wird geprüft
-npm test                       # QR (gegen PHP + Decoder), Tresor, Fachlogik
+npm test                       # QR (gegen PHP + Decoder), Tresor, Fachlogik, Zusatzfunktionen 1.2
 xvfb-run -a node test/e2e.test.js     # echte App, Playwright (als root: --no-sandbox ist eingebaut)
 xvfb-run -a node test/sperre.test.js  # automatische Sperre (~75 s)
 ```
@@ -84,6 +111,6 @@ brauchen also PHP mit sodium + openssl.
 RCODESIGN=/pfad/zu/rcodesign ./bauen.sh
 ```
 Ergebnis in `dist/`: AppImage + .deb, Windows-Installer (NSIS, ohne
-Admin-Rechte, Dateizuordnung), Mac-ZIPs (x64, arm64; ad hoc signiert),
+Admin-Rechte, Dateizuordnung) auch als ZIP, Windows ohne Installation (ZIP), Mac-ZIPs (x64, arm64; ad hoc signiert),
 `SHA256SUMMEN.txt`. Alles unter Linux, ohne Wine. Unsigniert bei
 Apple/Microsoft — beim ersten Start warnt das System (siehe Anleitung).

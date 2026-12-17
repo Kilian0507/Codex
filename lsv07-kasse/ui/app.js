@@ -84,6 +84,15 @@
     });
   }
 
+  // ── Darstellung, Verdecken ──────────────────────────────────────────
+  let ober = { thema: 'system', zoom: 0, verdecken: true };
+  const verdeckt = el('div', { class: 'verdeckt-hinweis', 'aria-hidden': 'true' }, el('div', null, el('b', { text: 'LSV07 Kasse' }), el('div', { text: 'Zum Weiterarbeiten ins Fenster klicken.' })));
+  document.body.append(verdeckt);
+  function themaSetzen() { document.documentElement.dataset.thema = ober.thema; }
+  K.auf('oberflaeche', (o) => { ober = o; themaSetzen(); });
+  K.auf('fokus', (an) => { document.body.classList.toggle('verdeckt', !an && ober.verdecken && !!document.querySelector('.rahmen')); });
+  window.addEventListener('focus', () => document.body.classList.remove('verdeckt'));
+
   // ── Aktivität (für die automatische Sperre) ─────────────────────────
   let zuletzt = 0;
   for (const ev of ['mousemove', 'keydown', 'mousedown', 'wheel']) document.addEventListener(ev, () => { const j = Date.now(); if (j - zuletzt > 20000) { zuletzt = j; K.aktiv(); } }, { passive: true });
@@ -92,19 +101,28 @@
   async function start(meldung) {
     schliessen();
     const s = await ruf('status');
-    if (!s.existiert) return willkommen();
+    if (s.oberflaeche) { ober = s.oberflaeche; themaSetzen(); }
+    if (!s.existiert) return willkommen(s);
     if (!s.offen) return sperre(meldung);
     return haupt();
   }
 
   // ── Einrichtung ─────────────────────────────────────────────────────
   function schritte(n, von) { return el('div', { class: 'schritte' }, Array.from({ length: von }, (x, i) => el('i', { class: i < n ? 'an' : '' }))); }
-  function willkommen() {
-    setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(),
+  async function wiederherstellen(arg) {
+    const r = await ruf('sicherungEinspielen', arg || {});
+    if (r) { hinweis('Sicherung übernommen. Jetzt mit dem Passwort (oder Notfallcode) der Sicherung öffnen.'); start(); }
+  }
+  function willkommen(st) {
+    const wartet = st && st.wartende_sicherung;
+    setze(el('div', { class: 'mitte', id: 'willkommen' }, el('div', { class: 'karte' }, logo(),
       el('h1', { text: 'Willkommen' }),
+      wartet ? el('div', { class: 'gutbox' }, el('div', { text: `Sicherung „${wartet}“ geöffnet.` }),
+        el('div', { class: 'zeile', style: 'margin-top:8px' }, knopf('Diese Sicherung wiederherstellen', async () => wiederherstellen({ wartende: true }), 'haupt'))) : null,
       el('p', { text: 'Die Kassen-App bekommt die genehmigten Abrechnungen als verschlüsselte Datei aus dem internen Bereich. Hier wird bezahlt (QR-Code), abgeheftet und nach Jahren archiviert. Die App hat keine Verbindung ins Internet; alles bleibt verschlüsselt auf diesem Computer.' }),
-      el('div', { class: 'zeile' }, knopf('Neu einrichten', async () => einrichtenPasswort(), 'haupt'),
-        knopf('Sicherung wiederherstellen', async () => { const r = await ruf('sicherungEinspielen'); if (r) { hinweis('Sicherung übernommen. Jetzt mit Passwort oder Notfallcode öffnen.'); start(); } })))));
+      el('div', { class: 'zeile' }, knopf('Neu einrichten', async () => einrichtenPasswort(), wartet ? '' : 'haupt'),
+        knopf('Sicherung wiederherstellen…', async () => wiederherstellen())),
+      el('p', { class: 'leise', style: 'margin-top:12px', text: 'Eine Sicherungsdatei (.lsv07sicherung) lässt sich auch einfach in dieses Fenster ziehen.' }))));
   }
   function einrichtenPasswort() {
     const p1 = el('input', { type: 'password', autocomplete: 'new-password', minlength: 10 });
@@ -119,7 +137,9 @@
       el('h1', { text: 'Passwort festlegen' }),
       el('p', { class: 'leise', text: 'Damit wird die Kasse beim Start geöffnet. Mindestens 10 Zeichen — ein Satz aus mehreren Wörtern ist gut zu merken und sicher.' }),
       feld('Passwort', p1), feld('Passwort wiederholen', p2),
-      el('div', { class: 'zeile' }, knopf('Zurück', async () => willkommen()), weiter))));
+      el('div', { class: 'zeile' }, knopf('Zurück', async () => willkommen()), weiter),
+      el('p', { class: 'leise', style: 'margin-top:14px' }, 'Schon eine Sicherung von einem anderen Computer? Dann nicht neu einrichten, sondern ',
+        el('button', { class: 'knopf klein', type: 'button', text: 'Sicherung wiederherstellen…', onclick: () => wiederherstellen().catch((e) => hinweis(e.message, true)) })))));
     p1.focus();
   }
   function einrichtenVerein(passwort) {
@@ -190,10 +210,11 @@
     const pw = el('input', { type: 'password', autocomplete: 'current-password', id: 'pw' });
     const auf = knopf('Öffnen', async () => { await ruf('entsperren', { passwort: pw.value }); pw.value = ''; haupt(); }, 'haupt');
     pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') auf.click(); });
-    const texte = { zeit: 'Nach längerer Pause gesperrt.', bildschirm: 'Gesperrt, weil der Bildschirm gesperrt wurde.', ruhezustand: 'Gesperrt (Ruhezustand).' };
+    const texte = { zeit: 'Nach längerer Pause gesperrt.', bildschirm: 'Gesperrt, weil der Bildschirm gesperrt wurde.', ruhezustand: 'Gesperrt (Ruhezustand).', ersetzt: 'Sicherung eingespielt. Jetzt mit dem Passwort der Sicherung öffnen (oder mit deren Notfallcode).' };
     setze(el('div', { class: 'mitte' }, el('div', { class: 'karte' }, logo(),
       meldung && texte[meldung] ? el('div', { class: 'warn', text: texte[meldung] }) : null,
-      sich && !sich.ok ? el('div', { class: 'fehler', text: 'Die automatische Sicherung ist fehlgeschlagen: ' + (sich.fehler || '') + ' Nach dem Öffnen unter Einstellungen prüfen.' }) : null,
+      sich && !sich.ok && sich.teilweise ? el('div', { class: 'warn', text: 'Gesichert, aber nicht an allen Speicherorten: ' + (sich.fehler || '') }) : null,
+      sich && !sich.ok && !sich.teilweise ? el('div', { class: 'fehler', text: 'Die automatische Sicherung ist fehlgeschlagen: ' + (sich.fehler || '') + ' Nach dem Öffnen unter Einstellungen prüfen.' }) : null,
       sich && sich.ok ? el('div', { class: 'leise', style: 'margin-bottom:8px', text: '✓ Gesichert.' }) : null,
       feld('Passwort', pw),
       el('div', { class: 'zeile' }, auf, knopf('Passwort vergessen?', async () => notfallFormular())))));
@@ -212,16 +233,24 @@
   }
 
   // ── Hauptansicht ────────────────────────────────────────────────────
-  let ansicht = { art: 'offen' };
+  let ansicht = { art: 'start' };
+  let auswahl = new Set();
+  const listenWahl = { filter: 'alle', sort: 'standard' };
   async function haupt(neu) {
-    if (neu) ansicht = neu;
+    if (neu) { if (neu.art !== ansicht.art || neu.jahr !== ansicht.jahr || neu.q !== ansicht.q) auswahl = new Set(); ansicht = neu; }
     const u = await ruf('uebersicht');
-    const nb = (text, an, fn, zahl) => el('button', { class: an ? 'an' : '', onclick: fn, type: 'button' }, el('span', { text }), zahl != null ? el('span', { class: 'zahl', text: String(zahl) }) : null);
-    const nav = el('nav', null, logo(true),
-      nb('Offen', ansicht.art === 'offen', () => haupt({ art: 'offen' }), u.offen.length),
+    const nb = (text, an, fn, zahl, cls) => el('button', { class: (an ? 'an ' : '') + (cls || ''), onclick: fn, type: 'button' }, el('span', { text }), zahl != null ? el('span', { class: 'zahl', text: String(zahl) }) : null);
+    const such = el('input', { type: 'search', id: 'suche', placeholder: 'Suchen …  (Strg+F)', 'aria-label': 'Suchen', value: ansicht.art === 'suche' ? ansicht.q : '', spellcheck: 'false', autocomplete: 'off' });
+    let suchUhr = null;
+    such.addEventListener('input', () => { clearTimeout(suchUhr); suchUhr = setTimeout(() => { const q = such.value.trim(); if (q) haupt({ art: 'suche', q }).then(() => { const f = document.getElementById('suche'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }); else if (ansicht.art === 'suche') haupt({ art: 'start' }); }, 300); });
+    such.addEventListener('keydown', (e) => { if (e.key === 'Escape' && such.value) { e.stopPropagation(); such.value = ''; haupt({ art: 'start' }); } });
+    const nav = el('nav', null, logo(true), el('div', { class: 'suchfeld' }, such),
+      nb('Start', ansicht.art === 'start', () => haupt({ art: 'start' })),
+      nb('Offen', ansicht.art === 'offen', () => haupt({ art: 'offen' }), u.offen.length, u.ueberfaellig ? 'rot' : ''),
       el('div', { class: 'grp', text: 'Archiv' }),
       u.jahre.length ? u.jahre.map((j) => nb(String(j.jahr), ansicht.art === 'jahr' && ansicht.jahr === j.jahr, () => haupt({ art: 'jahr', jahr: j.jahr }), j.anzahl)) : el('div', { class: 'leise', style: 'padding:4px 10px', text: 'noch leer' }),
       el('div', { class: 'grp', text: 'Mehr' }),
+      nb('Kontoauszug abgleichen', false, () => kontoauszugDialog().catch((e) => hinweis(e.message, true))),
       u.storniert ? nb('Storniert', ansicht.art === 'storniert', () => haupt({ art: 'storniert' }), u.storniert) : null,
       nb('Protokoll', ansicht.art === 'protokoll', () => haupt({ art: 'protokoll' })),
       nb('Einstellungen', ansicht.art === 'einst', () => haupt({ art: 'einst' })),
@@ -231,37 +260,207 @@
     if (!st.sicherung_ordner) main.append(el('div', { class: 'warn', style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
       el('span', { style: 'flex:1', text: 'Für die automatische Sicherung ist noch kein Speicherort festgelegt. Bis dahin wird beim Sperren und Beenden nicht gesichert.' }),
       knopf('Speicherort wählen…', async () => { const x = await ruf('sicherungOrdnerWaehlen'); if (x) { hinweis(x.sicherung.ok ? 'Gesichert nach ' + x.ordner : x.sicherung.fehler, !x.sicherung.ok); haupt(); } }, 'haupt')));
-    setze(el('div', { class: 'rahmen' }, nav, main), el('div', { class: 'ziehen', text: 'Hier loslassen: Export-Datei einlesen oder Rechnung erfassen' }));
-    if (ansicht.art === 'offen') offenAnsicht(main, u);
+    if (st.wartende_sicherung && ansicht.art !== 'einst') main.append(el('div', { class: 'warn', style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
+      el('span', { style: 'flex:1', text: `Sicherung „${st.wartende_sicherung}“ wurde geöffnet.` }), knopf('Ansehen / einspielen…', async () => sicherungAnsehen({ wartende: true }))));
+    setze(el('div', { class: 'rahmen' }, nav, main), el('div', { class: 'ziehen', text: 'Hier loslassen: Export-Datei, Sicherung, Rechnung oder Kontoauszug' }));
+    if (ansicht.art === 'start') await startAnsicht(main, u);
+    else if (ansicht.art === 'offen') offenAnsicht(main, u);
     else if (ansicht.art === 'jahr') await jahrAnsicht(main, ansicht.jahr);
+    else if (ansicht.art === 'suche') await suchAnsicht(main, ansicht.q);
     else if (ansicht.art === 'protokoll') await protokollAnsicht(main);
     else if (ansicht.art === 'storniert') await stornoAnsicht(main);
     else await einstAnsicht(main);
+    vorschauenLaden(main);
   }
   function aktionen() {
     return el('div', { class: 'zeile' },
       knopf('Export-Datei öffnen', async () => importZeigen(await ruf('importDialog'))),
       knopf('Rechnung erfassen', async () => rechnungDialog([]), 'haupt'));
   }
-  function eintrag(v, klick) {
+  /* Vorschaubilder nachladen (nur sichtbare Liste, aus dem Speicher) */
+  async function vorschauenLaden(wurzel) {
+    const plaetze = Array.from(wurzel.querySelectorAll('.mini[data-vid]'));
+    if (!plaetze.length) return;
+    let bilder = {};
+    try { bilder = await ruf('vorschauen', { ids: plaetze.map((x) => x.dataset.vid) }); } catch (e) { return; }
+    for (const p of plaetze) if (bilder[p.dataset.vid]) p.replaceChildren(el('img', { src: bilder[p.dataset.vid], alt: '' }));
+  }
+  function mini(v) {
+    if (!v.beleg1) return el('div', { class: 'mini leer-mini', title: 'Kein Beleg' });
+    if (v.beleg1.typ === 'application/pdf') return el('div', { class: 'mini', title: 'PDF' }, el('span', { text: 'PDF' }));
+    return el('div', { class: 'mini', 'data-vid': v.id }, el('span', { text: v.beleg1.typ === 'image/heic' ? 'HEIC' : '…' }));
+  }
+  function eintrag(v, klick, mitAuswahl) {
     const marken = [];
     marken.push(el('span', { class: 'marke', text: v.art_name }));
+    if (v.ueberfaellig) marken.push(el('span', { class: 'marke rot', text: '⚠ überfällig seit ' + de(v.faellig) }));
+    else if (v.faellig && v.status === 'offen') marken.push(el('span', { class: 'marke', text: 'fällig ' + de(v.faellig) }));
     if (v.warnung) marken.push(el('span', { class: 'marke warn', text: v.warnung.art === 'iban_ungueltig' ? 'IBAN ungültig' : 'IBAN geändert — prüfen' }));
     if (v.fehlt_seit) marken.push(el('span', { class: 'marke warn', text: 'fehlt im neuesten Export' }));
+    if (v.status === 'storniert') marken.push(el('span', { class: 'marke warn', text: 'storniert' }));
     if (v.dateien) marken.push(el('span', { class: 'marke', text: v.dateien + ' Beleg' + (v.dateien > 1 ? 'e' : '') }));
-    return el('div', { class: 'eintrag', role: 'button', tabindex: 0, 'data-id': v.id, onclick: klick, onkeydown: (e) => { if (e.key === 'Enter') klick(); } },
-      el('div', null, el('b', { text: v.empfaenger }), ' ', el('span', { class: 'leise', text: '· ' + v.titel })),
-      el('div', { class: 'betrag', text: eur(v.betrag) }),
-      el('div', null, marken, el('span', { class: 'leise', text: v.nummer ? v.nummer + ' · bezahlt ' + de(v.bezahlt_am) : de(v.datum) })),
-      el('div', { class: 'leise r', text: v.id }));
+    if (v.notiz) marken.push(el('span', { class: 'marke', title: v.notiz, text: '✎ Notiz' }));
+    const box = mitAuswahl ? el('input', { type: 'checkbox', class: 'wahl', 'aria-label': 'Auswählen: ' + v.empfaenger }) : null;
+    if (box) {
+      box.checked = auswahl.has(v.id);
+      box.addEventListener('click', (e) => e.stopPropagation());
+      box.addEventListener('change', () => { if (box.checked) auswahl.add(v.id); else auswahl.delete(v.id); leisteZeigen(); });
+    }
+    const e = el('div', { class: 'eintrag' + (mitAuswahl ? ' mit-wahl' : '') + (v.ueberfaellig ? ' ueberfaellig' : ''), role: 'button', tabindex: 0, 'data-id': v.id, onclick: klick, onkeydown: (ev) => { if (ev.key === 'Enter') klick(); } },
+      box, mini(v),
+      el('div', { class: 'mitte-sp' },
+        el('div', null, el('b', { text: v.empfaenger }), ' ', el('span', { class: 'leise', text: '· ' + v.titel })),
+        el('div', null, marken, el('span', { class: 'leise', text: v.nummer ? v.nummer + ' · bezahlt ' + de(v.bezahlt_am) : de(v.datum) }))),
+      el('div', { class: 'r' }, el('div', { class: 'betrag', text: eur(v.betrag) }), el('div', { class: 'leise', text: v.id })));
+    return e;
   }
+
+  // Liste mit Filter, Sortierung und Auswahl
+  let aktuelleListe = [];
+  const FILTER = { alle: 'Alle', ueberfaellig: 'Überfällig', faellig: 'Mit Zahlungsziel', abrechnung: 'Abrechnungen', rechnung: 'Rechnungen', warnung: 'Mit Warnung', notiz: 'Mit Notiz', ohne_beleg: 'Ohne Beleg' };
+  const SORT = { standard: 'Fälligkeit / Datum', datum_neu: 'Datum (neueste zuerst)', datum_alt: 'Datum (älteste zuerst)', betrag_ab: 'Betrag (höchster zuerst)', betrag_auf: 'Betrag (kleinster zuerst)', name: 'Empfänger A–Z' };
+  function filtern(l) {
+    const f = listenWahl.filter;
+    return l.filter((v) => f === 'alle' || (f === 'ueberfaellig' && v.ueberfaellig) || (f === 'faellig' && v.faellig) || (f === 'abrechnung' && v.art !== 'rechnung')
+      || (f === 'rechnung' && v.art === 'rechnung') || (f === 'warnung' && v.warnung) || (f === 'notiz' && v.notiz) || (f === 'ohne_beleg' && !v.dateien));
+  }
+  function sortieren(l) {
+    const k = listenWahl.sort, d = (v) => v.bezahlt_am || v.datum || '';
+    const c = { datum_neu: (a, b) => d(b).localeCompare(d(a)), datum_alt: (a, b) => d(a).localeCompare(d(b)), betrag_ab: (a, b) => b.betrag - a.betrag,
+      betrag_auf: (a, b) => a.betrag - b.betrag, name: (a, b) => a.empfaenger.localeCompare(b.empfaenger, 'de') }[k];
+    return c ? l.slice().sort(c) : l;
+  }
+  function listenKopf(neuZeichnen) {
+    const f = el('select', { 'aria-label': 'Filter' }, Object.entries(FILTER).map(([k, t]) => el('option', { value: k, text: t, selected: listenWahl.filter === k })));
+    const so = el('select', { 'aria-label': 'Sortierung' }, Object.entries(SORT).map(([k, t]) => el('option', { value: k, text: t, selected: listenWahl.sort === k })));
+    f.addEventListener('change', () => { listenWahl.filter = f.value; neuZeichnen(); });
+    so.addEventListener('change', () => { listenWahl.sort = so.value; neuZeichnen(); });
+    return el('div', { class: 'werkzeuge' }, el('label', null, el('span', { class: 'leise', text: 'Zeigen ' }), f), el('label', null, el('span', { class: 'leise', text: 'Sortieren ' }), so));
+  }
+  /** Liste zeichnen; mit Auswahl-Leiste für mehrere auf einmal. */
+  function listeZeichnen(ziel, l, { auswahlArt = 'offen' } = {}) {
+    const sichtbar = sortieren(filtern(l));
+    aktuelleListe = sichtbar;
+    for (const id of [...auswahl]) if (!sichtbar.some((v) => v.id === id)) auswahl.delete(id);
+    const alle = el('input', { type: 'checkbox', 'aria-label': 'Alle auswählen' });
+    alle.checked = sichtbar.length > 0 && sichtbar.every((v) => auswahl.has(v.id));
+    alle.addEventListener('change', () => { for (const v of sichtbar) { if (alle.checked) auswahl.add(v.id); else auswahl.delete(v.id); } ziel.querySelectorAll('.wahl').forEach((b) => { b.checked = alle.checked; }); leisteZeigen(); });
+    ziel.replaceChildren(
+      el('div', { class: 'zeile', style: 'margin:0 0 8px' }, el('label', { class: 'zeile', style: 'gap:6px' }, alle, el('span', { class: 'leise', text: `Alle ${sichtbar.length} auswählen` }))),
+      sichtbar.length ? el('div', { class: 'liste' }, sichtbar.map((v) => eintrag(v, () => detail(v.id), true))) : el('div', { class: 'leer', text: 'Keine Einträge für diesen Filter.' }),
+      el('div', { class: 'leiste', id: 'leiste', 'data-art': auswahlArt }));
+    leisteZeigen();
+    vorschauenLaden(ziel);
+  }
+  function leisteZeigen() {
+    const l = document.getElementById('leiste');
+    if (!l) return;
+    const gew = aktuelleListe.filter((v) => auswahl.has(v.id));
+    if (!gew.length) { l.classList.remove('an'); l.replaceChildren(); return; }
+    const offene = gew.filter((v) => v.status === 'offen');
+    l.classList.add('an');
+    l.replaceChildren(el('b', { text: `${gew.length} ausgewählt` }), el('span', { class: 'leise', text: ' · ' + eur(gew.reduce((x, v) => x + v.betrag, 0)) }), el('span', { style: 'flex:1' }),
+      offene.length ? knopf(`Bezahlt (${offene.length})…`, async () => mehrfachBezahlt(offene), 'gut') : null,
+      offene.length ? knopf(`Stornieren (${offene.length})…`, async () => mehrfachStornieren(offene)) : null,
+      knopf('Blätter als eine PDF…', async () => { const r = await ruf('blaetterPdf', { ids: gew.map((v) => v.id) }); if (r) hinweis(`${r.anzahl} Blätter gespeichert.`); }),
+      knopf('Auswahl aufheben', async () => { auswahl.clear(); document.querySelectorAll('.wahl').forEach((b) => { b.checked = false; }); leisteZeigen(); }));
+  }
+  function ergebnisZeigen(r, was) {
+    if (!r.fehler.length) { hinweis(`${r.ok.length} ${was}.`); return; }
+    ueberlagerung(el('div', { class: 'dialog' }, el('h2', { text: `${r.ok.length} ${was}, ${r.fehler.length} nicht` }),
+      r.fehler.map((f) => el('div', { class: 'warn' }, el('b', { text: f.id + ': ' }), f.text)),
+      el('div', { class: 'zeile', style: 'justify-content:flex-end' }, knopf('OK', async () => schliessen(), 'haupt'))), 'dialog');
+  }
+  async function mehrfachBezahlt(liste) {
+    const summe = liste.reduce((x, v) => x + v.betrag, 0);
+    const mitWarnung = liste.filter((v) => v.warnung).length;
+    const r = await frage(`${liste.length} als bezahlt abheften?`, `Zusammen ${eur(summe)}. Jeder bekommt eine eigene Belegnummer.` + (mitWarnung ? ` ${mitWarnung} mit offener IBAN-Warnung werden übersprungen.` : ''), { okText: 'Bezahlt', datum: heute() });
+    if (!r) return;
+    const e = await ruf('mehrfach', { ids: liste.map((v) => v.id), aktion: 'bezahlt', wert: r.datum });
+    auswahl.clear(); await haupt(); ergebnisZeigen(e, 'bezahlt');
+  }
+  async function mehrfachStornieren(liste) {
+    const r = await frage(`${liste.length} stornieren?`, 'Die Vorgänge werden nicht bezahlt und bleiben mit Grund unter „Storniert“.', { okText: 'Stornieren', mitGrund: true, platzhalter: 'z. B. doppelt eingereicht', gefahr: true });
+    if (!r) return;
+    const e = await ruf('mehrfach', { ids: liste.map((v) => v.id), aktion: 'stornieren', wert: r.grund });
+    auswahl.clear(); await haupt(); ergebnisZeigen(e, 'storniert');
+  }
+
+  // ── Startseite ──────────────────────────────────────────────────────
+  async function startAnsicht(main, u) {
+    const z = await ruf('statistik');
+    const kachel = (titel, wert, unter, cls, klick) => el('div', { class: 'kachel ' + (cls || '') + (klick ? ' klickbar' : ''), role: klick ? 'button' : null, tabindex: klick ? 0 : null, onclick: klick || null,
+      onkeydown: klick ? (e) => { if (e.key === 'Enter') klick(); } : null }, el('div', { class: 'leise', text: titel }), el('div', { class: 'wert', text: wert }), unter ? el('div', { class: 'leise klein', text: unter }) : null);
+    const monat = new Date().toLocaleDateString('de-DE', { month: 'long' });
+    main.append(el('div', { class: 'kopfzeile' }, el('div', null, el('h1', { text: 'Übersicht' }), el('div', { class: 'leise', text: new Date().toLocaleDateString('de-DE', { dateStyle: 'full' }) })), aktionen()));
+    main.append(el('div', { class: 'kacheln' },
+      kachel('Offen', eur(z.offen.summe), `${z.offen.anzahl} zu bezahlen`, '', () => haupt({ art: 'offen' })),
+      kachel('Überfällig', String(z.ueberfaellig.anzahl), z.ueberfaellig.anzahl ? eur(z.ueberfaellig.summe) : 'nichts überfällig', z.ueberfaellig.anzahl ? 'rot' : '', z.ueberfaellig.anzahl ? () => { listenWahl.filter = 'ueberfaellig'; haupt({ art: 'offen' }); } : null),
+      kachel('Bezahlt im ' + monat, eur(z.monat.summe), `${z.monat.anzahl} Zahlung${z.monat.anzahl === 1 ? '' : 'en'}`),
+      kachel('Bezahlt ' + z.jahr.jahr, eur(z.jahr.summe), `${z.jahr.anzahl} Belegnummer${z.jahr.anzahl === 1 ? '' : 'n'}`, '', z.jahr.anzahl ? () => haupt({ art: 'jahr', jahr: z.jahr.jahr }) : null),
+      kachel('Belege gespeichert', String(z.belege), 'Fotos und PDFs, verschlüsselt'),
+      kachel('Letzte Sicherung', z.sicherung.letzte ? zeit(z.sicherung.letzte) : '— keine —', z.sicherung.fehler ? 'Fehler: ' + z.sicherung.fehler : (z.sicherung.orte ? `${z.sicherung.orte} Speicherort${z.sicherung.orte > 1 ? 'e' : ''}` : 'kein Speicherort'), z.sicherung.letzte && !z.sicherung.fehler ? '' : 'warn', () => haupt({ art: 'einst' }))));
+    if (z.warnungen) main.append(el('div', { class: 'warn', text: `${z.warnungen} offene${z.warnungen === 1 ? 'r Vorgang hat' : ' Vorgänge haben'} eine IBAN-Warnung — vor dem Überweisen prüfen.` }));
+    main.append(el('div', { class: 'karte', style: 'margin-top:14px' }, diagramm(z.monate)));
+    if (z.naechste.length) {
+      main.append(el('h3', { text: 'Nächste Zahlungsziele' }));
+      main.append(el('div', { class: 'liste' }, z.naechste.map((v) => eintrag(v, () => detail(v.id)))));
+    }
+    if (u.letzter_import) main.append(el('p', { class: 'leise', text: `Letzte Export-Datei: erstellt ${zeit(u.letzter_import.erstellt)}, eingelesen ${zeit(u.letzter_import.am)}.` }));
+  }
+  /* Säulen je Monat (eine Reihe): ruhiges Raster, Wert am höchsten und am aktuellen Monat, Rest per Zeigen/Fokus. */
+  function diagramm(monate) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const sv = (tag, a, ...k) => { const e = document.createElementNS(NS, tag); for (const [x, y] of Object.entries(a || {})) e.setAttribute(x, y); e.append(...k); return e; };
+    const B = 640, H = 220, L = 56, R = 8, O = 16, U = 28;
+    const max = Math.max(...monate.map((m) => m.summe), 0);
+    const schritt = (() => { if (!max) return 100; const roh = max / 3; const p = 10 ** Math.floor(Math.log10(roh)); return [1, 2, 2.5, 5, 10].map((f) => f * p).find((x) => x >= roh); })();
+    const oben = Math.max(schritt * 3, schritt * Math.ceil(max / schritt));
+    const y = (w) => O + (H - O - U) * (1 - w / oben);
+    const band = (B - L - R) / monate.length, bw = Math.min(24, band * 0.6);
+    const mn = (m) => new Date(m + '-01T12:00:00').toLocaleDateString('de-DE', { month: 'short' }).replace('.', '');
+    const kurzEur = (w) => (w >= 1000 ? (w / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' T€' : Math.round(w) + ' €');
+    const svg = sv('svg', { viewBox: `0 0 ${B} ${H}`, class: 'diag', role: 'img', 'aria-label': 'Auszahlungen je Monat, letzte 12 Monate' });
+    for (let w = 0; w <= oben + 0.001; w += schritt) {
+      svg.append(sv('line', { x1: L, x2: B - R, y1: y(w), y2: y(w), class: w === 0 ? 'achse' : 'gitter' }), sv('text', { x: L - 8, y: y(w) + 4, 'text-anchor': 'end', class: 'achs-text' }, kurzEur(w)));
+    }
+    const tip = el('div', { class: 'tip', role: 'status' });
+    const maxI = monate.reduce((bi, m, i) => (m.summe > monate[bi].summe ? i : bi), 0);
+    monate.forEach((m, i) => {
+      const x = L + band * i + (band - bw) / 2, h = Math.max(0, y(0) - y(m.summe));
+      const g = sv('g', { class: 'saeule', tabindex: 0, 'aria-label': `${mn(m.monat)} ${m.monat.slice(0, 4)}: ${eur(m.summe)}, ${m.anzahl} Zahlungen` });
+      g.append(sv('rect', { x: L + band * i, y: O, width: band, height: H - O - U, class: 'treffer' }));
+      if (h > 0) {
+        const r4 = Math.min(4, h, bw / 2);
+        g.append(sv('path', { class: 'balken', d: `M${x},${y(0)} V${y(m.summe) + r4} Q${x},${y(m.summe)} ${x + r4},${y(m.summe)} H${x + bw - r4} Q${x + bw},${y(m.summe)} ${x + bw},${y(m.summe) + r4} V${y(0)} Z` }));
+      }
+      g.append(sv('text', { x: x + bw / 2, y: H - 9, 'text-anchor': 'middle', class: 'achs-text' }, mn(m.monat)));
+      if (m.summe > 0 && (i === maxI || i === monate.length - 1)) g.append(sv('text', { x: x + bw / 2, y: y(m.summe) - 6, 'text-anchor': 'middle', class: 'wert-text' }, kurzEur(m.summe)));
+      const zeigen = () => { tip.replaceChildren(el('b', { text: `${mn(m.monat)} ${m.monat.slice(0, 4)}` }), el('div', { text: eur(m.summe) }), el('div', { class: 'leise', text: `${m.anzahl} Zahlung${m.anzahl === 1 ? '' : 'en'}` })); tip.classList.add('an'); tip.style.left = ((x + bw / 2) / B * 100) + '%'; };
+      g.addEventListener('mouseenter', zeigen); g.addEventListener('focus', zeigen);
+      g.addEventListener('mouseleave', () => tip.classList.remove('an')); g.addEventListener('blur', () => tip.classList.remove('an'));
+      svg.append(g);
+    });
+    const tabelle = el('table', { class: 't', hidden: true }, el('thead', null, el('tr', null, el('th', { text: 'Monat' }), el('th', { class: 'r', text: 'Zahlungen' }), el('th', { class: 'r', text: 'Betrag' }))),
+      el('tbody', null, monate.map((m) => el('tr', null, el('td', { text: `${mn(m.monat)} ${m.monat.slice(0, 4)}` }), el('td', { class: 'r', text: String(m.anzahl) }), el('td', { class: 'r', text: eur(m.summe) })))));
+    const umschalt = el('button', { class: 'knopf klein', type: 'button', text: 'Als Tabelle' });
+    const flaeche = el('div', { class: 'diag-flaeche' }, svg, tip);
+    umschalt.addEventListener('click', () => { const t = tabelle.hidden; tabelle.hidden = !t; flaeche.hidden = t; umschalt.textContent = t ? 'Als Diagramm' : 'Als Tabelle'; });
+    return el('div', null, el('div', { class: 'kopfzeile', style: 'margin-bottom:6px' }, el('h2', { text: 'Auszahlungen je Monat' }), umschalt), flaeche, tabelle,
+      max ? null : el('p', { class: 'leise', text: 'In den letzten 12 Monaten wurde noch nichts bezahlt.' }));
+  }
+
   function offenAnsicht(main, u) {
     main.append(el('div', { class: 'kopfzeile' },
-      el('div', null, el('h1', { text: 'Offen' }), el('div', { class: 'leise' }, u.offen.length ? `${u.offen.length} zu bezahlen, zusammen ` : 'Nichts zu bezahlen.', u.offen.length ? el('b', { text: eur(u.offen_summe) }) : null)),
+      el('div', null, el('h1', { text: 'Offen' }), el('div', { class: 'leise' }, u.offen.length ? `${u.offen.length} zu bezahlen, zusammen ` : 'Nichts zu bezahlen.', u.offen.length ? el('b', { text: eur(u.offen_summe) }) : null,
+        u.ueberfaellig ? el('span', { class: 'marke rot', style: 'margin-left:8px', text: `${u.ueberfaellig} überfällig` }) : null)),
       aktionen()));
     if (u.letzter_import) main.append(el('p', { class: 'leise', text: `Letzte Export-Datei: erstellt ${zeit(u.letzter_import.erstellt)}, eingelesen ${zeit(u.letzter_import.am)}.` }));
-    if (!u.offen.length) main.append(el('div', { class: 'leer' }, 'Export-Datei aus dem internen Bereich hier hineinziehen (oder per Doppelklick öffnen) — oder eine Rechnung erfassen.'));
-    else main.append(el('div', { class: 'liste' }, u.offen.map((v) => eintrag(v, () => detail(v.id)))));
+    if (!u.offen.length) { main.append(el('div', { class: 'leer' }, 'Export-Datei aus dem internen Bereich hier hineinziehen (oder per Doppelklick öffnen) — oder eine Rechnung erfassen.')); return; }
+    const ziel = el('div');
+    const zeichnen = () => listeZeichnen(ziel, u.offen);
+    main.append(listenKopf(zeichnen), ziel);
+    zeichnen();
   }
   async function jahrAnsicht(main, jahr) {
     const l = await ruf('jahr', { jahr });
@@ -273,7 +472,20 @@
         if (r) { hinweis(`Exportiert: ${r.anzahl} Zahlungen`); await ruf('ordnerZeigen', { pfad: r.pfad }); }
       }))));
     main.append(el('div', { class: 'warn', text: 'Hinweis: Der ZIP-Export ist nicht verschlüsselt. Sicher ablegen (z. B. Vereinsordner) und nicht per E-Mail verschicken.' }));
-    main.append(el('div', { class: 'liste' }, l.map((v) => eintrag(v, () => detail(v.id)))));
+    const ziel = el('div');
+    const zeichnen = () => listeZeichnen(ziel, l, { auswahlArt: 'archiv' });
+    main.append(listenKopf(zeichnen), ziel);
+    zeichnen();
+  }
+  async function suchAnsicht(main, q) {
+    const l = await ruf('suche', { q });
+    main.append(el('div', { class: 'kopfzeile' }, el('div', null, el('h1', { text: 'Suche' }),
+      el('div', { class: 'leise', text: l.length ? `${l.length}${l.length === 200 ? '+' : ''} Treffer für „${q}“ — über alle Jahre, auch Storniertes` : `Nichts gefunden für „${q}“.` }))));
+    if (!l.length) { main.append(el('div', { class: 'leer', text: 'Gesucht wird in Name, Betrag (z. B. 49,90), IBAN, Zweck, Belegnummer, Vorgangsnummer, Datum (z. B. 03.12.2026), Notiz und Dateinamen.' })); return; }
+    const ziel = el('div');
+    const zeichnen = () => listeZeichnen(ziel, l, { auswahlArt: 'suche' });
+    main.append(listenKopf(zeichnen), ziel);
+    zeichnen();
   }
   async function loeschenFragen(text) {
     return frage('Endgültig löschen?', text + ' Das lässt sich nicht rückgängig machen. Im Protokoll bleibt nur ein Vermerk, dass gelöscht wurde. Danach lässt sich die Abrechnung aus einer Export-Datei wieder einlesen.', { okText: 'Endgültig löschen', gefahr: true });
@@ -305,6 +517,58 @@
     main.append(el('div', { class: 'karte' }, el('table', { class: 't' }, el('thead', null, el('tr', null, el('th', { text: 'Zeit' }), el('th', { text: 'Vorgang' }), el('th', { text: 'Was' }))),
       el('tbody', null, l.map((e) => el('tr', null, el('td', { class: 'leise', style: 'white-space:nowrap', text: zeit(e.am) }), el('td', { class: 'mono', text: e.ref }), el('td', { text: e.was })))))));
   }
+  function pruefErgebnis(x) {
+    const gut = !x.fehlen;
+    ueberlagerung(el('div', { class: 'dialog' }, el('h2', { text: gut ? '✓ Sicherung lässt sich öffnen' : 'Sicherung unvollständig' }),
+      el('div', { class: gut ? 'gutbox' : 'fehler', text: `${x.vorgaenge} Vorgänge und ${x.belege} Belege entschlüsselt und geprüft` + (x.fehlen ? `; ${x.fehlen} Beleg(e) fehlen oder sind beschädigt.` : '.') }),
+      el('p', { class: 'leise', text: `${x.datei}, gespeichert ${zeit(x.am)}.` }),
+      x.aktuell ? el('p', { text: 'Sie ist auf dem neuesten Stand.' }) : el('div', { class: 'warn', text: 'Sie ist nicht auf dem neuesten Stand (seitdem wurde etwas geändert). „Jetzt sichern“ schreibt eine neue.' }),
+      x.gleichesPasswort ? el('p', { class: 'leise', text: 'Öffnen lässt sie sich mit dem jetzigen Passwort oder dem Notfallcode.' }) : el('div', { class: 'warn', text: 'Sie öffnet sich mit dem Passwort bzw. Notfallcode, die beim Sichern galten (inzwischen geändert).' }),
+      el('div', { class: 'zeile', style: 'justify-content:flex-end' }, knopf('OK', async () => schliessen(), 'haupt'))), 'dialog');
+  }
+  function darstellungKarte() {
+    const themen = { system: 'Wie das System', hell: 'Hell', dunkel: 'Dunkel' };
+    const wahl = el('div', { class: 'zeile', role: 'radiogroup', 'aria-label': 'Design' }, Object.entries(themen).map(([k, t]) => {
+      const b = el('input', { type: 'radio', name: 'thema', value: k }); b.checked = ober.thema === k;
+      b.addEventListener('change', async () => { ober = await ruf('oberflaecheSetzen', { thema: k }); themaSetzen(); });
+      return el('label', { class: 'zeile', style: 'gap:6px' }, b, el('span', { text: t }));
+    }));
+    const pz = el('b', { text: Math.round(100 * 1.2 ** ober.zoom) + ' %' });
+    const zoom = async (z) => { ober = await ruf('oberflaecheSetzen', { zoom: Math.max(-3, Math.min(5, z)) }); pz.textContent = Math.round(100 * 1.2 ** ober.zoom) + ' %'; };
+    const verd = el('input', { type: 'checkbox' }); verd.checked = ober.verdecken;
+    verd.addEventListener('change', async () => { ober = await ruf('oberflaecheSetzen', { verdecken: verd.checked }); });
+    return el('div', { class: 'karte', style: 'margin-top:14px', id: 'darstellung' }, el('h2', { text: 'Darstellung' }),
+      el('div', { class: 'raster' },
+        el('div', { text: 'Design' }), wahl,
+        el('div', { text: 'Schriftgröße' }), el('div', { class: 'zeile' }, knopf('A−', async () => zoom(ober.zoom - 1), 'klein'), pz, knopf('A+', async () => zoom(ober.zoom + 1), 'klein'), knopf('Normal', async () => zoom(0), 'klein'), el('span', { class: 'leise klein', text: 'auch Strg + / Strg − / Strg 0' })),
+        el('div', { text: 'Verdecken' }), el('label', { class: 'zeile', style: 'gap:6px' }, verd, el('span', { text: 'Inhalt verschwimmen lassen, wenn das Fenster nicht im Vordergrund ist (Schutz vor Blicken, z. B. beim Bildschirm-Teilen)' }))),
+      el('p', { class: 'leise klein', text: 'Wird für diesen Computer gespeichert und gilt auch auf dem Sperrbildschirm.' }));
+  }
+  function ersetzenKarte(vorher) {
+    const k = el('div', { class: 'karte', style: 'margin-top:14px', id: 'ersetzen-karte' });
+    const anfang = () => k.replaceChildren(el('h2', { text: 'Sicherung einspielen' }),
+      el('p', { text: 'Holt den Stand aus einer Sicherungsdatei zurück (z. B. von einem anderen Computer). Die Daten hier werden dabei ersetzt — vorher speichert die App eine Sicherheitskopie des jetzigen Stands.' }),
+      knopf('Sicherungsdatei wählen…', async () => { const x = await ruf('sicherungErsetzenWaehlen'); if (x) gewaehlt(x); }));
+    const gewaehlt = (x) => {
+      const pw = el('input', { type: 'password', autocomplete: 'current-password' });
+      const best = el('input', { placeholder: 'ERSETZEN', autocomplete: 'off', spellcheck: 'false', style: 'max-width:200px' });
+      k.replaceChildren(el('h2', { text: 'Sicherung einspielen' }),
+        el('div', { class: 'karte', style: 'box-shadow:none' }, el('b', { text: x.name }), el('div', { class: 'leise', text: `gespeichert ${zeit(x.am)}, ${Math.max(1, Math.round(x.groesse / 1024))} KB` }),
+          x.gleicheKasse ? el('div', { class: 'gutbox', text: `Diese Kasse: ${x.info.vorgaenge} Vorgänge, ${x.info.belege} Belege lesbar` + (x.info.fehlen ? `, ${x.info.fehlen} fehlen` : '') + (x.info.aktuell ? ' — identisch mit dem jetzigen Stand.' : '.') })
+            : el('div', { class: 'warn', text: 'Die Sicherung stammt von einer anderen Einrichtung (anderer Schlüssel). Nach dem Einspielen öffnet sie sich mit deren Passwort oder Notfallcode, und der App-Schlüssel im internen Bereich muss ggf. neu hinterlegt werden.' })),
+        el('div', { class: 'warn', text: 'Alles, was jetzt in dieser Kasse ist, wird durch die Sicherung ersetzt. Die Sicherheitskopie wird im nächsten Schritt gespeichert.' }),
+        feld('Passwort dieser Kasse', pw), feld('Zur Bestätigung ERSETZEN eintippen', best),
+        el('div', { class: 'zeile' }, knopf('Abbrechen', async () => anfang()), knopf('Sicherheitskopie speichern und ersetzen…', async () => {
+          if (best.value.trim().toUpperCase() !== 'ERSETZEN') throw new Error('Zur Bestätigung bitte ERSETZEN eintippen.');
+          const r = await ruf('sicherungErsetzen', { passwort: pw.value, bestaetigung: best.value }); pw.value = '';
+          if (!r) return;
+          hinweis('Eingespielt. Sicherheitskopie: ' + r.kopie);
+          start({ grund: 'ersetzt' });
+        })));
+    };
+    if (vorher) gewaehlt(vorher); else anfang();
+    return k;
+  }
   async function einstAnsicht(main) {
     const s = await ruf('status');
     const min = el('input', { type: 'number', min: 1, max: 120, value: s.sperre_min, style: 'width:90px' });
@@ -319,18 +583,27 @@
         knopf('App-Schlüssel kopieren', async () => { await ruf('kopieren', { text: s.app_code }); hinweis('Kopiert.'); })),
       await (async () => {
         const sx = await ruf('sicherungStatus');
-        const zeile = (k, v) => el('div', null, el('span', { class: 'leise', text: k + ': ' }), v);
+        const ortZeile = (o) => el('div', { class: 'ort' },
+          el('div', { style: 'flex:1;min-width:220px' }, el('div', null, el('span', { class: 'marke' + (o.haupt ? ' gut' : ''), text: o.haupt ? 'Haupt' : 'Weiterer' }), el('span', { class: 'mono', text: o.ordner })),
+            el('div', { class: 'leise klein', text: o.datei ? 'Sicherung vom ' + zeit(o.datei.am) + ' (' + Math.max(1, Math.round(o.datei.groesse / 1024)) + ' KB)' : 'Noch keine Sicherung dort (oder nicht erreichbar).' })),
+          o.datei ? knopf('Prüfen', async () => pruefErgebnis(await ruf('sicherungPruefen', { ordner: o.ordner }))) : null,
+          o.datei ? knopf('Im Ordner zeigen', async () => ruf('ordnerZeigen', { pfad: o.datei.pfad })) : null,
+          o.haupt ? knopf('Ändern…', async () => { const x = await ruf('sicherungOrdnerWaehlen'); if (x) { hinweis(x.sicherung.ok ? 'Gesichert.' : x.sicherung.fehler, !x.sicherung.ok); haupt({ art: 'einst' }); } })
+            : knopf('Entfernen', async () => { if (!await frage('Speicherort entfernen?', o.ordner + ' — die Sicherungsdatei dort bleibt liegen.', { okText: 'Entfernen' })) return; await ruf('sicherungOrtEntfernen', { ordner: o.ordner }); haupt({ art: 'einst' }); }));
+        const weitere = sx.orte.filter((o) => !o.haupt).length;
         return el('div', { class: 'karte', style: 'margin-top:14px', id: 'sicherung-karte' }, el('h2', { text: 'Automatische Sicherung' }),
-          el('p', { text: 'Vor jedem Sperren und vor dem Beenden legt die App die neueste Sicherung in diesen Ordner; die ältere wird ersetzt. Die Datei ist verschlüsselt (öffnen nur mit Passwort oder Notfallcode). Auf einem neuen Computer: App installieren → „Sicherung wiederherstellen“.' }),
-          zeile('Ordner', el('span', { class: 'mono', text: sx.ordner || '— noch keiner —' })),
-          zeile('Letzte Sicherung', el('span', { text: sx.datei ? zeit(sx.datei.am) + ' (' + Math.max(1, Math.round(sx.datei.groesse / 1024)) + ' KB)' : '— noch keine —' })),
-          sx.letzte && !sx.letzte.ok ? el('div', { class: 'fehler', text: 'Letzter Versuch fehlgeschlagen: ' + sx.letzte.fehler }) : null,
+          el('p', { text: 'Vor jedem Sperren und vor dem Beenden legt die App die neueste Sicherung an jeden Speicherort; die ältere wird ersetzt. Die Datei ist verschlüsselt (öffnen nur mit Passwort oder Notfallcode). Tipp: ein zweiter Ort auf einem anderen Datenträger (USB-Stick, Cloud-Ordner).' }),
+          sx.orte.length ? el('div', { class: 'orte' }, sx.orte.map(ortZeile)) : el('div', { class: 'warn', text: 'Noch kein Speicherort.' }),
+          sx.letzte && !sx.letzte.ok ? el('div', { class: sx.letzte.teilweise ? 'warn' : 'fehler', text: (sx.letzte.teilweise ? 'Nicht an allen Orten gesichert: ' : 'Letzter Versuch fehlgeschlagen: ') + sx.letzte.fehler }) : null,
           el('div', { class: 'zeile', style: 'margin-top:10px' },
-            knopf(sx.ordner ? 'Ordner ändern…' : 'Ordner wählen…', async () => { const x = await ruf('sicherungOrdnerWaehlen'); if (x) { hinweis(x.sicherung.ok ? 'Gesichert.' : x.sicherung.fehler, !x.sicherung.ok); haupt({ art: 'einst' }); } }, sx.ordner ? '' : 'haupt'),
-            sx.ordner ? knopf('Jetzt sichern', async () => { await ruf('sicherungJetzt'); hinweis('Gesichert.'); haupt({ art: 'einst' }); }, 'haupt') : null,
-            sx.datei ? knopf('Im Ordner zeigen', async () => ruf('ordnerZeigen', { pfad: sx.datei.pfad })) : null,
+            sx.ordner ? null : knopf('Ordner wählen…', async () => { const x = await ruf('sicherungOrdnerWaehlen'); if (x) { hinweis(x.sicherung.ok ? 'Gesichert.' : x.sicherung.fehler, !x.sicherung.ok); haupt({ art: 'einst' }); } }, 'haupt'),
+            sx.ordner ? knopf('Jetzt sichern', async () => { const x = await ruf('sicherungJetzt'); hinweis(x.ok ? 'Gesichert.' : 'Nur teilweise gesichert: ' + x.fehler, !x.ok); haupt({ art: 'einst' }); }, 'haupt') : null,
+            sx.ordner && weitere < sx.max_weitere ? knopf('Weiteren Speicherort hinzufügen…', async () => { const x = await ruf('sicherungOrtHinzu'); if (x) { hinweis(x.sicherung.ok ? 'Hinzugefügt und gesichert.' : x.sicherung.fehler, !x.sicherung.ok); haupt({ art: 'einst' }); } }) : null,
+            knopf('Sicherungsdatei prüfen…', async () => { const x = await ruf('sicherungPruefen', { waehlen: true }); if (x) pruefErgebnis(x); }),
             knopf('Zusätzliche Sicherung woanders…', async () => { const r = await ruf('sicherung'); if (r) { hinweis('Sicherung gespeichert.'); await ruf('ordnerZeigen', { pfad: r.pfad }); } })));
       })(),
+      darstellungKarte(),
+      ersetzenKarte(),
       el('div', { class: 'karte', style: 'margin-top:14px' }, el('h2', { text: 'Automatisch sperren' }),
         el('div', { class: 'zeile' }, el('span', { text: 'Nach' }), min, el('span', { text: 'Minuten ohne Bedienung' }), knopf('Speichern', async () => { await ruf('einstellungen', { sperre_min: min.value }); hinweis('Gespeichert.'); }))),
       el('div', { class: 'karte', style: 'margin-top:14px' }, el('h2', { text: 'Passwort ändern' }),
@@ -371,27 +644,158 @@
   K.auf('import-ergebnis', (r) => importZeigen([r]));
   K.auf('datei-wartet', (n) => hinweis(n === 1 ? 'Eine Export-Datei wartet — bitte entsperren.' : n + ' Export-Dateien warten — bitte entsperren.'));
   K.auf('gesperrt', (grund) => { schliessen(); sperre(grund); });
-  K.auf('menue', async (was) => { if (was === 'oeffnen') { try { importZeigen(await ruf('importDialog')); } catch (e) { hinweis(e.message, true); } } });
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    const was = { f: 'suche', n: 'neu', b: 'bezahlt', 1: 'start', 2: 'offen' }[e.key.toLowerCase()];
+    if (!was || !document.querySelector('.rahmen')) return;
+    e.preventDefault(); menueAktion(was);
+  });
+  K.auf('menue', (was) => menueAktion(was));
+  async function menueAktion(was) {
+    try {
+      if (was === 'oeffnen') { importZeigen(await ruf('importDialog')); return; }
+      if (!document.querySelector('.rahmen') || document.querySelector('.ebene2')) return;     // gesperrt, Einrichtung oder Editor offen
+      if (was === 'neu') rechnungDialog([]);
+      else if (was === 'kontoauszug') await kontoauszugDialog();
+      else if (was === 'suche') { schliessen(); const f = document.getElementById('suche'); if (f) { f.focus(); f.select(); } }
+      else if (was === 'start' || was === 'offen') { schliessen(); await haupt({ art: was }); }
+      else if (was === 'bezahlt') {
+        const b = document.querySelector('[data-bezahlt]');
+        if (b) { b.click(); return; }
+        const l = aktuelleListe.filter((v) => auswahl.has(v.id) && v.status === 'offen');
+        if (l.length && document.getElementById('leiste') && !offeneUeberlagerung) await mehrfachBezahlt(l);
+        else hinweis('Erst einen offenen Vorgang öffnen oder in der Liste auswählen.');
+      }
+    } catch (e) { hinweis(e.message, true); }
+  }
+  /* Sicherungsdatei per Doppelklick geöffnet */
+  async function sicherungAnsehen(arg) {
+    await haupt({ art: 'einst' });
+    const x = await ruf('sicherungErsetzenWaehlen', arg);
+    const alt = document.getElementById('ersetzen-karte');
+    if (x && alt) { const neu = ersetzenKarte(x); alt.replaceWith(neu); neu.scrollIntoView({ block: 'start' }); }
+  }
+  K.auf('sicherung-wartet', async (name) => {
+    try {
+      if (document.getElementById('willkommen')) return willkommen(await ruf('status'));
+      if (document.querySelector('.rahmen')) return sicherungAnsehen({ wartende: true });
+      hinweis(`Sicherung „${name}“ geöffnet — nach dem Entsperren unter Einstellungen einspielen.`);
+    } catch (e) { hinweis(e.message, true); }
+  });
 
   // ── Ziehen & Ablegen ────────────────────────────────────────────────
   let ziehZaehler = 0;
-  document.addEventListener('dragenter', (e) => { e.preventDefault(); ziehZaehler++; if (document.querySelector('.rahmen')) document.body.classList.add('zieht'); });
+  document.addEventListener('dragenter', (e) => { e.preventDefault(); ziehZaehler++; if (document.querySelector('.rahmen') || document.getElementById('willkommen')) document.body.classList.add('zieht'); });
   document.addEventListener('dragleave', () => { if (--ziehZaehler <= 0) { ziehZaehler = 0; document.body.classList.remove('zieht'); } });
   document.addEventListener('dragover', (e) => e.preventDefault());
   document.addEventListener('drop', async (e) => {
     e.preventDefault(); ziehZaehler = 0; document.body.classList.remove('zieht');
-    if (!document.querySelector('.rahmen')) return;
     const pfade = Array.from(e.dataTransfer.files || []).map((f) => K.pfad(f)).filter(Boolean);
-    const exp = pfade.filter((p) => /\.lsv07kasse$/i.test(p)), belege = pfade.filter((p) => !/\.lsv07kasse$/i.test(p));
+    const sich = pfade.filter((p) => /\.lsv07sicherung$/i.test(p));
     try {
+      if (document.getElementById('willkommen')) { if (sich.length) await wiederherstellen({ pfad: sich[0] }); else if (pfade.length) hinweis('Hier lässt sich nur eine Sicherungsdatei (.lsv07sicherung) hineinziehen.', true); return; }
+      if (!document.querySelector('.rahmen') || document.querySelector('.ebene2')) return;
+      if (sich.length) { schliessen(); await sicherungAnsehen({ pfad: sich[0] }); return; }
+      const exp = pfade.filter((p) => /\.lsv07kasse$/i.test(p));
+      const auszug = pfade.filter((p) => /\.(csv|xml)$/i.test(p));
+      const belege = pfade.filter((p) => !/\.(lsv07kasse|csv|xml)$/i.test(p));
+      if (auszug.length) hinweis('Kontoauszüge bitte über „Kontoauszug abgleichen“ öffnen.', true);
       if (exp.length) importZeigen(await ruf('importPfade', { pfade: exp }));
       if (belege.length) {
         if (offeneUeberlagerung && offeneUeberlagerung.dataset.rechnung) offeneUeberlagerung.dispatchEvent(new CustomEvent('belege', { detail: belege }));
-        else if (offeneUeberlagerung && offeneUeberlagerung.dataset.vorgang) { await ruf('dateiHinzu', { id: offeneUeberlagerung.dataset.vorgang, pfade: belege }); hinweis('Beleg hinzugefügt.'); detail(offeneUeberlagerung.dataset.vorgang); }
+        else if (offeneUeberlagerung && offeneUeberlagerung.dataset.vorgang) belegeHinzuDialog(offeneUeberlagerung.dataset.vorgang, belege);
         else rechnungDialog(belege.map((p) => ({ pfad: p, name: p.split(/[\\/]/).pop() })));
       }
     } catch (x) { hinweis(x.message, true); }
   });
+
+  // ── Zweite Ebene (über einem offenen Dialog) ────────────────────────
+  function ebene2(inhalt) {
+    const s = el('div', { class: 'schleier mittig ebene2' }, inhalt);
+    const esc = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); zu(); } };
+    const zu = () => { window.removeEventListener('keydown', esc, true); s.remove(); if (s.beiZu) s.beiZu(); };
+    window.addEventListener('keydown', esc, true);
+    document.body.append(s);
+    s.zu = zu;
+    return s;
+  }
+  const b64 = (blob) => new Promise((ok, nein) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = nein; f.readAsDataURL(blob); });
+
+  /** Foto drehen und zuschneiden. → neues Foto (JPEG, ohne Metadaten wie Ort/Kamera) oder null. */
+  async function bildEditor(d) {
+    const b = d.daten ? { daten: d.daten, typ: d.typ || 'image/jpeg', name: d.name } : await ruf('bildLaden', { pfad: d.pfad });
+    const bytes = Uint8Array.from(atob(b.daten), (c) => c.charCodeAt(0));
+    const bild = await createImageBitmap(new Blob([bytes], { type: b.typ }), { imageOrientation: 'from-image' });
+    return new Promise((fertig) => {
+      let dreh = 0, zu = null, ziehen = null;
+      const cv = el('canvas', { class: 'editor-cv', 'aria-label': 'Foto — mit der Maus einen Rahmen ziehen zum Zuschneiden' });
+      const ctx = cv.getContext('2d');
+      const masse = () => (dreh % 180 ? [bild.height, bild.width] : [bild.width, bild.height]);
+      const malen = (c, k, W, H) => { k.save(); k.translate(W / 2, H / 2); k.rotate(dreh * Math.PI / 180); const [w, h] = dreh % 180 ? [H, W] : [W, H]; k.drawImage(bild, -w / 2, -h / 2, w, h); k.restore(); };
+      const zeichnen = () => {
+        const [w, h] = masse(); const f = Math.min(760 / w, (window.innerHeight * 0.6) / h, 1);
+        cv.width = Math.round(w * f); cv.height = Math.round(h * f);
+        malen(cv, ctx, cv.width, cv.height);
+        const r = ziehen || zu;
+        if (r) {
+          const x = r.x * cv.width, y = r.y * cv.height, rw = r.w * cv.width, rh = r.h * cv.height;
+          ctx.fillStyle = 'rgba(0,0,0,.5)';
+          ctx.fillRect(0, 0, cv.width, y); ctx.fillRect(0, y + rh, cv.width, cv.height - y - rh); ctx.fillRect(0, y, x, rh); ctx.fillRect(x + rw, y, cv.width - x - rw, rh);
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(x, y, rw, rh);
+        }
+      };
+      const punkt = (e) => { const q = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - q.left) / q.width)), Math.min(1, Math.max(0, (e.clientY - q.top) / q.height))]; };
+      let start = null;
+      cv.addEventListener('pointerdown', (e) => { start = punkt(e); cv.setPointerCapture(e.pointerId); });
+      cv.addEventListener('pointermove', (e) => { if (!start) return; const [x, y] = punkt(e); ziehen = { x: Math.min(x, start[0]), y: Math.min(y, start[1]), w: Math.abs(x - start[0]), h: Math.abs(y - start[1]) }; zeichnen(); });
+      cv.addEventListener('pointerup', () => { if (ziehen && ziehen.w > 0.03 && ziehen.h > 0.03) zu = ziehen; start = null; ziehen = null; zeichnen(); });
+      const drehen = (g) => { dreh = (dreh + g + 360) % 360; zu = null; zeichnen(); };
+      const ebene = ebene2(el('div', { class: 'dialog breit' }, el('h2', { text: 'Foto bearbeiten' }),
+        el('p', { class: 'leise', text: 'Drehen, dann mit der Maus einen Rahmen um die Rechnung ziehen. Beim Übernehmen wird das Foto neu gespeichert — ohne Ort, Kamera und andere versteckte Angaben.' }),
+        el('div', { class: 'editor' }, cv),
+        el('div', { class: 'zeile', style: 'margin-top:10px' },
+          knopf('⟲ Links drehen', async () => drehen(-90)), knopf('⟳ Rechts drehen', async () => drehen(90)), knopf('Zuschnitt aufheben', async () => { zu = null; zeichnen(); }),
+          el('span', { style: 'flex:1' }),
+          knopf('Abbrechen', async () => { ebene.zu(); fertig(null); }),
+          knopf('Übernehmen', async () => {
+            const [w, h] = masse(); const f = Math.min(1, 3000 / Math.max(w, h));
+            const voll = document.createElement('canvas'); voll.width = Math.round(w * f); voll.height = Math.round(h * f);
+            malen(voll, voll.getContext('2d'), voll.width, voll.height);
+            const r = zu || { x: 0, y: 0, w: 1, h: 1 };
+            const aus = document.createElement('canvas'); aus.width = Math.max(1, Math.round(r.w * voll.width)); aus.height = Math.max(1, Math.round(r.h * voll.height));
+            aus.getContext('2d').drawImage(voll, Math.round(r.x * voll.width), Math.round(r.y * voll.height), aus.width, aus.height, 0, 0, aus.width, aus.height);
+            const blob = await new Promise((ok) => aus.toBlob(ok, 'image/jpeg', 0.9));
+            ebene.zu();
+            fertig({ name: String(b.name || 'Foto').replace(/\.[^.]+$/, '') + '.jpg', typ: 'image/jpeg', daten: await b64(blob), bearbeitet: true });
+          }, 'haupt'))));
+      ebene.beiZu = () => bild.close();
+      zeichnen();
+    });
+  }
+
+  /** Liste gewählter Belege: bearbeiten, QR lesen, zu einer PDF zusammenfassen. */
+  function belegeAuswahl(anfang, beiQr) {
+    const gewaehlt = anfang.slice();
+    const liste = el('div', { class: 'dateien' });
+    const zusammen = el('input', { type: 'checkbox', id: 'als-pdf' });
+    const zusammenZeile = el('label', { class: 'zeile', style: 'gap:6px;margin:8px 0' }, zusammen, el('span', { text: 'Fotos zu einer PDF-Datei zusammenfassen' }));
+    const istFoto = (d) => !!d.daten || /\.(jpe?g|png)$/i.test(d.name);
+    const zeigen = () => {
+      liste.replaceChildren(...gewaehlt.map((d, i) => el('div', { class: 'd' }, el('span', { text: d.name + (d.bearbeitet ? ' (bearbeitet)' : '') }),
+        istFoto(d) ? knopf('Drehen/Zuschneiden', async () => { const neu = await bildEditor(d); if (neu) { gewaehlt[i] = neu; zeigen(); } }, 'klein') : null,
+        beiQr ? knopf('QR lesen', async () => beiQr(await ruf('girocodeLesen', d.daten ? { daten: d.daten } : { pfad: d.pfad }), true), 'klein') : null,
+        el('button', { class: 'knopf klein', type: 'button', text: '✕', 'aria-label': 'Entfernen', onclick: () => { gewaehlt.splice(i, 1); zeigen(); } }))));
+      zusammenZeile.hidden = gewaehlt.filter(istFoto).length < 2;
+    };
+    zeigen();
+    return {
+      el: el('div', null, liste, zusammenZeile),
+      hinzu(l) { const vorher = gewaehlt.length; gewaehlt.push(...l); zeigen(); return gewaehlt.slice(vorher); },
+      werte() { return { dateien: gewaehlt.map((d) => (d.daten ? { name: d.name, daten: d.daten } : { pfad: d.pfad })), alsPdf: zusammen.checked && !zusammenZeile.hidden }; },
+      anzahl: () => gewaehlt.length,
+    };
+  }
+  const ausPfaden = (l) => l.map((p) => (typeof p === 'string' ? { pfad: p, name: p.split(/[\\/]/).pop() } : p));
 
   // ── Rechnung erfassen / bearbeiten ──────────────────────────────────
   function rechnungDialog(dateien, vorher) {
@@ -400,24 +804,83 @@
     const iban = el('input', { class: 'mono', maxlength: 42, value: vorher ? ibanLesbar(vorher.iban) : '', placeholder: 'DE.. .... .... .... .... ..', spellcheck: 'false' });
     const zweck = el('input', { maxlength: 140, value: vorher ? vorher.zweck : '', placeholder: 'z. B. Rechnung 4711 – Schwimmbretter' });
     const datum = el('input', { type: 'date', value: vorher ? vorher.datum : heute() });
-    const liste = el('div', { class: 'dateien' });
-    const gewaehlt = dateien.slice();
-    const zeigen = () => liste.replaceChildren(...gewaehlt.map((d, i) => el('div', { class: 'd' }, d.name, el('button', { class: 'knopf klein', type: 'button', text: '✕', 'aria-label': 'Entfernen', onclick: () => { gewaehlt.splice(i, 1); zeigen(); } }))));
-    zeigen();
+    const faellig = el('input', { type: 'date', value: vorher && vorher.faellig ? vorher.faellig : '' });
+    const plusTage = (n) => { const d = new Date((datum.value || heute()) + 'T12:00:00'); d.setDate(d.getDate() + n); faellig.value = d.toISOString().slice(0, 10); };
+    const qrStand = el('div', { class: 'leise klein' });
+    const beiQr = (r, laut) => {
+      if (r.fehler) { if (laut) hinweis(r.fehler, true); qrStand.textContent = laut ? '' : ''; return; }
+      if (r.betrag) betrag.value = r.betrag.toFixed(2).replace('.', ',');
+      empf.value = r.empfaenger; iban.value = ibanLesbar(r.iban); if (r.zweck) zweck.value = r.zweck;
+      qrStand.textContent = '✓ Aus dem QR-Code der Rechnung übernommen — bitte kurz vergleichen.'; qrStand.className = 'gutbox';
+    };
+    const belege = belegeAuswahl(ausPfaden(dateien), vorher ? null : beiQr);
+    const automatisch = async (neu) => {
+      if (!neu.length || empf.value.trim() || iban.value.trim()) return;
+      qrStand.className = 'leise klein'; qrStand.textContent = 'Suche QR-Code auf der Rechnung …';
+      for (const d of neu) { try { const r = await ruf('girocodeLesen', d.daten ? { daten: d.daten } : { pfad: d.pfad }); if (!r.fehler) { beiQr(r); return; } } catch (e) { /* weiter */ } }
+      qrStand.textContent = '';
+    };
     const d = el('div', { class: 'dialog' }, el('h2', { text: vorher ? 'Rechnung bearbeiten' : 'Rechnung erfassen' }),
+      vorher ? null : el('div', null, el('h3', { style: 'margin-top:0', text: 'Foto oder PDF der Rechnung' }), belege.el,
+        el('div', { class: 'zeile', style: 'margin:8px 0 6px' }, knopf('Datei wählen…', async () => { const neu = belege.hinzu(ausPfaden(await ruf('belegeWaehlen'))); automatisch(neu); }), el('span', { class: 'leise', text: 'oder hierher ziehen' })),
+        qrStand),
       feld('Betrag (€)', betrag), feld('Empfänger', empf), feld('IBAN', iban), feld('Zweck', zweck), feld('Rechnungsdatum', datum),
-      vorher ? null : el('div', null, el('h3', { text: 'Foto oder PDF der Rechnung' }), liste,
-        el('div', { class: 'zeile', style: 'margin:8px 0 14px' }, knopf('Datei wählen…', async () => { gewaehlt.push(...await ruf('belegeWaehlen')); zeigen(); }), el('span', { class: 'leise', text: 'oder hierher ziehen' }))),
+      el('label', { class: 'feld' }, el('span', { text: 'Zahlungsziel (freiwillig)' }), el('div', { class: 'zeile' }, el('div', { style: 'flex:1;min-width:160px' }, faellig),
+        knopf('+14 Tage', async () => plusTage(14), 'klein'), knopf('+30 Tage', async () => plusTage(30), 'klein'), knopf('keins', async () => { faellig.value = ''; }, 'klein'))),
       el('div', { class: 'zeile', style: 'justify-content:flex-end' }, knopf('Abbrechen', async () => schliessen()), knopf('Speichern', async () => {
-        const felder = { betrag: betrag.value, empfaenger: empf.value, iban: iban.value, zweck: zweck.value, datum: datum.value };
+        const felder = { betrag: betrag.value, empfaenger: empf.value, iban: iban.value, zweck: zweck.value, datum: datum.value, faellig: faellig.value };
         if (vorher) { await ruf('rechnungAendern', { id: vorher.id, felder }); hinweis('Gespeichert.'); detail(vorher.id); return; }
-        const r = await ruf('rechnungAnlegen', { felder, pfade: gewaehlt.map((x) => x.pfad) });
+        const r = await ruf('rechnungAnlegen', { felder, ...belege.werte() });
         hinweis('Rechnung angelegt.'); await haupt({ art: 'offen' }); detail(r.id);
       }, 'haupt')));
     const s = ueberlagerung(d, 'dialog');
     s.dataset.rechnung = '1';
-    s.addEventListener('belege', (e) => { gewaehlt.push(...e.detail.map((p) => ({ pfad: p, name: p.split(/[\\/]/).pop() }))); zeigen(); });
+    s.addEventListener('belege', (e) => { automatisch(belege.hinzu(ausPfaden(e.detail))); });
+    if (!vorher) automatisch(ausPfaden(dateien));
     betrag.focus();
+  }
+  function belegeHinzuDialog(id, anfang) {
+    const belege = belegeAuswahl(ausPfaden(anfang || []));
+    const d = el('div', { class: 'dialog' }, el('h2', { text: 'Belege hinzufügen' }), belege.el,
+      el('div', { class: 'zeile', style: 'margin:8px 0 14px' }, knopf('Weitere wählen…', async () => belege.hinzu(ausPfaden(await ruf('belegeWaehlen')))), el('span', { class: 'leise', text: 'oder hierher ziehen' })),
+      el('div', { class: 'zeile', style: 'justify-content:flex-end' }, knopf('Abbrechen', async () => detail(id)), knopf('Hinzufügen', async () => {
+        if (!belege.anzahl()) throw new Error('Bitte zuerst eine Datei wählen.');
+        await ruf('dateiHinzu', { id, ...belege.werte() }); hinweis('Beleg hinzugefügt.'); await haupt(); detail(id);
+      }, 'haupt')));
+    const s = ueberlagerung(d, 'dialog');
+    s.dataset.rechnung = '1';
+    s.addEventListener('belege', (e) => belege.hinzu(ausPfaden(e.detail)));
+  }
+
+  // ── Kontoauszug ─────────────────────────────────────────────────────
+  async function kontoauszugDialog() {
+    const r = await ruf('kontoauszugWaehlen');
+    if (!r) return;
+    const boxen = [];
+    const ok = el('button', { class: 'knopf haupt', type: 'button' });
+    const zaehlen = () => { const n = boxen.filter(([b]) => b.checked).length; ok.textContent = `${n} als bezahlt abheften`; ok.disabled = !n; };
+    const zeilen = r.vorschlaege.map((v) => {
+      const b = el('input', { type: 'checkbox', 'aria-label': v.empfaenger });
+      b.checked = !!v.sicher; b.disabled = !!v.warnung; b.addEventListener('change', zaehlen); boxen.push([b, v]);
+      return el('label', { class: 'abgleich' + (v.sicher ? ' sicher' : '') }, b,
+        el('div', { style: 'flex:1' },
+          el('div', null, el('b', { text: v.empfaenger }), ' · ', el('b', { text: eur(v.betrag) }), el('span', { class: 'leise', text: ' · ' + v.id })),
+          el('div', { class: 'leise klein', text: `Buchung ${de(v.buchung.datum)}: ${v.buchung.name || '—'}` + (v.buchung.zweck ? ' — ' + v.buchung.zweck.slice(0, 120) : '') }),
+          v.grund ? el('span', { class: 'marke gut', text: '✓ ' + v.grund }) : null,
+          v.hinweis ? el('div', { class: 'warn klein', text: v.hinweis }) : null));
+    });
+    zaehlen();
+    ok.addEventListener('click', beschaeftigt(ok, async () => {
+      const ids = boxen.filter(([b]) => b.checked).map(([, v]) => v.id);
+      const e = await ruf('kontoauszugUebernehmen', { ids });
+      schliessen(); await haupt(); ergebnisZeigen(e, 'als bezahlt abgeheftet');
+    }));
+    ueberlagerung(el('div', { class: 'dialog breit' }, el('h2', { text: 'Kontoauszug abgleichen' }),
+      el('p', { class: 'leise', text: `${r.datei}: ${r.zeilen} Buchungen, davon ${r.abbuchungen} Abbuchungen` + (r.zeitraum ? `, ${de(r.zeitraum.von)} bis ${de(r.zeitraum.bis)}` : '') + '. Der Kontoauszug wird nicht gespeichert.' }),
+      zeilen.length ? el('p', { text: 'Diese offenen Vorgänge passen zu Abbuchungen. Sichere Treffer (Betrag + IBAN bzw. Vorgangsnummer) sind angehakt; Zahldatum wird das Buchungsdatum.' })
+        : el('div', { class: 'leer', text: 'Keine offenen Vorgänge passen zu den Abbuchungen in diesem Auszug.' }),
+      el('div', { class: 'abgleich-liste' }, zeilen),
+      el('div', { class: 'zeile', style: 'justify-content:flex-end;margin-top:12px' }, knopf('Abbrechen', async () => schliessen()), zeilen.length ? ok : null)), 'dialog');
   }
 
   // ── Detail ──────────────────────────────────────────────────────────
@@ -425,9 +888,11 @@
     const v = await ruf('detail', { id });
     const neu = () => detail(id);
     const teile = [];
+    let bezahltKnopf = null;
     const status = v.status === 'bezahlt' ? el('span', { class: 'marke gut', text: 'bezahlt ' + de(v.bezahlt_am) + ' · ' + v.nummer })
       : v.status === 'storniert' ? el('span', { class: 'marke warn', text: 'storniert' }) : el('span', { class: 'marke', text: 'offen' });
-    teile.push(el('div', { class: 'kopfzeile' }, el('div', null, el('div', { class: 'leise', text: v.art_name + ' · ' + v.id }), el('h1', { text: v.empfaenger }), el('div', null, status, el('span', { class: 'leise', text: v.titel }))),
+    const frist = v.ueberfaellig ? el('span', { class: 'marke rot', text: '⚠ überfällig seit ' + de(v.faellig) }) : (v.faellig && v.status === 'offen' ? el('span', { class: 'marke', text: 'Zahlungsziel ' + de(v.faellig) }) : null);
+    teile.push(el('div', { class: 'kopfzeile' }, el('div', null, el('div', { class: 'leise', text: v.art_name + ' · ' + v.id }), el('h1', { text: v.empfaenger }), el('div', null, status, frist, el('span', { class: 'leise', text: v.titel }))),
       el('div', { class: 'summe', text: eur(v.betrag) })));
 
     for (const w of v.warnungen.filter((x) => !x.bestaetigt)) {
@@ -448,11 +913,12 @@
             el('div', { text: 'IBAN' }), el('div', { class: 'mono' }, v.iban_lesbar, ' ', kopier('IBAN', v.iban)),
             el('div', { text: 'Betrag' }), el('div', null, el('b', { text: eur(v.betrag) }), ' ', kopier('Betrag', v.betrag.toFixed(2).replace('.', ','))),
             el('div', { text: 'Zweck' }), el('div', null, v.zweck, ' ', kopier('Zweck', v.zweck))),
-          el('div', { class: 'zeile', style: 'margin-top:12px' }, knopf('Bezahlt', async () => {
+          el('div', { class: 'zeile', style: 'margin-top:12px' }, bezahltKnopf = knopf('Bezahlt', async () => {
             const r = await frage('Als bezahlt abheften?', `${eur(v.betrag)} an ${v.empfaenger}. Danach lässt sich der Vorgang nur noch mit Begründung zurücknehmen.`, { okText: 'Bezahlt', datum: heute() });
             if (!r) return;
             await ruf('bezahlt', { id, datum: r.datum }); hinweis('Bezahlt und abgeheftet.'); await haupt(); detail(id);
           }, 'gut')))));
+        bezahltKnopf.dataset.bezahlt = '1'; bezahltKnopf.title = 'Tastenkürzel: Strg+B';
       } else if (q.fehler) teile.push(el('div', { class: 'fehler', text: q.fehler }));
     }
     if (v.status !== 'offen' || v.warnung) teile.push(el('div', { class: 'karte' }, el('div', { class: 'raster' },
@@ -468,8 +934,14 @@
       v.status === 'offen' ? knopf('Entfernen', async () => { if (!await frage('Beleg entfernen?', d.name, { okText: 'Entfernen', gefahr: true })) return; await ruf('dateiEntfernen', { id, dateiId: d.id }); neu(); }) : null))
       : el('span', { class: 'leise', text: 'Noch keine.' })));
     if (v.status !== 'storniert') teile.push(el('div', { class: 'zeile', style: 'margin-top:8px' }, knopf('Foto/PDF hinzufügen…', async () => {
-      const g = await ruf('belegeWaehlen'); if (!g.length) return; await ruf('dateiHinzu', { id, pfade: g.map((x) => x.pfad) }); hinweis('Beleg hinzugefügt.'); neu();
+      const g = await ruf('belegeWaehlen'); if (!g.length) return; belegeHinzuDialog(id, g);
     }), el('span', { class: 'leise', text: 'oder hierher ziehen' })));
+
+    // Notiz
+    const notiz = el('textarea', { rows: 3, maxlength: 2000, placeholder: 'z. B. „Rückfrage bei Anna wegen Fahrtkosten“ — nur hier sichtbar, nicht auf dem PDF-Blatt' });
+    notiz.value = v.notiz || '';
+    teile.push(el('h3', { text: 'Notiz' }), el('div', { class: 'karte notiz' }, notiz,
+      el('div', { class: 'zeile', style: 'margin-top:8px' }, knopf('Notiz speichern', async () => { await ruf('notiz', { id, text: notiz.value }); hinweis('Notiz gespeichert.'); }))));
 
     // Positionen
     if (v.abrechnung) {

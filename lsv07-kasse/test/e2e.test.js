@@ -5,6 +5,7 @@ const fs = require('fs'), path = require('path');
 const jsQR = require('jsqr');
 const { PNG } = require('pngjs');
 const zip = require('../src/zip.js');
+const Q = require('../src/qr.js');
 const APP = path.join(__dirname, '..');
 let ok = 0, f = [];
 const zus = (b, t) => { if (b) { ok++; console.log('✓ ' + t); } else { f.push(t); console.log('✗ ' + t); } };
@@ -20,6 +21,7 @@ const DATEN = path.join(BASIS, 'daten'), AUS = path.join(BASIS, 'aus'), EIN = pa
 const STICK = path.join(BASIS, 'usb-stick');   // Speicherort der automatischen Sicherung
 fs.mkdirSync(STICK);
 const AUTO = path.join(STICK, 'LSV07-Kasse-Sicherung.lsv07sicherung');
+const STICK2 = path.join(BASIS, 'cloud-ordner'); fs.mkdirSync(STICK2);
 fs.mkdirSync(AUS);
 const env = { ...process.env, NODE_OPTIONS: '', LSV07KASSE_TEST: '1', LSV07KASSE_DATEN: DATEN, LSV07KASSE_AUSGABE: AUS, LSV07KASSE_EINGABE: EIN };
 const eingabe = (liste) => fs.writeFileSync(EIN, JSON.stringify(liste));
@@ -32,6 +34,18 @@ async function starten(extra = []) {
   return { a, p };
 }
 const klick = async (p, text) => { await p.getByRole('button', { name: text, exact: true }).first().click(); await W(500); };
+function qrPng(text) {
+  const m = Q.matrix(text); const s = 8, rand = 4, n = m.groesse, w = (n + 2 * rand) * s;
+  const png = new PNG({ width: w, height: w });
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    const mx = Math.floor(x / s) - rand, my = Math.floor(y / s) - rand;
+    const c = mx >= 0 && my >= 0 && mx < n && my < n && m.module[my][mx] ? 0 : 255;
+    const i = (y * w + x) * 4; png.data[i] = png.data[i + 1] = png.data[i + 2] = c; png.data[i + 3] = 255;
+  }
+  return PNG.sync.write(png);
+}
+const hauptFenster = `(${(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith('file:'))).toString()})`;
+const heuteDe = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); };
 async function qrLesen(p) {
   const buf = await p.locator('.qr svg').screenshot();
   const png = PNG.sync.read(buf);
@@ -47,6 +61,7 @@ async function qrLesen(p) {
     console.log('— Einrichtung —');
     zus(await p.getByText('Willkommen').isVisible(), 'Willkommen');
     await klick(p, 'Neu einrichten');
+    zus(await p.getByRole('button', { name: 'Sicherung wiederherstellen…' }).isVisible(), 'Auch beim Neu-Einrichten: Sicherung wiederherstellen angeboten');
     const pw = p.locator('input[type=password]');
     await pw.nth(0).fill('kurz'); await pw.nth(1).fill('kurz'); await klick(p, 'Weiter');
     zus(/mindestens 10/.test(await p.locator('#hinweis').innerText()), 'Kurzes Passwort abgelehnt');
@@ -76,7 +91,7 @@ async function qrLesen(p) {
     await klick(p, 'Kopieren');
     zus((await A.a.evaluate(({ clipboard }) => clipboard.readText())) === appCode, 'App-Schlüssel in der Zwischenablage');
     await klick(p, 'Fertig');
-    zus(await p.getByRole('heading', { name: 'Offen' }).isVisible(), 'Hauptansicht');
+    zus(await p.getByRole('heading', { name: 'Übersicht' }).isVisible(), 'Hauptansicht: Startseite');
     const tresorDateien = fs.readdirSync(path.join(DATEN, 'tresor'));
     zus(tresorDateien.includes('kopf.json') && tresorDateien.includes('daten.bin'), 'Tresor angelegt');
     zus(!fs.readFileSync(path.join(DATEN, 'tresor', 'daten.bin')).includes('KASSE1'), 'Tresor verschlüsselt');
@@ -138,9 +153,9 @@ async function qrLesen(p) {
     const pdf = path.join(BASIS, 'Rechnung Sporthaus.pdf'); fs.writeFileSync(pdf, fs.readFileSync(nb));
     await klick(p, 'Rechnung erfassen');
     const dl = p.locator('.dialog');
-    await dl.locator('input').nth(0).fill('49,90'); await dl.locator('input').nth(1).fill('Sporthaus Nord');
-    await dl.locator('input').nth(2).fill('DE02 1203 0000 0000 2020 51'); await dl.locator('input').nth(3).fill('Rechnung 4711 Schwimmbretter');
-    zus(await dl.locator('input[type=date]').inputValue() === new Date().toISOString().slice(0, 10), 'Datum vorbelegt mit heute');
+    await dl.locator('input[placeholder="0,00"]').fill('49,90'); await dl.locator('input[placeholder="Firma oder Person"]').fill('Sporthaus Nord');
+    await dl.locator('input.mono').fill('DE02 1203 0000 0000 2020 51'); await dl.locator('input[maxlength="140"]').fill('Rechnung 4711 Schwimmbretter');
+    zus(await dl.locator('input[type=date]').first().inputValue() === new Date().toISOString().slice(0, 10), 'Datum vorbelegt mit heute');
     eingabe([[pdf]]); await klick(p, 'Datei wählen…');
     zus(/Rechnung Sporthaus\.pdf/.test(await dl.innerText()), 'Datei gewählt');
     await klick(p, 'Speichern'); await W(900);
@@ -150,6 +165,8 @@ async function qrLesen(p) {
     await klick(p, 'Ansehen'); await W(2500);
     const fenster = A.a.windows(); const pv = fenster.find((w) => w.url().startsWith('beleg://'));
     zus(!!pv, 'PDF-Vorschau in eigenem Fenster (beleg://)');
+    if (pv) { await A.a.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('beleg://')); w.focus(); w.webContents.focus(); }); await W(400); }
+    zus(!(await p.evaluate(() => document.body.classList.contains('verdeckt'))), 'Eigenes PDF-Fenster vorne: Kasse bleibt sichtbar');
     if (pv) { await pv.screenshot({ path: path.join(BASIS, 'vorschau.png') }); }
     const kopien = fs.readdirSync(BASIS, { recursive: true }).filter((x) => !/^aus\/|Rechnung Sporthaus\.pdf$/.test(x)).filter((x) => { const q = path.join(BASIS, x); try { return fs.statSync(q).isFile() && fs.readFileSync(q).includes('%PDF-'); } catch (e) { return false; } });
     zus(!kopien.length, 'Keine entschlüsselte PDF-Kopie auf der Platte (auch kein Cache) ' + kopien.join(','));
@@ -204,9 +221,134 @@ async function qrLesen(p) {
     await klick(p, 'OK');
     zus(await p.locator('.eintrag[data-id=A3]').count() === 1, 'A3 wieder offen');
 
+    console.log('— Startseite, Suche, Filter —');
+    await p.locator('nav button', { hasText: 'Start' }).click(); await W(900);
+    zus(await p.getByRole('heading', { name: 'Übersicht' }).isVisible() && await p.locator('.kachel').count() === 6, 'Startseite mit 6 Kacheln');
+    zus(await p.locator('svg.diag .saeule').count() === 12, 'Diagramm: 12 Monate');
+    await p.locator('svg.diag .saeule').last().hover(); await W(300);
+    zus(/137,50/.test(await p.locator('.tip').innerText()) && await p.locator('.tip.an').count() === 1, 'Zeigen auf die Säule des Monats: Betrag');
+    await p.screenshot({ path: path.join(BASIS, 'start.png') });
+    await klick(p, 'Als Tabelle');
+    zus(await p.locator('main table.t tbody tr').count() === 12, 'Diagramm auch als Tabelle');
+    await p.locator('#suche').fill('sporthaus'); await W(1000);
+    zus(await p.getByRole('heading', { name: 'Suche' }).isVisible() && await p.locator('.eintrag').count() === 1, 'Suche: Name (auch im Archiv)');
+    await p.locator('#suche').fill('87,60'); await W(1000);
+    zus(await p.locator('.eintrag[data-id=A1]').count() === 1 && await p.locator('.eintrag').count() === 1, 'Suche: Betrag');
+    await p.keyboard.press('Escape'); await W(600);
+    await p.locator('nav button', { hasText: 'Offen' }).click(); await W(700);
+    await p.locator('.werkzeuge select').first().selectOption('warnung'); await W(300);
+    zus(await p.locator('.eintrag').count() === 1 && await p.locator('.eintrag[data-id=A2]').count() === 1, 'Filter: nur mit Warnung');
+    await p.locator('.werkzeuge select').first().selectOption('alle'); await W(200);
+    await p.locator('.werkzeuge select').nth(1).selectOption('betrag_auf'); await W(300);
+    const reihe = (await p.locator('.eintrag').evaluateAll((l) => l.map((e) => e.dataset.id))).join();
+    zus(reihe === 'A5,A3,A2', 'Sortierung nach Betrag: ' + reihe);
+    await p.locator('.werkzeuge select').nth(1).selectOption('standard'); await W(200);
+
+    console.log('— Tastenkürzel —');
+    await p.keyboard.press('Control+f'); await W(400);
+    zus(await p.evaluate(() => document.activeElement && document.activeElement.id === 'suche'), 'Strg+F: Suchfeld');
+    await p.keyboard.press('Control+n'); await W(600);
+    zus(await p.getByRole('heading', { name: 'Rechnung erfassen' }).isVisible(), 'Strg+N: Rechnung erfassen');
+    await p.keyboard.press('Escape'); await W(300);
+    await A.a.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find((i) => i.label === 'Kasse').submenu.items.find((i) => i.label === 'Startseite').click());
+    await W(700);
+    zus(await p.getByRole('heading', { name: 'Übersicht' }).isVisible(), 'Menü „Kasse → Startseite“');
+    await p.locator('nav button', { hasText: 'Offen' }).click(); await W(600);
+
+    console.log('— Rechnung per Foto: QR lesen, Editor, zusammenfassen, Zahlungsziel, Notiz —');
+    const foto = path.join(BASIS, 'rechnung-foto.png'); fs.writeFileSync(foto, qrPng(Q.epc({ name: 'Getränke Huber', iban: 'DE02500105170137075030', betrag: 23.4, zweck: 'RE-2026-88' }).text));
+    await klick(p, 'Rechnung erfassen');
+    const dl2 = p.locator('.dialog');
+    eingabe([[foto]]); await klick(p, 'Datei wählen…'); await W(3000);
+    zus(await dl2.locator('input[placeholder="Firma oder Person"]').inputValue() === 'Getränke Huber' && await dl2.locator('input[placeholder="0,00"]').inputValue() === '23,40'
+      && await dl2.locator('input[maxlength="140"]').inputValue() === 'RE-2026-88' && /DE02 5001/.test(await dl2.locator('input.mono').inputValue()), 'Girocode vom Foto gelesen, Felder ausgefüllt');
+    await dl2.getByRole('button', { name: 'Drehen/Zuschneiden' }).click(); await W(900);
+    zus(await p.locator('.ebene2 canvas').isVisible(), 'Foto-Editor offen');
+    await klick(p, '⟳ Rechts drehen');
+    const cb = await p.locator('.ebene2 canvas').boundingBox();
+    await p.mouse.move(cb.x + 8, cb.y + 8); await p.mouse.down(); await p.mouse.move(cb.x + cb.width - 8, cb.y + cb.height - 8, { steps: 6 }); await p.mouse.up();
+    await p.screenshot({ path: path.join(BASIS, 'editor.png') });
+    await klick(p, 'Übernehmen'); await W(900);
+    zus(/\(bearbeitet\)/.test(await dl2.innerText()) && await p.locator('.ebene2').count() === 0, 'Foto gedreht, zugeschnitten, übernommen');
+    const foto2 = path.join(BASIS, 'seite2.png'); fs.writeFileSync(foto2, qrPng('Seite 2 der Rechnung'));
+    eingabe([[foto2]]); await klick(p, 'Datei wählen…'); await W(800);
+    await p.locator('#als-pdf').check();
+    await dl2.locator('input[type=date]').nth(1).fill('2026-01-15');
+    await klick(p, 'Speichern'); await W(3000);
+    const det = await p.locator('.schublade').innerText();
+    zus(/Getränke Huber/.test(det) && /überfällig seit 15\.01\.2026/.test(det), 'Rechnung mit überfälligem Zahlungsziel');
+    zus(/Belege-2-Fotos\.pdf/.test(det) && await p.locator('.schublade .dateien .d').count() === 1, 'Zwei Fotos zu einer PDF zusammengefasst');
+    await p.locator('.notiz textarea').fill('Lieferung unvollständig, Rückruf Huber'); await klick(p, 'Notiz speichern');
+    const huber = await p.locator('.schublade').getAttribute('data-detail');
+    await klick(p, 'Schließen'); await W(400);
+    zus(await p.locator('main .eintrag').first().getAttribute('data-id') === huber && await p.locator(`.eintrag[data-id=${huber}].ueberfaellig`).count() === 1, 'Überfällige oben, rot markiert');
+    await p.locator('#suche').fill('rückruf'); await W(1000);
+    zus(await p.locator('.eintrag').count() === 1 && /Notiz/.test(await p.locator('.eintrag').innerText()), 'Suche findet die Notiz');
+
+    console.log('— Girocode aus PDF —');
+    const qrSvg = Q.svg(Q.epc({ name: 'Bäderbetrieb GmbH', iban: 'DE89370400440532013000', betrag: 312, zweck: 'Bahnmiete Q4' }).text, 300);
+    const pdfB64 = await A.a.evaluate(async ({ BrowserWindow }, svg) => {
+      const w = new BrowserWindow({ show: false }); await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<h1>Rechnung</h1><p>Bitte zahlen.</p><div style="margin:140mm 0 0 110mm;width:45mm">' + svg + '</div>'));
+      const b = await w.webContents.printToPDF({}); w.destroy(); return Buffer.from(b).toString('base64');
+    }, qrSvg);
+    const qrPdf = path.join(BASIS, 'rechnung-qr.pdf'); fs.writeFileSync(qrPdf, Buffer.from(pdfB64, 'base64'));
+    const gp = await p.evaluate((pf) => window.kasse.girocodeLesen({ pfad: pf }), qrPdf);
+    zus(gp.ok && gp.daten.empfaenger === 'Bäderbetrieb GmbH' && gp.daten.betrag === 312 && gp.daten.iban === 'DE89370400440532013000', 'Girocode aus PDF gelesen: ' + JSON.stringify(gp).slice(0, 120));
+
+    console.log('— Vorschaubild, Mehrfachauswahl —');
+    await p.keyboard.press('Escape'); await W(500);
+    await p.locator('nav button', { hasText: 'Offen' }).click(); await W(700);
+    await p.locator('.eintrag[data-id=A5]').click(); await W(700);
+    eingabe([[foto2]]); await klick(p, 'Foto/PDF hinzufügen…'); await W(500);
+    zus(await p.getByRole('heading', { name: 'Belege hinzufügen' }).isVisible(), 'Belege-Dialog mit Bearbeiten');
+    await klick(p, 'Hinzufügen'); await W(900);
+    await klick(p, 'Schließen'); await W(900);
+    zus(await p.locator('.eintrag[data-id=A5] .mini img').count() === 1, 'Vorschaubild in der Liste');
+    await p.locator('.eintrag[data-id=A3] .wahl').check(); await p.locator('.eintrag[data-id=A5] .wahl').check(); await W(200);
+    zus(/2 ausgewählt/.test(await p.locator('#leiste').innerText()) && /45,00/.test(await p.locator('#leiste').innerText()), 'Auswahl-Leiste mit Summe');
+    await klick(p, 'Bezahlt (2)…'); await klick(p, 'Bezahlt'); await W(1200);
+    zus(await p.locator('.eintrag[data-id=A3]').count() === 0 && await p.locator('.eintrag[data-id=A5]').count() === 0, 'Zwei auf einmal bezahlt');
+    await p.locator('nav button', { hasText: jahr }).click(); await W(800);
+    await p.getByText(/^Alle \d+ auswählen$/).click(); await W(200);
+    await klick(p, 'Blätter als eine PDF…'); await W(3000);
+    const bl = fs.readdirSync(AUS).find((x) => /^Kasse-4-Blaetter\.pdf$/.test(x));
+    zus(!!bl && fs.readFileSync(path.join(AUS, bl)).subarray(0, 5).toString() === '%PDF-', 'Mehrere Blätter in einer PDF');
+
+    console.log('— Kontoauszug —');
+    const csv = 'Auftragskonto;Buchungstag;Valutadatum;Buchungstext;Verwendungszweck;Beguenstigter/Zahlungspflichtiger;Kontonummer/IBAN;Betrag;Waehrung\n'
+      + `DE00;${heuteDe()};${heuteDe()};ONLINE-UEBERWEISUNG;RE-2026-88;Getränke Huber;DE02500105170137075030;-23,40;EUR\n`
+      + `DE00;${heuteDe()};${heuteDe()};LASTSCHRIFT;Strom;Stadtwerke;DE89370400440532013000;-80,00;EUR\n`;
+    const csvP = path.join(BASIS, 'umsaetze.csv'); fs.writeFileSync(csvP, Buffer.from(csv, 'latin1'));
+    eingabe([[csvP]]); await p.locator('nav button', { hasText: 'Kontoauszug abgleichen' }).click(); await W(1200);
+    const ka = p.locator('.dialog');
+    zus(/2 Abbuchungen/.test(await ka.innerText()) && await ka.locator('.abgleich input:checked').count() === 1, 'Kontoauszug: Huber sicher erkannt, angehakt');
+    await klick(p, '1 als bezahlt abheften'); await W(1200);
+    const hd = await p.evaluate((id) => window.kasse.detail({ id }), huber);
+    zus(hd.daten.status === 'bezahlt' && /per Kontoauszug/.test(hd.daten.verlauf.slice(-1)[0].was), 'Per Kontoauszug als bezahlt abgeheftet');
+    zus(!fs.readdirSync(path.join(DATEN, 'tresor'), { recursive: true }).some((x) => /csv/i.test(x)), 'Kontoauszug nicht gespeichert');
+
     console.log('— Sicherung + Sperre —');
     await p.locator('nav button', { hasText: 'Einstellungen' }).click(); await W(600);
     zus((await p.locator('#sicherung-karte').innerText()).includes(STICK), 'Einstellungen zeigen den Speicherort');
+    eingabe([[STICK2]]); await klick(p, 'Weiteren Speicherort hinzufügen…'); await W(1500);
+    zus(fs.existsSync(path.join(STICK2, 'LSV07-Kasse-Sicherung.lsv07sicherung')) && await p.locator('.ort').count() === 2, 'Zweiter Speicherort, dort sofort gesichert');
+    await p.locator('.ort').first().getByRole('button', { name: 'Prüfen' }).click(); await W(1500);
+    const pt = await p.locator('.dialog').innerText();
+    zus(/lässt sich öffnen/.test(pt) && /neuesten Stand/.test(pt), 'Sicherung prüfen: lässt sich öffnen, aktuell');
+    await klick(p, 'OK');
+    await p.locator('#darstellung label', { hasText: 'Dunkel' }).click(); await W(500);
+    zus(await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(18, 21, 26)' && await A.a.evaluate(({ nativeTheme }) => nativeTheme.themeSource) === 'dark', 'Dunkles Design');
+    await klick(p, 'A+'); await W(400);
+    const zl = await A.a.evaluate(async (e, f) => eval(f)(e).webContents.getZoomLevel(), hauptFenster);
+    zus(zl === 1 && JSON.parse(fs.readFileSync(path.join(DATEN, 'oberflaeche.json'))).zoom === 1, 'Schrift größer, gemerkt');
+    await p.locator('nav button', { hasText: 'Start' }).click(); await W(800);
+    await p.screenshot({ path: path.join(BASIS, 'dunkel.png') });
+    await p.locator('nav button', { hasText: 'Einstellungen' }).click(); await W(600);
+    await p.locator('#darstellung label', { hasText: 'Wie das System' }).click(); await klick(p, 'Normal'); await W(300);
+    await A.a.evaluate(async (e, f) => eval(f)(e).emit('blur'), hauptFenster); await W(300);
+    zus(await p.evaluate(() => document.body.classList.contains('verdeckt')), 'Fenster im Hintergrund: Inhalt verdeckt');
+    await A.a.evaluate(async (e, f) => eval(f)(e).emit('focus'), hauptFenster); await W(300);
+    zus(!(await p.evaluate(() => document.body.classList.contains('verdeckt'))), 'Wieder vorne: sichtbar');
     await klick(p, 'Zusätzliche Sicherung woanders…'); await W(1000);
     const sich = fs.readdirSync(AUS).find((x) => x.endsWith('.lsv07sicherung'));
     zus(!!sich, 'Zusätzliche Sicherung erstellt');
@@ -245,7 +387,7 @@ async function qrLesen(p) {
     await A.a.close();
     A = await starten(); p = A.p;
     await p.locator('#pw').fill('Neues-Passwort-99'); await klick(p, 'Öffnen'); await W(800);
-    zus(await p.getByRole('heading', { name: 'Offen' }).isVisible(), 'Neues Passwort gilt nach Neustart');
+    zus(await p.getByRole('heading', { name: 'Übersicht' }).isVisible(), 'Neues Passwort gilt nach Neustart');
     await A.a.close();
 
     console.log('— Wiederherstellen auf „neuem Computer“ —');
@@ -255,18 +397,40 @@ async function qrLesen(p) {
     tAuto.sicherungEinspielen(fs.readFileSync(AUTO)); await tAuto.entsperren('Neues-Passwort-99');
     zus(tAuto.daten().vorgaenge.some((v) => v.id === 'A4'), 'Automatische Sicherung beim Beenden enthält den letzten Stand');
     // USB-Stick „abgezogen“: Sperren klappt trotzdem, mit Fehlermeldung
-    fs.renameSync(STICK, STICK + '-weg');
+    fs.renameSync(STICK, STICK + '-weg'); fs.renameSync(STICK2, STICK2 + '-weg');
     A = await starten(); p = A.p;
     await p.locator('#pw').fill('Neues-Passwort-99'); await klick(p, 'Öffnen'); await W(800);
     await p.locator('nav button', { hasText: 'Sperren' }).click(); await W(900);
-    zus(await p.locator('#pw').isVisible() && /Sicherung ist fehlgeschlagen.*nicht erreichbar/.test(await p.locator('.karte').innerText()), 'Ohne Stick: gesperrt, mit klarer Fehlermeldung');
+    zus(await p.locator('#pw').isVisible() && /Sicherung ist fehlgeschlagen.*nicht erreichbar/.test(await p.locator('.karte').innerText()), 'Kein Speicherort erreichbar: gesperrt, mit klarer Fehlermeldung');
+    fs.renameSync(STICK2 + '-weg', STICK2);
+    await p.locator('#pw').fill('Neues-Passwort-99'); await klick(p, 'Öffnen'); await W(800);
+    await p.locator('nav button', { hasText: 'Sperren' }).click(); await W(900);
+    zus(/nicht an allen Speicherorten.*nicht erreichbar/.test(await p.locator('.karte').innerText()), 'Nur der Cloud-Ordner da: „nicht an allen Speicherorten“');
     await A.a.close(); fs.renameSync(STICK + '-weg', STICK);
 
     env.LSV07KASSE_DATEN = D2;
     A = await starten(); p = A.p;
-    eingabe([[path.join(AUS, sich)]]); await klick(p, 'Sicherung wiederherstellen'); await W(1500);
+    eingabe([[path.join(AUS, sich)]]); await klick(p, 'Sicherung wiederherstellen…'); await W(1500);
     await p.locator('#pw').fill('Fahrrad-Keller-2026'); await klick(p, 'Öffnen'); await W(800);
     zus(await p.locator('nav button', { hasText: jahr }).count() === 1, 'Sicherung: Archiv da');
+
+    console.log('— Sicherung einspielen (ersetzt die Kasse) —');
+    await p.locator('nav button', { hasText: 'Einstellungen' }).click(); await W(600);
+    eingabe([[AUTO]]); await klick(p, 'Sicherungsdatei wählen…'); await W(1500);
+    const ek = p.locator('#ersetzen-karte');
+    zus(/Diese Kasse: \d+ Vorgänge/.test(await ek.innerText()), 'Gewählte Sicherung geprüft (gleiche Kasse)');
+    const kopfVorher = fs.readFileSync(path.join(D2, 'tresor', 'kopf.json'));
+    await ek.locator('input[type=password]').fill('falsch-falsch-1'); await ek.locator('input').nth(1).fill('ERSETZEN');
+    await klick(p, 'Sicherheitskopie speichern und ersetzen…'); await W(1500);
+    zus(/stimmt nicht/.test(await p.locator('#hinweis').innerText()) && fs.readFileSync(path.join(D2, 'tresor', 'kopf.json')).equals(kopfVorher), 'Ersetzen: falsches Passwort → nichts geändert');
+    await ek.locator('input[type=password]').fill('Fahrrad-Keller-2026'); await ek.locator('input').nth(1).fill('ersetzen');
+    await klick(p, 'Sicherheitskopie speichern und ersetzen…'); await W(2500);
+    const kopie = fs.readdirSync(AUS).find((x) => x.startsWith('Kasse-vor-Wiederherstellung-'));
+    zus(!!kopie && await p.locator('#pw').isVisible() && /Sicherung eingespielt/.test(await p.locator('.karte').innerText()), 'Sicherheitskopie gespeichert, Sicherung eingespielt, gesperrt');
+    await p.locator('#pw').fill('Neues-Passwort-99'); await klick(p, 'Öffnen'); await W(1000);
+    await p.locator('#suche').fill('Dora'); await W(1000);
+    zus(await p.locator('.eintrag[data-id=A4]').count() === 1, 'Mit dem Passwort der Sicherung geöffnet, Stand der Sicherung (A4 da)');
+    await p.keyboard.press('Escape'); await W(500);
 
     console.log('— Alle Daten löschen —');
     await p.locator('nav button', { hasText: 'Einstellungen' }).click(); await W(600);
@@ -274,13 +438,23 @@ async function qrLesen(p) {
     await karte.locator('input[type=password]').fill('falsch-falsch-1'); await karte.locator('input').nth(1).fill('LÖSCHEN');
     await karte.getByRole('button', { name: 'Alle Daten endgültig löschen' }).click(); await W(1200);
     zus(/stimmt nicht/.test(await p.locator('#hinweis').innerText()) && fs.existsSync(path.join(D2, 'tresor', 'kopf.json')), 'Falsches Passwort: nichts gelöscht');
-    await karte.locator('input[type=password]').fill('Fahrrad-Keller-2026'); await karte.locator('input').nth(1).fill('loeschen');
+    await karte.locator('input[type=password]').fill('Neues-Passwort-99'); await karte.locator('input').nth(1).fill('loeschen');
     await karte.getByRole('button', { name: 'Alle Daten endgültig löschen' }).click(); await W(800);
     zus(fs.existsSync(path.join(D2, 'tresor', 'kopf.json')), 'Ohne korrektes LÖSCHEN: nichts gelöscht');
     await karte.locator('input').nth(1).fill('LÖSCHEN');
     await karte.getByRole('button', { name: 'Alle Daten endgültig löschen' }).click(); await W(1500);
     const uebrig = fs.readdirSync(path.join(D2, 'tresor'), { recursive: true }).filter((x) => fs.statSync(path.join(D2, 'tresor', x)).isFile());
     zus(await p.getByText('Willkommen').isVisible() && uebrig.length === 0, 'Alle Daten gelöscht, App wie neu (übrig: ' + uebrig.join(',') + ')');
+    zus(!p.FEHLER.length, 'Keine Fehler ' + p.FEHLER.join(' | '));
+    await A.a.close();
+
+    console.log('— Sicherung per Doppelklick auf „neuem Computer“ —');
+    env.LSV07KASSE_DATEN = path.join(BASIS, 'daten3');
+    A = await starten([AUTO]); p = A.p;
+    zus(/Sicherung „LSV07-Kasse-Sicherung\.lsv07sicherung“ geöffnet/.test(await p.locator('.karte').innerText()), 'Willkommen bietet die geöffnete Sicherung an');
+    await klick(p, 'Diese Sicherung wiederherstellen'); await W(1500);
+    await p.locator('#pw').fill('Neues-Passwort-99'); await klick(p, 'Öffnen'); await W(1200);
+    zus(await p.locator('.rahmen').count() === 1, 'Per Doppelklick wiederhergestellt und geöffnet');
     zus(!p.FEHLER.length, 'Keine Fehler ' + p.FEHLER.join(' | '));
     await A.a.close(); A = null;
   } catch (e) { zus(false, 'Abbruch: ' + e.stack); }

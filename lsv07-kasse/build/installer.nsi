@@ -11,6 +11,7 @@ SetCompressor /SOLID lzma
 !define NAME "LSV07 Kasse"
 !define EXE "lsv07-kasse.exe"
 !define KLASSE "LSV07Kasse.Export"
+!define KLASSE2 "LSV07Kasse.Sicherung"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\LSV07Kasse"
 
 Name "${NAME}"
@@ -58,6 +59,11 @@ Section "Installieren"
   WriteRegStr HKCU "Software\Classes\${KLASSE}" "" "LSV07 Kassen-Export"
   WriteRegStr HKCU "Software\Classes\${KLASSE}\DefaultIcon" "" "$INSTDIR\datei.ico"
   WriteRegStr HKCU "Software\Classes\${KLASSE}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  ; Doppelklick auf .lsv07sicherung: Sicherung einspielen
+  WriteRegStr HKCU "Software\Classes\.lsv07sicherung" "" "${KLASSE2}"
+  WriteRegStr HKCU "Software\Classes\${KLASSE2}" "" "LSV07 Kassen-Sicherung"
+  WriteRegStr HKCU "Software\Classes\${KLASSE2}\DefaultIcon" "" "$INSTDIR\datei.ico"
+  WriteRegStr HKCU "Software\Classes\${KLASSE2}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
 
   ; Eintrag in „Apps & Features“
   WriteRegStr HKCU "${UNINST}" "DisplayName" "${NAME}"
@@ -83,6 +89,10 @@ Section "Uninstall"
   StrCmp $0 "${KLASSE}" 0 +2
     DeleteRegKey HKCU "Software\Classes\.lsv07kasse"
   DeleteRegKey HKCU "Software\Classes\${KLASSE}"
+  ReadRegStr $0 HKCU "Software\Classes\.lsv07sicherung" ""
+  StrCmp $0 "${KLASSE2}" 0 +2
+    DeleteRegKey HKCU "Software\Classes\.lsv07sicherung"
+  DeleteRegKey HKCU "Software\Classes\${KLASSE2}"
   DeleteRegKey HKCU "${UNINST}"
   RMDir /r "$INSTDIR"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

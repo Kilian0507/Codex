@@ -67,6 +67,43 @@ function epc(f) {
   return { text: t };
 }
 
+/**
+ * Girocode lesen (z. B. von einer Rechnung abfotografiert).
+ * @param {string|number[]|Uint8Array} roh  Text oder die rohen Bytes aus dem QR-Code
+ * → { empfaenger, iban, bic, betrag|null, zweck } oder { fehler }.
+ * Nur Überweisungen in Euro (SCT/INST); alles wird streng geprüft.
+ */
+function epcLesen(roh) {
+  let t;
+  if (typeof roh === 'string') t = roh;
+  else {
+    const b = Buffer.from(Array.from(roh || []).slice(0, 400).map((x) => Number(x) & 255));
+    const zs = b.toString('latin1').split(/\r?\n/)[2];
+    t = zs === '1' || zs === undefined ? b.toString('utf8') : b.toString('latin1');
+  }
+  if (t.length > 400) return { fehler: 'Das ist kein Girocode (zu lang).' };
+  const z = t.replace(/^\uFEFF/, '').split(/\r?\n/);
+  if (z[0] !== 'BCD' || !['001', '002'].includes(z[1]) || !/^[1-8]$/.test(z[2] || '') || !['SCT', 'INST'].includes(z[3])) {
+    return { fehler: 'Der QR-Code ist kein Girocode (Überweisungs-QR-Code).' };
+  }
+  const bic = String(z[4] || '').trim().toUpperCase();
+  const name = text(z[5], 70);
+  const ib = iban(z[6]);
+  const betragRoh = String(z[7] || '').trim();
+  let betrag = null;
+  if (betragRoh) {
+    const m = /^EUR(\d{1,9}(\.\d{1,2})?)$/.exec(betragRoh);
+    if (!m) return { fehler: 'Der Girocode enthält keinen Euro-Betrag.' };
+    betrag = Math.round(Number(m[1]) * 100) / 100;
+    if (!(betrag >= 0.01)) betrag = null;
+  }
+  const referenz = text(z[9], 35), zweck = text(z[10], 140);
+  if (!name) return { fehler: 'Im Girocode fehlt der Empfänger.' };
+  if (!ib) return { fehler: 'Die IBAN im Girocode ist ungültig.' };
+  if (bic && !/^[A-Z0-9]{8}([A-Z0-9]{3})?$/.test(bic)) return { fehler: 'Die BIC im Girocode ist ungültig.' };
+  return { empfaenger: name, iban: ib, bic, betrag, zweck: zweck || referenz };
+}
+
 // ── Kodierer ────────────────────────────────────────────────────────────
 let EXP = null, LOG = null;
 function gfInit() {
@@ -263,4 +300,4 @@ function svg(t, kante = 280, rand = 4) {
     + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
 }
 
-module.exports = { iban, ibanLesbar, epc, matrix, svg, IBAN_LAENGE };
+module.exports = { iban, ibanLesbar, epc, epcLesen, matrix, svg, IBAN_LAENGE };

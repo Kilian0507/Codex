@@ -268,15 +268,53 @@ class Tresor {
    * umbenannt — bricht etwas ab, bleibt die vorige Sicherung ganz.
    * Die Datei ist verschlüsselt wie der Tresor selbst.
    */
-  sicherungSchreiben(ordner, name) {
+  sicherungSchreiben(ordner, name, inhalt) {
     if (!this.offen()) throw new TresorFehler('Gesperrt.');
     let st;
     try { st = fs.statSync(ordner); } catch (e) { throw new TresorFehler('Der Speicherort für die Sicherung ist nicht erreichbar: ' + ordner); }
     if (!st.isDirectory()) throw new TresorFehler('Der Speicherort für die Sicherung ist kein Ordner: ' + ordner);
     const ziel = path.join(ordner, name);
-    try { atomarSchreiben(ziel, this.sicherung()); } catch (e) { throw new TresorFehler('Die Sicherung ließ sich nicht schreiben (' + (e.code || e.message) + '): ' + ordner); }
-    this.geaendert = false;
+    try { atomarSchreiben(ziel, inhalt || this.sicherung()); } catch (e) { throw new TresorFehler('Die Sicherung ließ sich nicht schreiben (' + (e.code || e.message) + '): ' + ordner); }
+    if (!inhalt) this.geaendert = false;
     return ziel;
+  }
+  /**
+   * Mehrere Speicherorte: einmal packen, überall hinschreiben.
+   * → [{ ordner, ok, pfad?, fehler? }]. „geändert“ fällt nur zurück,
+   * wenn alle Orte geklappt haben.
+   */
+  sicherungSchreibenAlle(ordnerListe, name) {
+    if (!this.offen()) throw new TresorFehler('Gesperrt.');
+    const inhalt = this.sicherung();
+    const erg = ordnerListe.map((o) => { try { return { ordner: o, ok: true, pfad: this.sicherungSchreiben(o, name, inhalt) }; } catch (e) { return { ordner: o, ok: false, fehler: e.message }; } });
+    if (erg.length && erg.every((x) => x.ok)) this.geaendert = false;
+    return erg;
+  }
+
+  /**
+   * Lässt sich eine Sicherung wirklich öffnen? Entschlüsselt die Daten und
+   * jeden Beleg mit dem Schlüssel der offenen Kasse (nur im Speicher) und
+   * zählt nach. Nichts wird geschrieben.
+   */
+  sicherungKontrollieren(buf) {
+    if (!this.offen()) throw new TresorFehler('Gesperrt.');
+    const m = Tresor.sicherungPruefen(buf);
+    let s;
+    try { const klar = auf(this.dek, m.get('daten.bin'), 'daten'); s = JSON.parse(klar.toString('utf8')); klar.fill(0); }
+    catch (e) { throw new TresorFehler('Die Daten in der Sicherung lassen sich nicht öffnen — andere Kasse oder beschädigt.'); }
+    const ids = new Set();
+    for (const v of (s.vorgaenge || [])) for (const d of [...(v.dateien || []), ...(v.entfernt || [])]) ids.add(d.id);
+    let belege = 0; const fehlen = [];
+    for (const id of ids) {
+      const roh = m.get('belege/' + id + '.bin');
+      if (!roh) { fehlen.push(id); continue; }
+      try { auf(this.dek, roh, 'beleg|' + id).fill(0); belege++; } catch (e) { fehlen.push(id); }
+    }
+    const kopfJetzt = fs.readFileSync(this.kopfDatei);
+    let aktuell = false;
+    try { aktuell = fs.readFileSync(this.datenDatei).equals(m.get('daten.bin')); } catch (e) { aktuell = false; }
+    return { vorgaenge: (s.vorgaenge || []).length, belege, fehlen: fehlen.length, aktuell,
+      gleichesPasswort: kopfJetzt.equals(m.get('kopf.json')), protokoll_bis: ((s.protokoll || [])[(s.protokoll || []).length - 1] || {}).am || null };
   }
   /** Alles (verschlüsselt, wie es liegt) als eine Datei. */
   sicherung() {
