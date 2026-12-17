@@ -21,10 +21,11 @@ class LSV07I_Kassenapp {
     const OPT_PRUEF = 'lsv07i_kassenapp_pruef';
     const OPT_APPS  = 'lsv07i_kassenapp_schluessel';
     const BINDUNG   = 'lsv07i_kassenapp_pruef';
+    const BINDUNG_APPS = 'lsv07i_kassenapp_schluessel';
     const MAX_APPS  = 10;
 
     public static function init() {
-        foreach ( [ 'info', 'schluessel_add', 'schluessel_del', 'export' ] as $a ) {
+        foreach ( [ 'info', 'schluessel_add', 'schluessel_del', 'export', 'liste_neu' ] as $a ) {
             add_action( 'wp_ajax_lsv07i_kassenapp_' . $a, [ __CLASS__, $a ] );
         }
     }
@@ -42,7 +43,13 @@ class LSV07I_Kassenapp {
             wp_send_json_error( [ 'message' => 'In der Support-Ansicht ist die Kassen-App gesperrt.', 'support' => 1 ], 403 );
         }
         if ( ! LSV07I_Kassenapp_Format::verfuegbar() ) {
-            wp_send_json_error( [ 'message' => 'Auf dem Server fehlt die Verschlüsselung (PHP sodium). Bitte den Hoster fragen.' ] );
+            wp_send_json_error( [ 'message' => 'Auf dem Server fehlt die Verschlüsselung (PHP sodium und openssl). Bitte den Hoster fragen.' ] );
+        }
+        /* Der Unterschriftsschlüssel und die Liste der Computer liegen im
+           Tresor. Liegt dessen Hauptschlüssel selbst in der Datenbank, wäre
+           beides bei einem Datenbank-Leck offen — dann lieber gar nicht. */
+        if ( ! in_array( LSV07I_Tresor::quelle(), [ 'konstante', 'datei' ], true ) ) {
+            wp_send_json_error( [ 'message' => 'Die Kassen-App braucht einen Tresor-Schlüssel außerhalb der Datenbank (Schlüsseldatei oder LSV07I_SCHLUESSEL in wp-config.php). Bitte im Admin-Bereich unter „Tresor“ einrichten.', 'tresor' => 1 ] );
         }
     }
 
@@ -67,21 +74,68 @@ class LSV07I_Kassenapp {
                 $neu = LSV07I_Tresor::verschluesseln( $sk, self::BINDUNG );
                 if ( $neu !== null ) { $o['sk'] = base64_encode( $neu ); update_option( self::OPT_PRUEF, $o, false ); }
             }
-            return [ base64_decode( $o['pk'] ), $sk ];
+            /* Der öffentliche Teil steckt im (geschützten) geheimen Teil —
+               den gespeicherten pk nie ungeprüft glauben: Wer nur die
+               Datenbank ändert, soll keinen fremden Prüfschlüssel anzeigen
+               lassen können. */
+            return [ sodium_crypto_sign_publickey_from_secretkey( $sk ), $sk ];
         }
         $kp = sodium_crypto_sign_keypair();
         $sk = sodium_crypto_sign_secretkey( $kp );
         $pk = sodium_crypto_sign_publickey( $kp );
         $enc = LSV07I_Tresor::verschluesseln( $sk, self::BINDUNG );
         if ( $enc === null ) throw new RuntimeException( 'Der Tresor ist nicht bereit – der Prüfschlüssel kann nicht sicher abgelegt werden.' );
-        update_option( self::OPT_PRUEF, [ 'pk' => base64_encode( $pk ), 'sk' => base64_encode( $enc ), 'am' => current_time( 'mysql' ) ], false );
+        /* add_option legt nur an, wenn es die Option noch nicht gibt — zwei
+           gleichzeitige erste Aufrufe erzeugen so nicht zwei Schlüssel. */
+        if ( ! add_option( self::OPT_PRUEF, [ 'pk' => base64_encode( $pk ), 'sk' => base64_encode( $enc ), 'am' => current_time( 'mysql' ) ], '', false ) ) {
+            sodium_memzero( $sk );
+            wp_cache_delete( self::OPT_PRUEF, 'options' );
+            return self::pruefschluessel();
+        }
         self::log( 'kassenapp.pruefschluessel', 'Prüfschlüssel des Vereins erzeugt: ' . LSV07I_Kassenapp_Format::fingerabdruck( $pk ) );
         return [ $pk, $sk ];
     }
 
+    /**
+     * Die hinterlegten Computer — im Tresor verschlüsselt und damit auch
+     * gegen Veränderung geschützt: Wer nur die Datenbank ändern kann, kann
+     * keinen eigenen Computer einschmuggeln. Lässt sich die Liste nicht
+     * prüfen, gibt es keinen Export (lieber zu als falsch).
+     */
     private static function apps() {
-        $l = get_option( self::OPT_APPS, [] );
-        return is_array( $l ) ? array_values( $l ) : [];
+        $o = get_option( self::OPT_APPS, '' );
+        if ( $o === '' || $o === [] || $o === false ) return [];
+        /* Unverschlüsselt (Stand 9.36.0, oder von außen in die Datenbank
+           geschrieben) wird NICHT übernommen — sonst könnte so jemand einen
+           eigenen Computer einschmuggeln. Dann: Liste zurücksetzen und die
+           Computer neu hinterlegen. */
+        if ( ! is_string( $o ) ) throw new RuntimeException( 'Die Liste der hinterlegten Computer muss neu angelegt werden (Sicherheitsumstellung bzw. Liste nicht geschützt). Bitte „Liste zurücksetzen“ und die Computer neu hinterlegen.' );
+        $roh = base64_decode( (string) $o, true );
+        $j   = $roh !== false ? LSV07I_Tresor::entschluesseln( $roh, self::BINDUNG_APPS ) : null;
+        $l   = $j !== null ? json_decode( $j, true ) : null;
+        if ( ! is_array( $l ) ) throw new RuntimeException( 'Die Liste der hinterlegten Computer ist verändert oder nicht lesbar. Bitte im Protokoll prüfen und die Computer neu hinterlegen.' );
+        if ( LSV07I_Tresor::braucht_umschluesseln( $roh ) ) self::apps_speichern( $l );   // nach Schlüsselwechsel
+        return array_values( $l );
+    }
+    private static function apps_speichern( array $l ) {
+        $enc = LSV07I_Tresor::verschluesseln( wp_json_encode( array_values( $l ) ), self::BINDUNG_APPS );
+        if ( $enc === null ) throw new RuntimeException( 'Der Tresor ist nicht bereit.' );
+        update_option( self::OPT_APPS, base64_encode( $enc ), false );
+    }
+    /** apps() für Aufrufe: Fehler als Meldung statt Absturz. */
+    private static function apps_oder_fehler() {
+        try { return self::apps(); }
+        catch ( RuntimeException $e ) { self::log( 'kassenapp.liste', $e->getMessage(), false ); wp_send_json_error( [ 'message' => $e->getMessage(), 'liste' => 1 ] ); }
+    }
+
+    /** Liste der Computer leeren (nur wenn sie nicht mehr lesbar/geschützt ist). */
+    public static function liste_neu() {
+        self::pruefen();
+        try { self::apps(); wp_send_json_error( [ 'message' => 'Die Liste ist in Ordnung — einzelne Computer bitte einzeln entfernen.' ] ); }
+        catch ( RuntimeException $e ) { /* weiter */ }
+        delete_option( self::OPT_APPS );
+        self::log( 'kassenapp.liste_neu', 'Liste der Computer zurückgesetzt (war nicht lesbar oder nicht geschützt)' );
+        wp_send_json_success( [ 'message' => 'Zurückgesetzt. Bitte die Computer neu hinterlegen.' ] );
     }
 
     // ── Aufrufe ──────────────────────────────────────────────────────────
@@ -113,7 +167,7 @@ class LSV07I_Kassenapp {
         wp_send_json_success( [
             'pruef_code' => LSV07I_Kassenapp_Format::code( LSV07I_Kassenapp_Format::VEREIN_PRE, $pk ),
             'pruef_fp'   => LSV07I_Kassenapp_Format::fingerabdruck( $pk ),
-            'apps'       => array_map( fn( $a ) => [ 'id' => $a['id'], 'name' => $a['name'], 'fp' => $a['fp'], 'am' => $a['am'] ], self::apps() ),
+            'apps'       => array_map( fn( $a ) => [ 'id' => $a['id'], 'name' => $a['name'], 'fp' => $a['fp'], 'am' => $a['am'] ], self::apps_oder_fehler() ),
             'anzahl'     => count( $ids ),
             'summe'      => round( $summe, 2 ),
             'eigene'     => $eigene,
@@ -126,12 +180,12 @@ class LSV07I_Kassenapp {
         $pk   = LSV07I_Kassenapp_Format::code_lesen( LSV07I_Kassenapp_Format::APP_PRE, wp_unslash( $_POST['code'] ?? '' ) );
         if ( $name === '' || mb_strlen( $name ) > 60 ) wp_send_json_error( [ 'message' => 'Bitte einen Namen für den Computer angeben (z. B. „Laptop Kassenwart“).' ] );
         if ( $pk === null ) wp_send_json_error( [ 'message' => 'Der App-Schlüssel ist ungültig. Bitte in der Kassen-App kopieren und vollständig einfügen (beginnt mit „KASSE1:“).' ] );
-        $apps = self::apps();
+        $apps = self::apps_oder_fehler();
         foreach ( $apps as $a ) if ( hash_equals( $a['pk'], base64_encode( $pk ) ) ) wp_send_json_error( [ 'message' => 'Dieser Computer ist schon hinterlegt (' . $a['name'] . ').' ] );
         if ( count( $apps ) >= self::MAX_APPS ) wp_send_json_error( [ 'message' => 'Es sind schon ' . self::MAX_APPS . ' Computer hinterlegt. Bitte erst einen entfernen.' ] );
         $fp = LSV07I_Kassenapp_Format::fingerabdruck( $pk );
         $apps[] = [ 'id' => wp_generate_uuid4(), 'name' => $name, 'pk' => base64_encode( $pk ), 'fp' => $fp, 'am' => current_time( 'mysql' ) ];
-        update_option( self::OPT_APPS, $apps, false );
+        self::apps_speichern( $apps );
         self::log( 'kassenapp.schluessel_add', 'Computer „' . $name . '“ hinterlegt (' . $fp . ')' );
         wp_send_json_success( [ 'message' => 'Computer „' . $name . '“ hinterlegt. Fingerabdruck ' . $fp . ' – bitte mit der App vergleichen.' ] );
     }
@@ -139,10 +193,10 @@ class LSV07I_Kassenapp {
     public static function schluessel_del() {
         self::pruefen();
         $id = sanitize_text_field( wp_unslash( $_POST['id'] ?? '' ) );
-        $apps = self::apps(); $rest = []; $weg = null;
+        $apps = self::apps_oder_fehler(); $rest = []; $weg = null;
         foreach ( $apps as $a ) { if ( $a['id'] === $id ) $weg = $a; else $rest[] = $a; }
         if ( ! $weg ) wp_send_json_error( [ 'message' => 'Nicht gefunden.' ], 404 );
-        update_option( self::OPT_APPS, $rest, false );
+        self::apps_speichern( $rest );
         self::log( 'kassenapp.schluessel_del', 'Computer „' . $weg['name'] . '“ entfernt (' . $weg['fp'] . ')' );
         wp_send_json_success( [ 'message' => 'Entfernt. Neue Exporte kann dieser Computer nicht mehr öffnen.' ] );
     }
@@ -153,8 +207,13 @@ class LSV07I_Kassenapp {
         $p = $wpdb->prefix;
         $a = LSV07I_Ajax_Abrechnung::load_abrechnung( $id );
         if ( ! $a ) return null;
-        $t  = $wpdb->get_row( $wpdb->prepare( "SELECT name, email FROM {$p}lsv07i_trainer WHERE id = %d", (int) $a['trainer_id'] ), ARRAY_A ) ?: [];
-        $sd = $wpdb->get_row( $wpdb->prepare( "SELECT iban, bic, empfaenger_name, strasse, plz, ort FROM {$p}lsv07i_trainer_stammdaten WHERE trainer_id = %d", (int) $a['trainer_id'] ), ARRAY_A ) ?: [];
+        $t  = $wpdb->get_row( $wpdb->prepare( "SELECT name, wp_user_id FROM {$p}lsv07i_trainer WHERE id = %d", (int) $a['trainer_id'] ), ARRAY_A ) ?: [];
+        $sd = $wpdb->get_row( $wpdb->prepare( "SELECT iban, bic, empfaenger_name FROM {$p}lsv07i_trainer_stammdaten WHERE trainer_id = %d", (int) $a['trainer_id'] ), ARRAY_A ) ?: [];
+        /* Datensparsam (9.36.1): keine E-Mail, keine Anschrift. Für den
+           IBAN-Vergleich in der App reicht ein Kürzel je Person — gleich für
+           alle Profile desselben Kontos, ohne Rückschluss auf Konto-Nummern. */
+        $wer    = ! empty( $t['wp_user_id'] ) ? 'u' . (int) $t['wp_user_id'] : 't' . (int) $a['trainer_id'];
+        $person = substr( hash_hmac( 'sha256', 'kassenapp-person|' . $wer, wp_salt( 'auth' ) ), 0, 32 );
         $z = fn( $v ) => round( (float) $v, 2 );
         $ohne_geloescht = fn( $l ) => array_values( array_filter( (array) $l, fn( $r ) => empty( $r['manuell_geloescht'] ) ) );
         return [
@@ -163,14 +222,11 @@ class LSV07I_Kassenapp {
             'bereich' => (string) $a['bereich'],
             'quartal' => (string) $a['quartal'],
             'jahr'    => (int) $a['jahr'],
-            'trainer' => [ 'name' => (string) ( $t['name'] ?? $a['trainer_name'] ?? '' ), 'email' => (string) ( $t['email'] ?? '' ) ],
+            'trainer' => [ 'name' => (string) ( $t['name'] ?? $a['trainer_name'] ?? '' ), 'person' => $person ],
             'zahlung' => [
                 'empfaenger' => (string) ( ( $sd['empfaenger_name'] ?? '' ) ?: ( $t['name'] ?? '' ) ),
                 'iban'       => strtoupper( preg_replace( '/\s+/', '', (string) ( $sd['iban'] ?? '' ) ) ),
                 'bic'        => strtoupper( preg_replace( '/\s+/', '', (string) ( $sd['bic'] ?? '' ) ) ),
-                'strasse'    => (string) ( $sd['strasse'] ?? '' ),
-                'plz'        => (string) ( $sd['plz'] ?? '' ),
-                'ort'        => (string) ( $sd['ort'] ?? '' ),
             ],
             'stundensatz' => $z( $a['stundensatz'] ?? 0 ),
             'summen' => [
@@ -201,7 +257,7 @@ class LSV07I_Kassenapp {
 
     public static function export() {
         self::pruefen();
-        $apps = self::apps();
+        $apps = self::apps_oder_fehler();
         if ( ! $apps ) wp_send_json_error( [ 'message' => 'Es ist noch kein Computer mit der Kassen-App hinterlegt.' ] );
         [ $ids ] = self::offene();
         if ( ! $ids ) wp_send_json_error( [ 'message' => 'Es gibt keine genehmigten, offenen Abrechnungen.' ] );

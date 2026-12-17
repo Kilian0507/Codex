@@ -54,7 +54,13 @@ function einrichten(s, vereinCode) {
 function vereinPk(s) { return Buffer.from(s.einrichtung.verein_pk, 'base64'); }
 
 // ── Import ─────────────────────────────────────────────────────────────
-function personKey(a) { return String((a.trainer && (a.trainer.email || a.trainer.name)) || a.zahlung.empfaenger || '').trim().toLowerCase(); }
+/* Person für den IBAN-Vergleich: das Kürzel aus dem internen Bereich
+   (pseudonym, ab 9.36.1), sonst E-Mail (ältere Dateien), sonst Name. */
+function personKey(a) {
+  const t = a.trainer || {};
+  if (typeof t.person === 'string' && /^[a-f0-9]{16,64}$/.test(t.person)) return 'p:' + t.person;
+  return String(t.email || t.name || a.zahlung.empfaenger || '').trim().toLowerCase();
+}
 function zweckFuer(a) {
   if (a.art === 'sonder') return txt(`LSV07 Sonderabrechnung ${a.jahr} ${a.trainer.name} (${a.id})`, 140);
   return txt(`LSV07 Uebungsleiter ${BEREICH_NAME[a.bereich] || a.bereich} ${a.quartal}/${a.jahr} ${a.trainer.name} (${a.id})`, 140);
@@ -120,8 +126,10 @@ function importieren(s, text) {
     s.vorgaenge.push(v);
     erg.neu.push(a.id);
   }
-  // Offene, die in einer NEUEREN Datei fehlen: vermutlich im internen Bereich schon bezahlt
-  for (const v of s.vorgaenge) {
+  // Offene, die in einer NEUEREN Datei fehlen: vermutlich im internen Bereich schon bezahlt.
+  // Eine ältere Datei (nachträglich eingelesen) sagt darüber nichts.
+  const neueste = s.importe.reduce((m, i) => (String(i.erstellt) > m ? String(i.erstellt) : m), '');
+  if (String(r.kopf.erstellt) >= neueste) for (const v of s.vorgaenge) {
     if (v.status !== 'offen' || v.art === 'rechnung' || inDatei.has(v.id)) continue;
     v.fehlt_seit = r.kopf.erstellt;
     erg.hinweise.push(`${v.id} (${v.empfaenger}) ist hier noch offen, fehlt aber in dieser Datei — im internen Bereich schon bezahlt oder zurückgenommen?`);
@@ -155,13 +163,26 @@ function dateiAblegen(t, datei) {
   return { id, name: dateiNamePruefen(datei.name), typ, groesse: inhalt.length, sha256: crypto.createHash('sha256').update(inhalt).digest('hex'), am: jetzt() };
 }
 
+/**
+ * Betrag aus der Eingabe — eindeutig oder gar nicht:
+ *   12,50 · 1.234,50 · 1.234 (deutsch) · 12.50 (Punkt als Komma, höchstens 2 Stellen).
+ * Alles andere wird abgelehnt statt geraten (sonst würde aus „12.50“ 1.250 €).
+ */
+function betragLesen(e) {
+  const s = String(e == null ? '' : e).replace(/[\s€]/g, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) return cent(s.replace(/\./g, '').replace(',', '.'));
+  if (/^\d+(,\d{1,2})?$/.test(s)) return cent(s.replace(',', '.'));
+  if (/^\d+\.\d{1,2}$/.test(s)) return cent(s);
+  return NaN;
+}
+
 function rechnungFelder(f) {
-  const betrag = cent(String(f.betrag || '').replace(/\./g, '').replace(',', '.'));
+  const betrag = betragLesen(f.betrag);
   const empfaenger = txt(f.empfaenger, 70);
   const ib = qr.iban(f.iban);
   const zweck = txt(f.zweck, 140);
   const datum = f.datum || heute();
-  if (!(betrag >= 0.01) || betrag > 999999.99) throw new Fehler('Bitte einen Betrag eingeben.');
+  if (!(betrag >= 0.01) || betrag > 999999.99) throw new Fehler('Bitte einen gültigen Betrag eingeben, z. B. 49,90.');
   if (!empfaenger) throw new Fehler('Bitte den Empfänger eingeben.');
   if (!ib) throw new Fehler('Die IBAN ist nicht gültig. Bitte prüfen (Tippfehler?).');
   if (!zweck) throw new Fehler('Bitte den Zweck eingeben (z. B. „Rechnung 4711 Schwimmbretter“).');
@@ -316,6 +337,6 @@ function detail(s, id) {
 }
 
 module.exports = {
-  Fehler, leer, einrichten, importieren, rechnungAnlegen, rechnungAendern, dateiHinzufuegen, dateiEntfernen, warnungBestaetigen,
+  Fehler, leer, einrichten, betragLesen, importieren, rechnungAnlegen, rechnungAendern, dateiHinzufuegen, dateiEntfernen, warnungBestaetigen,
   qrFuer, bezahlt, zuruecknehmen, stornieren, uebersicht, jahr, detail, finde, eur, heute, dateiTyp, ibanKurz, MAX_DATEI, ART_NAME, BEREICH_NAME,
 };

@@ -8,6 +8,8 @@ const qr = require('./qr');
 
 const h = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const de = (d) => (d && /^\d{4}-\d\d-\d\d/.test(d) ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '');
+/** Zahl für die Druckseite: nur Ziffern, nie Text aus der Datei. */
+const zahl = (x) => { const n = Number(x); return Number.isFinite(n) ? String(Math.round(n * 100) / 100).replace('.', ',') : '0'; };
 const zeit = (iso) => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }); };
 
 const STIL = `<style>
@@ -39,8 +41,8 @@ function blatt(v, verein) {
         + p.training.map((t) => zeile([de(t.datum), h(t.mannschaft) + (t.vorbereitung ? ' <span class="k">(+15 Min. Vorb.)</span>' : ''), h(String(t.stunden).replace('.', ','))])).join('') + '</tbody></table>';
     }
     if ((p.sonder || []).length) pos += '<h2>Sonderstunden</h2><table><thead><tr><th>Datum</th><th>Beschreibung</th><th class="r">Stunden</th></tr></thead><tbody>' + p.sonder.map((t) => zeile([de(t.datum), h(t.beschreibung), h(String(t.stunden).replace('.', ','))])).join('') + '</tbody></table>';
-    if ((p.wettkampf || []).length) pos += '<h2>Wettkämpfe</h2><table><thead><tr><th>Datum</th><th>Wettkampf</th><th class="r">Betrag</th></tr></thead><tbody>' + p.wettkampf.map((t) => zeile([de(t.datum), h(t.name) + ` <span class="k">(${t.abschnitte} Abschn.)</span>`, eur(t.betrag)])).join('') + '</tbody></table>';
-    if ((p.km || []).length) pos += '<h2>Fahrtkosten</h2><table><thead><tr><th>Datum</th><th>Fahrt</th><th class="r">Betrag</th></tr></thead><tbody>' + p.km.map((t) => zeile([de(t.datum), h(t.beschreibung) + ` <span class="k">(${String(t.km).replace('.', ',')} km${t.tage > 1 ? ' × ' + t.tage : ''})</span>`, eur(t.betrag)])).join('') + '</tbody></table>';
+    if ((p.wettkampf || []).length) pos += '<h2>Wettkämpfe</h2><table><thead><tr><th>Datum</th><th>Wettkampf</th><th class="r">Betrag</th></tr></thead><tbody>' + p.wettkampf.map((t) => zeile([de(t.datum), h(t.name) + ` <span class="k">(${zahl(t.abschnitte)} Abschn.)</span>`, eur(t.betrag)])).join('') + '</tbody></table>';
+    if ((p.km || []).length) pos += '<h2>Fahrtkosten</h2><table><thead><tr><th>Datum</th><th>Fahrt</th><th class="r">Betrag</th></tr></thead><tbody>' + p.km.map((t) => zeile([de(t.datum), h(t.beschreibung) + ` <span class="k">(${zahl(t.km)} km${Number(t.tage) > 1 ? ' × ' + zahl(t.tage) : ''})</span>`, eur(t.betrag)])).join('') + '</tbody></table>';
     const s = [['Training', sm.training_betrag], ['Vorbereitung', sm.vorbereitung_betrag], ['Sonderstunden', sm.sonder_betrag], ['Wettkämpfe', sm.wettkampf_betrag], ['Fahrtkosten', sm.km_betrag]].filter((x) => Number(x[1]) > 0);
     pos += '<h2>Summe</h2><table><tbody>' + s.map((x) => `<tr><td>${x[0]}</td><td class="r">${eur(x[1])}</td></tr>`).join('') + `</tbody><tfoot><tr><td>Gesamt</td><td class="r">${eur(v.betrag)}</td></tr></tfoot></table>`;
     if (sm.gesamt_gerechnet !== undefined && Math.abs(Number(sm.gesamt_gerechnet) - Number(sm.gesamt)) > 0.004) pos += `<p class="warn">Hinweis: Aus den Zeilen ergäben sich ${eur(sm.gesamt_gerechnet)}; festgeschrieben und gezahlt sind ${eur(sm.gesamt)}.</p>`;

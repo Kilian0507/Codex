@@ -8,11 +8,12 @@ const wirft = async (fn, re) => { try { await fn(); return false; } catch (e) { 
   const d = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tr-'));
   const t = new Tresor(d);
   zus(await wirft(() => t.einrichten('kurz'), /mindestens 10/), 'Zu kurzes Passwort abgelehnt');
+  for (const pw of ['aaaaaaaaaaaa', '1234567890', 'Passwort1234', 'abcdefghijkl', 'LSV07-Kasse-2026!']) zus(await wirft(() => t.einrichten(pw), /zu (einfach|leicht)/), 'Schwaches Passwort abgelehnt: ' + pw);
   const t0 = Date.now();
-  const { notfallcode } = await t.einrichten('geheim-passwort-1', { geheim: 'IBAN DE89370400440532013000' });
+  const { notfallcode } = await t.einrichten('Gelbe-Tulpen-blühen-1', { geheim: 'IBAN DE89370400440532013000' });
   console.log('  einrichten', Date.now() - t0, 'ms');
   zus(/^[0-9A-Z]{5}(-[0-9A-Z]{5}){4}$/.test(notfallcode), 'Notfallcode-Form ' + notfallcode);
-  zus(await wirft(() => t.einrichten('geheim-passwort-1')), 'Zweites Einrichten abgelehnt');
+  zus(await wirft(() => t.einrichten('Gelbe-Tulpen-blühen-1')), 'Zweites Einrichten abgelehnt');
   const kopf = JSON.parse(fs.readFileSync(path.join(d, 'kopf.json')));
   const salze = [kopf.pw.salz, kopf.nc.salz].map((x) => Buffer.from(x, 'base64'));
   zus(salze[0].length === 16 && !salze[0].equals(salze[1]) && salze.every((x) => !x.equals(Buffer.alloc(16))), 'Salze zufällig und je Schlüssel verschieden');
@@ -27,7 +28,7 @@ const wirft = async (fn, re) => { try { await fn(); return false; } catch (e) { 
   t.sperren();
   zus(!t.offen() && await wirft(() => t.daten()), 'Gesperrt: keine Daten');
   zus(await wirft(() => t.entsperren('falsch-falsch-1'), /stimmt nicht/), 'Falsches Passwort');
-  await t.entsperren('geheim-passwort-1');
+  await t.entsperren('Gelbe-Tulpen-blühen-1');
   zus(t.daten().geheim.includes('DE89') && t.daten().x === 1, 'Entsperrt, Daten da');
   zus(t.belegLesen(id).toString().includes('Rechnung'), 'Beleg lesbar');
   // Beleg in fremden Slot kopiert → GCM/AAD schlägt an
@@ -38,13 +39,13 @@ const wirft = async (fn, re) => { try { await fn(); return false; } catch (e) { 
   // Manipulation
   const roh = fs.readFileSync(path.join(d, 'daten.bin')); const kaputt = Buffer.from(roh); kaputt[40] ^= 1;
   fs.writeFileSync(path.join(d, 'daten.bin'), kaputt); t.sperren();
-  zus(await wirft(() => t.entsperren('geheim-passwort-1'), /entschlüsseln/) && !t.offen(), 'Veränderte Daten erkannt, bleibt gesperrt');
+  zus(await wirft(() => t.entsperren('Gelbe-Tulpen-blühen-1'), /entschlüsseln/) && !t.offen(), 'Veränderte Daten erkannt, bleibt gesperrt');
   fs.writeFileSync(path.join(d, 'daten.bin'), roh);
   // Passwort ändern
-  await t.entsperren('geheim-passwort-1');
+  await t.entsperren('Gelbe-Tulpen-blühen-1');
   zus(await wirft(() => t.passwortAendern('falsch-falsch-1', 'neues-passwort-22')), 'Ändern mit falschem alten Passwort abgelehnt');
-  await t.passwortAendern('geheim-passwort-1', 'neues-passwort-22'); t.sperren();
-  zus(await wirft(() => t.entsperren('geheim-passwort-1')), 'Altes Passwort gilt nicht mehr');
+  await t.passwortAendern('Gelbe-Tulpen-blühen-1', 'neues-passwort-22'); t.sperren();
+  zus(await wirft(() => t.entsperren('Gelbe-Tulpen-blühen-1')), 'Altes Passwort gilt nicht mehr');
   await t.entsperren('neues-passwort-22'); zus(t.offen(), 'Neues Passwort gilt');
   t.sperren();
   // Notfallcode
@@ -69,14 +70,22 @@ const wirft = async (fn, re) => { try { await fn(); return false; } catch (e) { 
   const d3 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tr3-')); const t3 = new Tresor(d3); t3.sicherungEinspielen(sich);
   await t3.entsperren('viertes-passwort-4'); zus(t3.offen(), 'Wiederhergestellt mit Passwort');
   // Bösartige Sicherung
-  const boese = zip.schreiben([{ name: 'format.txt', daten: Buffer.from('lsv07kasse-sicherung/1') }, { name: 'kopf.json', daten: fs.readFileSync(path.join(d, 'kopf.json')) }, { name: 'daten.bin', daten: roh }, { name: 'belege/../../x.bin', daten: Buffer.from('x') }]);
+  const boese = zip.schreiben([{ name: 'format.txt', daten: Buffer.from('lsv07kasse-sicherung/1'), packen: false }, { name: 'kopf.json', daten: fs.readFileSync(path.join(d, 'kopf.json')), packen: false }, { name: 'daten.bin', daten: roh, packen: false }, { name: 'belege/../../x.bin', daten: Buffer.from('x'), packen: false }]);
   const d4 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tr4-'));
   zus(await wirft(() => new Tresor(d4).sicherungEinspielen(boese), /Unzulässiger Name/) && !fs.existsSync(path.join(require('os').tmpdir(), 'x.bin')), 'Pfad-Trick in Sicherung abgelehnt');
-  const fremd = zip.schreiben([{ name: 'format.txt', daten: Buffer.from('lsv07kasse-sicherung/1') }, { name: 'kopf.json', daten: fs.readFileSync(path.join(d, 'kopf.json')) }, { name: 'daten.bin', daten: roh }, { name: 'autostart.sh', daten: Buffer.from('x') }]);
+  const fremd = zip.schreiben([{ name: 'format.txt', daten: Buffer.from('lsv07kasse-sicherung/1'), packen: false }, { name: 'kopf.json', daten: fs.readFileSync(path.join(d, 'kopf.json')), packen: false }, { name: 'daten.bin', daten: roh, packen: false }, { name: 'autostart.sh', daten: Buffer.from('x'), packen: false }]);
   zus(await wirft(() => new Tresor(d4).sicherungEinspielen(fremd), /Unerwarteter/), 'Fremde Datei in Sicherung abgelehnt');
   const krumm = Buffer.from(sich); krumm[200] ^= 0xff;
   zus(await wirft(() => new Tresor(d4).sicherungEinspielen(krumm)), 'Beschädigte Sicherung abgelehnt');
   zus(!new Tresor(d4).existiert(), 'Nach Fehlern kein halber Tresor');
+  // Manipulierte Schlüsselableitung im Kopf (herabgesetzt) → abgelehnt
+  const kp = path.join(d, 'kopf.json'); const kopfRoh = fs.readFileSync(kp);
+  const k2 = JSON.parse(kopfRoh); k2.kdf.N = 1 << 10; fs.writeFileSync(kp, JSON.stringify(k2));
+  t.sperren(); zus(await wirft(() => t.entsperren('viertes-passwort-4'), /ungültige Schlüsselableitung/), 'Herabgesetzte Schlüsselableitung abgelehnt');
+  fs.writeFileSync(kp, kopfRoh);
+  // Sicherung mit gepacktem Eintrag (Zip-Bombe möglich) → abgelehnt
+  const gepackt = zip.schreiben([{ name: 'format.txt', daten: Buffer.from('lsv07kasse-sicherung/1'), packen: false }, { name: 'kopf.json', daten: kopfRoh, packen: false }, { name: 'daten.bin', daten: Buffer.alloc(5000), packen: true }]);
+  zus(await wirft(() => new Tresor(d4).sicherungEinspielen(gepackt)), 'Gepackte (nicht eigene) Sicherung abgelehnt');
   // Bremse
   t.sperren();
   for (let i = 0; i < 4; i++) await wirft(() => t.entsperren('falsch-falsch-' + i));

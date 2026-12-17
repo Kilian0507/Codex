@@ -12,6 +12,7 @@
  */
 const { app, BrowserWindow, ipcMain, dialog, session, Menu, clipboard, powerMonitor, shell, protocol } = require('electron');
 const crypto = require('crypto');
+const { fileURLToPath } = require('url');
 const fs = require('fs');
 const path = require('path');
 const { Tresor, TresorFehler } = require('./tresor');
@@ -51,7 +52,8 @@ let wartend = [];                 // per Doppelklick geöffnete Dateien, bis ent
 let letzteAktivitaet = Date.now();
 
 // ── Einzelinstanz + Datei-Öffnen ───────────────────────────────────────
-if (!app.requestSingleInstanceLock()) { app.quit(); }
+// Nur eine Instanz: eine zweite reicht ihre Dateien weiter und endet sofort (nie zwei Schreiber am Tresor)
+if (!app.requestSingleInstanceLock()) { app.exit(0); process.exit(0); }
 function dateienAusArgs(argv) { return argv.slice(1).filter((a) => /\.lsv07kasse$/i.test(a) && fs.existsSync(a)); }
 app.on('second-instance', (e, argv) => {
   wartend.push(...dateienAusArgs(argv));
@@ -74,7 +76,8 @@ function senden(kanal, daten) { if (fenster && !fenster.isDestroyed()) fenster.w
 function haerten() {
   const s = session.defaultSession;
   s.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => {
-    const erlaubt = /^(file|data|blob|devtools|chrome-extension|chrome|beleg):/i.test(d.url);
+    // Erlaubt: eigene Dateien, eingebettete Daten, der eingebaute PDF-Betrachter, beleg://
+    const erlaubt = /^(file|data|blob|chrome-extension|chrome|beleg):/i.test(d.url) || (!app.isPackaged && /^devtools:/i.test(d.url));
     cb({ cancel: !erlaubt });
   });
   s.setPermissionRequestHandler((wc, perm, cb) => cb(false));
@@ -117,9 +120,18 @@ function menue() {
 }
 
 // ── Sperre ─────────────────────────────────────────────────────────────
+let kopiert = null, kopiertUhr = null;
+async function ablageLeeren() {
+  clearTimeout(kopiertUhr);
+  const k = kopiert; kopiert = null;
+  if (k === null) return;
+  // readText ist je nach Electron-Version Text oder Promise — await deckt beides ab
+  if ((await clipboard.readText()) === k) { await clipboard.writeText(''); clipboard.clear(); }
+}
 function sperren(grund) {
   for (const w of belegFenster) if (!w.isDestroyed()) w.close();
   ansichten.clear();
+  ablageLeeren().catch(() => {});
   if (tresor && tresor.offen()) { tresor.sperren(); senden('gesperrt', grund || ''); }
 }
 setInterval(() => {
@@ -130,12 +142,17 @@ setInterval(() => {
 }, 15000).unref();
 
 // ── Hilfen ─────────────────────────────────────────────────────────────
+const gleicherPfad = (a, b) => (process.platform === 'win32' || process.platform === 'darwin'
+  ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
 function pruefeAbsender(e) {
   const url = e.senderFrame && e.senderFrame.url;
-  if (!fenster || e.sender !== fenster.webContents || !url || !url.startsWith('file:') || decodeURIComponent(new URL(url).pathname).replace(/^\/([A-Za-z]:)/, '$1') !== UI.replace(/\\/g, '/')) {
+  let p = null;
+  try { p = url && url.startsWith('file:') ? fileURLToPath(url) : null; } catch (x) { p = null; }
+  if (!fenster || e.sender !== fenster.webContents || e.senderFrame !== fenster.webContents.mainFrame || !p || !gleicherPfad(p, UI)) {
     throw new Error('Unzulässiger Aufruf.');
   }
 }
+const geschrieben = new Set();   // nur selbst geschriebene Dateien dürfen im Ordner gezeigt werden
 function offen() { if (!tresor || !tresor.offen()) throw new TresorFehler('Die App ist gesperrt.'); return tresor.daten(); }
 function speichern() { tresor.speichern(); }
 function importPfad(p) {
@@ -178,7 +195,7 @@ async function oeffnenOrt(filter, mehrere) {
   const r = await dialog.showOpenDialog(fenster, { properties: mehrere ? ['openFile', 'multiSelections'] : ['openFile'], filters: filter });
   return r.canceled ? [] : r.filePaths;
 }
-function schreibe(ziel, inhalt) { fs.writeFileSync(ziel, inhalt, { mode: 0o600 }); }
+function schreibe(ziel, inhalt) { fs.writeFileSync(ziel, inhalt, { mode: 0o600 }); geschrieben.add(path.resolve(ziel)); }
 
 // ── Aufrufe der Oberfläche ──────────────────────────────────────────────
 const AUFRUFE = {
@@ -318,8 +335,16 @@ const AUFRUFE = {
     tresor.sicherungEinspielen(fs.readFileSync(p));
     return true;
   },
-  kopieren({ text }) { clipboard.writeText(String(text || '').slice(0, 500)); return true; },
-  ordnerZeigen({ pfad }) { if (pfad && fs.existsSync(pfad)) shell.showItemInFolder(pfad); return true; },
+  async kopieren({ text }) {
+    // Zwischenablage wird beim Sperren und nach 2 Minuten wieder geleert (falls unverändert)
+    offen();
+    const t = String(text || '').slice(0, 500);
+    if (/^KASSE1:[A-Za-z0-9_-]+:[0-9a-f]{6}$/.test(t)) { await clipboard.writeText(t); return true; }   // öffentlicher Schlüssel
+    kopiert = t; await clipboard.writeText(kopiert);
+    clearTimeout(kopiertUhr); kopiertUhr = setTimeout(ablageLeeren, 120000); kopiertUhr.unref();
+    return true;
+  },
+  ordnerZeigen({ pfad }) { const p = path.resolve(String(pfad || '')); if (geschrieben.has(p) && fs.existsSync(p)) shell.showItemInFolder(p); return true; },
 };
 
 function aufrufeAnmelden() {
@@ -354,4 +379,4 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (!fenster) fensterAuf(); });
 });
 app.on('window-all-closed', () => { if (tresor) tresor.sperren(); app.quit(); });
-app.on('before-quit', () => { if (tresor) tresor.sperren(); });
+app.on('before-quit', () => { ablageLeeren().catch(() => {}); if (tresor) tresor.sperren(); });

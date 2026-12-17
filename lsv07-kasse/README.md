@@ -17,7 +17,20 @@ Offline-App für den Kassenwart. Gegenstück zum Export im internen Bereich
 | `src/berichte.js` | Druckseiten (Blatt, Jahresübersicht, Notfallblatt), CSV |
 | `ui/` | Oberfläche (ohne Framework, strenge CSP) |
 
-Keine Laufzeit-Abhängigkeiten außer Electron; Krypto nur aus Node/BoringSSL.
+Keine Laufzeit-Abhängigkeiten außer Electron (fest gepinnt — bei jeder neuen
+Ausgabe auf die neueste stabile Version heben, weil die App fremde PDFs und
+Fotos öffnet); Krypto nur aus Node/BoringSSL.
+
+## Versionen
+* **1.0.1** — Sicherheitsprüfung: Electron 45.8.1 (statt 33.2.1, viele
+  Chromium-Lücken geschlossen); Betrag „12.50“ wurde als 1.250 € gelesen
+  (behoben, unklare Beträge abgelehnt); zu leichte Passwörter abgelehnt;
+  Schlüsselableitung im Tresor-Kopf auf Mindestwerte geprüft; Sicherungen nur
+  ungepackt (keine Zip-Bombe); Zwischenablage nach 2 Min. und beim Sperren
+  geleert; Zahlen auf Druckseiten nie roh; ältere Export-Datei setzt keine
+  „fehlt“-Hinweise; nur selbst geschriebene Dateien im Ordner zeigen; zweite
+  Instanz endet sofort; Absenderprüfung über den echten Dateipfad.
+* **1.0.0** — erste Ausgabe.
 
 ## Sicherheit
 * **Datei** `.lsv07kasse`: Ed25519-Unterschrift des Vereins (Prüfschlüssel
@@ -35,6 +48,11 @@ Keine Laufzeit-Abhängigkeiten außer Electron; Krypto nur aus Node/BoringSSL.
 * **Paket**: Fuses (kein RunAsNode, keine NODE_OPTIONS, kein
   `--inspect`, nur aus `app.asar`). Fern-Debugging wird abgewiesen.
   DevTools aus. Mac: ATS ohne Ausnahmen.
+* **Interner Bereich**: Unterschriftsschlüssel und Liste der Computer liegen im
+  Tresor (verschlüsselt, gegen Veränderung geschützt); der Prüfschlüssel wird
+  aus dem geheimen Teil abgeleitet, nicht aus der Datenbank gelesen; ohne
+  Tresor-Schlüssel außerhalb der Datenbank kein Export. Die Datei enthält
+  keine E-Mail und keine Anschrift, nur ein pseudonymes Personen-Kürzel.
 * **Fachlich**: Vier-Augen (eigene Abrechnung nie im Export); IBAN-Wechsel
   gegenüber der letzten Zahlung sperrt den QR-Code bis zur dokumentierten
   Prüfung; nichts wird gelöscht (Storno/Rücknahme mit Grund, Protokoll).
@@ -42,6 +60,7 @@ Keine Laufzeit-Abhängigkeiten außer Electron; Krypto nur aus Node/BoringSSL.
 ## Testen
 ```
 npm ci
+node node_modules/electron/install.js   # Electron lädt sein Programm nicht mehr selbst; Prüfsumme wird geprüft
 npm test                       # QR (gegen PHP + Decoder), Tresor, Fachlogik
 xvfb-run -a node test/e2e.test.js     # echte App, Playwright (als root: --no-sandbox ist eingebaut)
 xvfb-run -a node test/sperre.test.js  # automatische Sperre (~75 s)

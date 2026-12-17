@@ -62,6 +62,21 @@ function notfallcodeNorm(t) {
 function pwPruefen(pw) {
   if (typeof pw !== 'string' || [...pw].length < MIN_PW) throw new TresorFehler(`Das Passwort braucht mindestens ${MIN_PW} Zeichen.`);
   if ([...pw].length > 1024) throw new TresorFehler('Das Passwort ist zu lang.');
+  const z = [...pw.toLowerCase()];
+  if (new Set(z).size < 5) throw new TresorFehler('Das Passwort ist zu einfach (zu wenige verschiedene Zeichen).');
+  const folge = z.every((c, i) => i === 0 || Math.abs(c.codePointAt(0) - z[i - 1].codePointAt(0)) <= 1);
+  // Buchstaben ohne Allerweltswörter: Was übrig bleibt, muss nach etwas Eigenem aussehen
+  let rest = pw.toLowerCase().replace(/[^a-zäöü]/g, '');
+  for (const w of ['passwort', 'password', 'kennwort', 'geheim', 'kasse', 'kassenwart', 'lsv', 'verein', 'schwimm', 'admin', 'qwertz', 'qwerty', 'asdf', 'abc', 'hallo', 'test']) rest = rest.split(w).join('');
+  if (folge || /^\d+$/.test(pw) || rest.length < 4) {
+    throw new TresorFehler('Das Passwort ist zu leicht zu erraten. Besser ein Satz aus mehreren Wörtern, z. B. „Mein Fahrrad steht im Keller“.');
+  }
+}
+/** scrypt-Werte aus dem Kopf nur in vernünftigen Grenzen (kein Herabsetzen, kein Speicher-Überlauf). */
+function kdfPruefen(k) {
+  const ok = k && Number.isInteger(k.N) && k.N >= (1 << 17) && k.N <= (1 << 20) && (k.N & (k.N - 1)) === 0
+    && Number.isInteger(k.r) && k.r >= 8 && k.r <= 16 && Number.isInteger(k.p) && k.p >= 1 && k.p <= 4;
+  if (!ok) throw new TresorFehler('Der Tresor ist beschädigt (ungültige Schlüsselableitung).');
 }
 
 class Tresor {
@@ -81,6 +96,7 @@ class Tresor {
     let k;
     try { k = JSON.parse(fs.readFileSync(this.kopfDatei, 'utf8')); } catch (e) { throw new TresorFehler('Der Tresor ist beschädigt (Kopf nicht lesbar).'); }
     if (!k || k.format !== FORMAT) throw new TresorFehler('Unbekanntes Tresor-Format.');
+    kdfPruefen(k.kdf);
     return k;
   }
 
@@ -229,10 +245,11 @@ class Tresor {
    * der Sicherung.
    */
   static sicherungPruefen(buf) {
-    const m = zip.lesen(buf);
+    const m = zip.lesen(buf, { nurGespeichert: true });
     if (!m.has('format.txt') || m.get('format.txt').toString() !== SICHERUNG) throw new TresorFehler('Das ist keine Sicherung der Kassen-App.');
     let k; try { k = JSON.parse(m.get('kopf.json').toString('utf8')); } catch (e) { throw new TresorFehler('Die Sicherung ist beschädigt.'); }
     if (!k || k.format !== FORMAT || !m.has('daten.bin')) throw new TresorFehler('Die Sicherung ist beschädigt.');
+    kdfPruefen(k.kdf);
     for (const n of m.keys()) if (!['format.txt', 'kopf.json', 'daten.bin'].includes(n) && !/^belege\/[a-f0-9-]{36}\.bin$/.test(n)) throw new TresorFehler('Unerwarteter Inhalt in der Sicherung.');
     return m;
   }

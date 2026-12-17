@@ -4563,7 +4563,11 @@ var S_kwData = [];  // gecachte KW-Daten
 function kwAppLaden(){
   $('#kw-app-stand').html('<span class="i-muted">Wird geladen…</span>');
   ajax('lsv07i_kassenapp_info',{},{still:true}).done(function(r){
-    if(!r||!r.success){ $('#kw-app-stand').html('<span class="i-muted">'+esc(r&&r.data&&r.data.message||'Fehler beim Laden.')+'</span>'); $('#kw-app-export').prop('disabled',true); return; }
+    if(!r||!r.success){
+      $('#kw-app-stand').html('<span class="i-muted">'+esc(r&&r.data&&r.data.message||'Fehler beim Laden.')+'</span>'
+        +(r&&r.data&&r.data.liste?' <button id="kw-app-liste-neu" class="i-btn i-btn-g">Liste zurücksetzen</button>':''));
+      $('#kw-app-export').prop('disabled',true); return;
+    }
     var d=r.data, s='';
     s+='<b>'+d.anzahl+'</b> '+(d.anzahl===1?'Abrechnung':'Abrechnungen')+' offen, zusammen <b>'+eur(d.summe)+'</b>.';
     if(d.eigene) s+='<br><span class="i-muted">'+d.eigene+' eigene '+(d.eigene===1?'Abrechnung ist':'Abrechnungen sind')+' nicht dabei (Vier-Augen-Prinzip) — die exportiert jemand anderes.</span>';
@@ -4604,6 +4608,10 @@ $(document).on('click','.kw-app-del',function(){
   ajax('lsv07i_kassenapp_schluessel_del',{id:id}).done(function(r){
     if(r&&r.success){ toast(r.data.message); kwAppLaden(); } else toast(r&&r.data&&r.data.message||'Fehler.','err');
   });
+});
+$(document).on('click','#kw-app-liste-neu',function(){
+  if(!confirm('Liste der Computer zurücksetzen? Danach müssen alle Computer neu hinterlegt werden.')) return;
+  ajax('lsv07i_kassenapp_liste_neu',{}).done(function(r){ if(r&&r.success){ toast(r.data.message); kwAppLaden(); } else toast(r&&r.data&&r.data.message||'Fehler.','err'); });
 });
 $(document).on('click','#kw-app-export',function(){
   var $b=$(this).beschaeftigt('Erstelle…');

@@ -14,7 +14,7 @@ Die App ist nicht bei Apple oder Microsoft registriert. Darum warnt der
 Computer beim **ersten** Start einmal. Das ist normal.
 
 ### Windows
-1. `LSV07-Kasse-Setup-1.0.0.exe` starten.
+1. `LSV07-Kasse-Setup-1.0.1.exe` starten.
 2. Falls „Der Computer wurde durch Windows geschützt“ erscheint:
    **Weitere Informationen** → **Trotzdem ausführen**.
 3. Installieren. Administratorrechte sind nicht nötig.
@@ -36,9 +36,9 @@ Computer beim **ersten** Start einmal. Das ist normal.
    *Informationen* → *Öffnen mit:* **LSV07 Kasse** → **Alle ändern …**.
 
 ### Linux
-* **Debian/Ubuntu**: `sudo apt install ./LSV07-Kasse-1.0.0.deb`. Der
+* **Debian/Ubuntu**: `sudo apt install ./LSV07-Kasse-1.0.1.deb`. Der
   Doppelklick auf `.lsv07kasse` ist danach eingerichtet.
-* **Andere**: `LSV07-Kasse-1.0.0.AppImage` ausführbar machen
+* **Andere**: `LSV07-Kasse-1.0.1.AppImage` ausführbar machen
   (`chmod +x`) und starten.
 
 ---
@@ -47,7 +47,9 @@ Computer beim **ersten** Start einmal. Das ist normal.
 
 1. **Neu einrichten**.
 2. **Passwort** festlegen (mindestens 10 Zeichen). Gut merkbar und sicher
-   ist ein Satz aus mehreren Wörtern.
+   ist ein Satz aus mehreren Wörtern, z. B. „Mein Fahrrad steht im Keller“.
+   Zu leichte Passwörter (nur Ziffern, „Passwort123“, Vereinsname + Jahr …)
+   lehnt die App ab.
 3. **Prüfschlüssel des Vereins** einfügen.
    * Er steht im internen Bereich unter *Abrechnung → Kassenwart →
      Kassen-App*.
@@ -61,6 +63,9 @@ Computer beim **ersten** Start einmal. Das ist normal.
 5. **App-Schlüssel** kopieren und im internen Bereich unter *Kassenwart →
    Kassen-App → „Computer mit der Kassen-App“* mit einem Namen hinterlegen
    (z. B. „Laptop Kassenwart“).
+   * Der interne Bereich braucht dafür einen Tresor-Schlüssel außerhalb der
+     Datenbank (Schlüsseldatei oder wp-config.php). Fehlt er, sagt der
+     Reiter das — dann zuerst im Admin-Bereich unter „Tresor“ einrichten.
    * Der Fingerabdruck dort muss mit dem in der App übereinstimmen.
 
 **Mehrere Computer** (z. B. Kassenwart und Vertretung): auf jedem Computer
@@ -87,7 +92,9 @@ allen lesbar.
 3. Einen Vorgang anklicken. Die **Banking-App** scannt den **QR-Code**
    (Girocode): Empfänger, IBAN, Betrag und Zweck stehen dann schon in der
    Überweisung.
-   * Ohne Handy: Neben jedem Feld steht **Kopieren**.
+   * Ohne Handy: Neben jedem Feld steht **Kopieren**. Kopierte Angaben
+     verschwinden nach 2 Minuten und beim Sperren wieder aus der
+     Zwischenablage.
 4. Nach dem Überweisen auf **Bezahlt** tippen → Datum bestätigen.
    * Der Vorgang bekommt eine **Belegnummer** (z. B. `2026-001`) und liegt
      im **Archiv** unter dem Jahr der Zahlung.
@@ -114,6 +121,8 @@ allen lesbar.
 1. **Rechnung erfassen**.
 2. Pflicht: **Betrag, Empfänger, IBAN, Zweck**. Das Datum steht schon auf
    heute.
+   * Betrag z. B. `49,90` oder `1.234,50` (auch `49.90` geht). Unklare
+     Eingaben lehnt die App ab, statt zu raten.
 3. **Foto oder PDF** der Rechnung: *Datei wählen …* oder einfach in die App
    ziehen.
    * Erlaubt: PDF, JPG, PNG, HEIC (iPhone). Bis 25 MB je Datei.

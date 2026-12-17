@@ -14,7 +14,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
 (async () => {
   for (const x of fs.readdirSync(require('os').tmpdir())) if (/^lsv07kasse-test-verein-.*\.key$/.test(x)) fs.unlinkSync(path.join(require('os').tmpdir(), x));
   const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dt-'));
-  const t = new Tresor(dir); await t.einrichten('test-passwort-123', D.leer());
+  const t = new Tresor(dir); await t.einrichten('Rote-Rosen-duften-123', D.leer());
   const s = t.daten();
   const { verein } = bauen({ apps: [], abrechnungen: [] });
   zus(wirft(() => D.einrichten(s, 'VEREIN1:abc:123456'), /ungültig/), 'Falscher Prüfschlüssel abgelehnt');
@@ -91,6 +91,14 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
   const r2 = D.rechnungAnlegen(t, { betrag: '5', empfaenger: 'sporthaus', iban: 'DE02120300000000202051', zweck: 'Pfeife' });
   zus(r2.warnungen.some((w) => w.art === 'iban_geaendert'), 'Rechnung: bekannter Empfänger mit neuer IBAN gewarnt');
 
+  // Betrag eindeutig oder gar nicht
+  const bt = { '12.50': 12.5, '12,50': 12.5, '1.234,50': 1234.5, '1.234': 1234, '49,9': 49.9, '7': 7, ' 12,00 € ': 12 };
+  for (const [e, w] of Object.entries(bt)) zus(D.betragLesen(e) === w, `Betrag „${e}“ → ${w}`);
+  for (const e of ['12.5.0', '1,234.50', 'abc', '12,345', '-5', '']) zus(Number.isNaN(D.betragLesen(e)), `Betrag „${e}“ abgelehnt`);
+  const rp = D.rechnungAnlegen(t, { betrag: '12.50', empfaenger: 'Punkt GmbH', iban: 'DE89370400440532013000', zweck: 'Punkt als Komma' });
+  zus(rp.betrag === 12.5, 'Rechnung mit „12.50“ ergibt 12,50 € (nicht 1.250 €)');
+  zus(wirft(() => D.rechnungAnlegen(t, { betrag: '12.5.0', empfaenger: 'X', iban: 'DE89370400440532013000', zweck: 'x' }), /gültigen Betrag/), 'Rechnung mit unklarem Betrag abgelehnt');
+  D.stornieren(t, rp.id, 'Test aufräumen');
   // Zurücknehmen / Storno
   zus(wirft(() => D.zuruecknehmen(t, 'A1', ''), /Grund/), 'Zurücknehmen braucht Grund');
   D.zuruecknehmen(t, 'A1', 'Überweisung kam zurück');
@@ -99,23 +107,43 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
   zus(D.finde(s, 'A1').nummer === '2026-003', 'Neue Nummer, alte wird nicht wiederverwendet');
   zus(wirft(() => D.stornieren(t, 'A3', 'x'), /Grund/), 'Storno braucht Grund');
   D.stornieren(t, 'A3', 'Doppelt eingereicht');
-  zus(D.finde(s, 'A3').status === 'storniert' && s.vorgaenge.length === 6, 'Storniert, nicht gelöscht');
+  zus(D.finde(s, 'A3').status === 'storniert' && s.vorgaenge.length === 7, 'Storniert, nicht gelöscht');
 
+  // Ältere Datei nachträglich: setzt keine „fehlt“-Hinweise
+  const alt0 = bauen({ apps: [app], export_id: 'E0', abrechnungen: [abr('A5', 'Emil', 'DE02120300000000202051', 5)] }).datei;
+  r = D.importieren(s, alt0);
+  zus(D.finde(s, 'A2').fehlt_seit, 'Neuere Datei ohne A2: Hinweis gesetzt');
+  delete D.finde(s, 'A2').fehlt_seit;
+  s.importe.push({ export_id: 'ZUKUNFT', am: new Date().toISOString(), erstellt: '2999-01-01T00:00:00+00:00', anzahl: 0, neu: 0 });
+  r = D.importieren(s, bauen({ apps: [app], export_id: 'E9', abrechnungen: [abr('A6', 'Fritz', 'DE02120300000000202051', 6)] }).datei);
+  zus(!D.finde(s, 'A2').fehlt_seit, 'Ältere Datei als die neueste: kein „fehlt“-Hinweis');
+  s.importe.pop();
+  D.stornieren(t, 'A5', 'Test aufräumen'); D.stornieren(t, 'A6', 'Test aufräumen');
+  // Pseudonym statt E-Mail
+  const pa = abr('A7', 'Gerd', 'DE89370400440532013000', 7); delete pa.trainer.email; pa.trainer.person = 'a'.repeat(32);
+  const pb = abr('A8', 'Gerd Neu', 'DE02120300000000202051', 8); delete pb.trainer.email; pb.trainer.person = 'a'.repeat(32);
+  D.importieren(s, bauen({ apps: [app], export_id: 'E10', abrechnungen: [pa] }).datei); D.bezahlt(t, 'A7');
+  D.importieren(s, bauen({ apps: [app], export_id: 'E11', abrechnungen: [pb] }).datei);
+  zus(D.finde(s, 'A8').warnungen.some((w) => w.art === 'iban_geaendert'), 'IBAN-Wechsel über Pseudonym erkannt (auch bei anderem Namen)');
+  D.zuruecknehmen(t, 'A7', 'Test aufräumen'); D.stornieren(t, 'A7', 'Test aufräumen'); D.stornieren(t, 'A8', 'Test aufräumen');
   // Übersicht
   const u = D.uebersicht(s);
   zus(u.jahre.length === 1 && u.jahre[0].anzahl === 2 && Math.abs(u.jahre[0].summe - (87.6 + 1234)) < 0.001, 'Jahr 2026: 2 Zahlungen');
   zus(u.offen.map((x) => x.id).sort().join() === ['A2', 'A4', r2.id].sort().join(), 'Offen: A2, A4, Rechnung 2');
   zus(D.jahr(s, 2026).map((x) => x.nummer).join() === '2026-002,2026-003', 'Jahresliste nach Nummer');
-  zus(s.protokoll.length === 14 && s.protokoll.some((p) => /zurückgenommen/.test(p.was)), 'Protokoll vollständig (' + s.protokoll.length + ')');
+  zus(s.protokoll.length === 26 && s.protokoll.some((p) => /zurückgenommen/.test(p.was)), 'Protokoll vollständig (' + s.protokoll.length + ')');
 
   // Berichte
   const html = B.blatt(D.finde(s, 'A2'), 'LSV 07');
   zus(!html.includes('<b>Bau</b>') && html.includes('&lt;b&gt;Bau'), 'Blatt maskiert Namen');
   zus(html.includes("default-src 'none'"), 'Blatt lädt nichts nach');
+  const boese = { ...D.finde(s, 'A2'), abrechnung: { ...D.finde(s, 'A2').abrechnung, posten: { training: [], sonder: [], wettkampf: [{ datum: '2026-01-01', name: 'x', abschnitte: '<img src=x>', betrag: 1 }], km: [{ datum: '2026-01-01', beschreibung: 'y', km: '<b>1</b>', tage: '<i>2</i>', betrag: 1 }] } } };
+  const hb = B.blatt(boese, 'LSV 07');
+  zus(!/<img|<b>1|<i>2/.test(hb), 'Zahlenfelder im Blatt nie als HTML');
   const c = B.jahresCsv([{ ...D.finde(s, 'A1'), empfaenger: '=HYPERLINK("x")' }]);
   zus(c.includes(`"'=HYPERLINK(""x"")"`), 'CSV ohne Formel-Einschleusung');
-  t.speichern(); t.sperren(); await t.entsperren('test-passwort-123');
-  zus(t.daten().vorgaenge.length === 6, 'Nach Sperren/Entsperren alles da');
+  t.speichern(); t.sperren(); await t.entsperren('Rote-Rosen-duften-123');
+  zus(t.daten().vorgaenge.length === 11, 'Nach Sperren/Entsperren alles da');
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(`\n${ok} bestanden, ${f.length} fehlgeschlagen`); f.forEach((x) => console.log('✗ ' + x)); process.exitCode = f.length ? 1 : 0;
 })();

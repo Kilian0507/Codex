@@ -54,7 +54,7 @@ const NAME_OK = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 /**
  * @returns {Map<string,Buffer>}
  */
-function lesen(buf, { maxEintraege = 100000, maxGesamt = 4 * 1024 * 1024 * 1024 } = {}) {
+function lesen(buf, { maxEintraege = 100000, maxGesamt = 4 * 1024 * 1024 * 1024, nurGespeichert = false } = {}) {
   const fehler = (t) => { const e = new Error(t || 'Die Sicherungsdatei ist beschädigt.'); e.zip = true; return e; };
   let e = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) if (buf.readUInt32LE(i) === 0x06054b50) { e = i; break; }
@@ -77,7 +77,7 @@ function lesen(buf, { maxEintraege = 100000, maxGesamt = 4 * 1024 * 1024 * 1024 
     const d = buf.subarray(start, start + gr);
     let inhalt;
     if (methode === 0) inhalt = Buffer.from(d);
-    else if (methode === 8) { try { inhalt = zlib.inflateRawSync(d, { maxOutputLength: roh + 1 }); } catch (x) { throw fehler(); } }
+    else if (methode === 8 && !nurGespeichert) { try { inhalt = zlib.inflateRawSync(d, { maxOutputLength: roh + 1 }); } catch (x) { throw fehler(); } }
     else throw fehler();
     if (inhalt.length !== roh || crc32(inhalt) !== crc) throw fehler();
     aus.set(name, inhalt);

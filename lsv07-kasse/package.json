@@ -1,7 +1,7 @@
 {
   "name": "lsv07-kasse",
   "productName": "LSV07 Kasse",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Kassen-App des LSV07: Abrechnungen bezahlen, Belege abheften, Archiv nach Jahren. Offline und verschlüsselt.",
   "main": "src/main.js",
   "author": "LSV07",
@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@electron/fuses": "^1.8.0",
-    "electron": "33.2.1",
+    "electron": "45.8.1",
     "electron-builder": "25.1.8",
     "jsqr": "^1.4.0",
     "pngjs": "^7.0.0",

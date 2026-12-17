@@ -47,7 +47,7 @@ async function qrLesen(p) {
     const pw = p.locator('input[type=password]');
     await pw.nth(0).fill('kurz'); await pw.nth(1).fill('kurz'); await klick(p, 'Weiter');
     zus(/mindestens 10/.test(await p.locator('#hinweis').innerText()), 'Kurzes Passwort abgelehnt');
-    await pw.nth(0).fill('Kasse-Passwort-2026'); await pw.nth(1).fill('Kasse-Passwort-2026'); await klick(p, 'Weiter');
+    await pw.nth(0).fill('Fahrrad-Keller-2026'); await pw.nth(1).fill('Fahrrad-Keller-2026'); await klick(p, 'Weiter');
     await p.locator('textarea').fill(verein); await W(300);
     zus(/Fingerabdruck: [0-9A-F]{4} /.test(await p.locator('.karte').innerText()), 'Fingerabdruck des Prüfschlüssels angezeigt');
     await klick(p, 'Einrichten');
@@ -112,6 +112,8 @@ async function qrLesen(p) {
     const qt = await qrLesen(p);
     zus(qt && qt.startsWith('BCD\n002\n1\nSCT') && qt.includes('DE89370400440532013000') && qt.includes('EUR87.60') && qt.includes('Anna Muster'), 'QR in der App scannbar: ' + JSON.stringify(qt && qt.slice(0, 60)));
     zus(/Delfine/.test(await p.locator('.schublade').innerText()), 'Positionen sichtbar');
+    await p.locator('.qr .raster button').nth(1).click(); await W(300);
+    zus((await A.a.evaluate(({ clipboard }) => clipboard.readText())) === 'DE89370400440532013000', 'IBAN kopiert');
     await p.locator('.schublade').screenshot({ path: path.join(BASIS, 'detail.png') });
     await klick(p, 'Bezahlt'); await klick(p, 'Bezahlt'); await W(600);
     zus(/bezahlt .* 2026-001/.test(await p.locator('.schublade').innerText()), 'Bezahlt, Belegnummer');
@@ -163,6 +165,16 @@ async function qrLesen(p) {
     await p.locator('nav button', { hasText: 'Protokoll' }).click(); await W(600);
     zus(/bezahlt/.test(await p.locator('main').innerText()) && /eingelesen/.test(await p.locator('main').innerText()), 'Protokoll zeigt Vorgänge');
 
+    console.log('— Zweite Instanz —');
+    const ex3 = bauen({ apps: [appCode], export_id: 'X3', schluessel: 'e2e', abrechnungen: [abr('A5', 'Eva', 'DE02120300000000202051', 15)] }).datei;
+    const ex3p = path.join(BASIS, 'zweit.lsv07kasse'); fs.writeFileSync(ex3p, ex3);
+    const zweit = require('child_process').spawn(APP + '/node_modules/electron/dist/electron', ['--no-sandbox', APP, ex3p], { env, stdio: 'ignore' });
+    const ende2 = await new Promise((r) => { const u = setTimeout(() => r(null), 15000); zweit.on('exit', (c) => { clearTimeout(u); r(c); }); });
+    await W(1500);
+    zus(ende2 === 0, 'Zweite Instanz endet sofort');
+    zus(/1 neu/.test(await p.locator('.dialog').innerText().catch(() => '')), 'Ihre Datei landet in der laufenden App');
+    await klick(p, 'OK');
+
     console.log('— Sicherung + Sperre —');
     await p.locator('nav button', { hasText: 'Einstellungen' }).click(); await W(600);
     await klick(p, 'Sicherung erstellen'); await W(1000);
@@ -170,13 +182,14 @@ async function qrLesen(p) {
     zus(!!sich, 'Sicherung erstellt');
     await p.locator('nav button', { hasText: 'Sperren' }).click(); await W(600);
     zus(await p.locator('#pw').isVisible(), 'Gesperrt');
+    const ablage = await A.a.evaluate(({ clipboard }) => clipboard.readText()); zus(ablage === '', 'Sperren leert (war: ' + JSON.stringify(ablage) + ')  die kopierte IBAN aus der Zwischenablage');
     zus(A.a.windows().filter((w) => w.url().startsWith('beleg://')).length === 0, 'Sperren schließt PDF-Fenster');
     zus(!(await p.locator('body').innerText()).includes('Anna'), 'Gesperrt: keine Daten sichtbar');
     const gesperrt = await p.evaluate(() => window.kasse.uebersicht().then((r) => r.ok));
     zus(gesperrt === false, 'Gesperrt: Brücke liefert nichts');
     await p.locator('#pw').fill('falsch-falsch-1'); await klick(p, 'Öffnen'); await W(400);
     zus(/stimmt nicht/.test(await p.locator('#hinweis').innerText()), 'Falsches Passwort');
-    await p.locator('#pw').fill('Kasse-Passwort-2026'); await klick(p, 'Öffnen');
+    await p.locator('#pw').fill('Fahrrad-Keller-2026'); await klick(p, 'Öffnen');
     const entsp = await p.locator('.rahmen').waitFor({ timeout: 8000 }).then(() => true, () => false);
     if (!entsp) { await p.screenshot({ path: path.join(BASIS, 'entsperren.png') }); console.log('   Hinweis: ' + await p.locator('#hinweis').innerText()); }
     zus(entsp, 'Entsperrt');
@@ -206,7 +219,7 @@ async function qrLesen(p) {
     env.LSV07KASSE_DATEN = D2;
     A = await starten(); p = A.p;
     eingabe([[path.join(AUS, sich)]]); await klick(p, 'Sicherung wiederherstellen'); await W(1500);
-    await p.locator('#pw').fill('Kasse-Passwort-2026'); await klick(p, 'Öffnen'); await W(800);
+    await p.locator('#pw').fill('Fahrrad-Keller-2026'); await klick(p, 'Öffnen'); await W(800);
     zus(await p.locator('nav button', { hasText: jahr }).count() === 1, 'Sicherung: Archiv da');
     zus(!p.FEHLER.length, 'Keine Fehler ' + p.FEHLER.join(' | '));
     await A.a.close(); A = null;
