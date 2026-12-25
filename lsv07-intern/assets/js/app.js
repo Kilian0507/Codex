@@ -5529,7 +5529,26 @@ function loadAdmin(){
   // Rechte-Verwaltung sofort vorladen, damit beim Tab-Wechsel keine Wartezeit ist
   if(typeof loadRechte==='function')loadRechte();
   loadWkMailEmpfaenger();
+  loadMeldExportCfg();
 }
+
+/* ══ MELDUNGS-EXPORT: Vereinsdaten, Ansprechperson, „Mail an …“ (Admin) ══ */
+var MEXP_FELDER=['verein','kennzahl','lsv','lsv_kennziffer','nation','ap_name','ap_email','ap_telefon','ap_mobil','ap_strasse','ap_plz','ap_ort','mail_name','mail_email'];
+function loadMeldExportCfg(){
+  if(!$('#mexp-karte').length) return;
+  ajax('lsv07i_meld_export_cfg_get').done(function(r){
+    if(!r||!r.success) return;
+    $.each(MEXP_FELDER,function(i,k){ $('#mexp-'+k).val((r.data.cfg||{})[k]||''); });
+  });
+}
+$(document).on('click','#mexp-speichern',function(){
+  var d={}, $b=$(this).beschaeftigt('Speichern…');
+  $.each(MEXP_FELDER,function(i,k){ d[k]=$.trim($('#mexp-'+k).val()||''); });
+  ajax('lsv07i_meld_export_cfg_save',d).done(function(r){
+    if(!r||!r.success){ var m=(r&&r.data&&r.data.message)||'Fehler.'; if(r&&r.data&&r.data.feld) feldFehler(m,'#mexp-'+r.data.feld); else toast(m,'err'); return; }
+    toast(r.data.message||'Gespeichert.');
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei('Meldungs-Export speichern'); });
+});
 
 /* ══ WETTKÄMPFE: zusätzliche Mail-Empfänger (Admin) ══════════════ */
 function loadWkMailEmpfaenger(){
@@ -7362,6 +7381,12 @@ function meldListeLaden(){
       return;
     }
     meldListeRendern(r.data||[]);
+    // Link aus „Mail an …“ (#meldung-ID): diese Meldung gleich öffnen
+    if(Meld.sprung){
+      var ziel=$.grep(r.data||[],function(m){ return parseInt(m.id,10)===Meld.sprung; })[0];
+      Meld.sprung=0;
+      if(ziel){ Meld.kopf=ziel; meldLaden(); } else toast('Die verlinkte Meldung gibt es nicht (mehr) oder sie ist für dich nicht sichtbar.','err');
+    }
   }).fail(function(xhr){
     $('#meld-liste').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>');
   });
@@ -7436,7 +7461,7 @@ function meldLaden(vorgabe){
   meldSchritt('tab');
   $('#meld-tab-titel').text(meldTitel());
   $('#meld-tab-speichern').toggle(!!(Meld.basis&&Meld.basis.darf_edit));
-  $('#meld-tab-excel,#meld-tab-pdf').toggle(!!(Meld.basis&&Meld.basis.darf_export));
+  $('#meld-tab-export').toggle(!!(Meld.basis&&Meld.basis.darf_export));
   skel($('#meld-tab-inhalt'),'rows',6);
   var mann=parseInt(Meld.kopf.mannschaft_id,10)||0;
   var fehler=function(text){ $('#meld-tab-inhalt').html('<div class="i-notice i-notice-r">'+esc(text)+'</div>'); };
@@ -7466,6 +7491,8 @@ function meldLaden(vorgabe){
       });
     }
     meldVorbereiten();
+    // Gespeicherter Stand (für „erst speichern“ vor dem Export); ein Import ist noch nicht gespeichert
+    Meld.stand=vorgabe?'':meldStandKey();
     // Noch keine Liste und nichts gemeldet: gleich den Editor öffnen
     if(!Meld.liste.length&&!Meld.zeilen.length&&Meld.darfListe){ Meld.wklOffen=true; Meld.wklEntwurf=[meldWklLeer('1','1')]; }
     meldTabelle();
@@ -8098,6 +8125,8 @@ $('#meld-tab-speichern').on('click',function(){
   }).done(function(r){
     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
     toast((r.data&&r.data.message)||'Meldung gespeichert.');
+    Meld.stand=meldStandKey();
+    if(Meld.nachSpeichernExport){ Meld.nachSpeichernExport=false; meldExportPopup(); }
     // Gespeicherter Stand: Hinweise auf Doppeltes und Abweichendes sind erledigt
     Meld.hinweise={abweichend:[],doppelt:[],art:[],weg:{}};
     $('#meld-tab-inhalt .i-notice').remove();
@@ -8136,6 +8165,142 @@ $(document).on('click','.meld-del',function(){
     if(Meld.kopf&&parseInt(Meld.kopf.id,10)===id) Meld.kopf=null;
     meldListeLaden();
   }).fail(function(xhr){ toast(errMsg(xhr),'err'); $b.frei('Löschen'); });
+});
+
+/* ── Exportieren (9.37.0) ─────────────────────────────────────────
+   Ein Knopf, ein Popup mit allen Formaten. PDF, Excel und CSV entstehen
+   hier im Browser aus der Tabelle; DSV7, DSV8z, Lenex und die
+   DSV-Formulare 101/102 baut der Server aus dem GESPEICHERTEN Stand —
+   darum vorher speichern. Was nicht geht, steht ausgegraut mit Grund da. */
+
+function meldStandKey(){
+  return JSON.stringify($.map(Meld.zeilen||[],function(z){
+    return [[z.ist_staffel?1:0,z.schwimmer_id||0,String(z.abschnitt||''),String(z.wettkampf_nr||''),String(z.strecke||''),String(z.meldezeit||''),String(z.attest_bis||'')]];
+  }));
+}
+function meldExportZu(){ $('#meld-export-popup').remove(); }
+
+$('#meld-tab-export').on('click',function(){
+  if(!Meld.kopf) return;
+  if(!Meld.zeilen.length){ toast('Die Tabelle ist leer.','err'); return; }
+  if(Meld.stand!==meldStandKey()){
+    if(!(Meld.basis&&Meld.basis.darf_edit)){ toast('Die Tabelle wurde geändert, aber nicht gespeichert. Bitte neu laden.','err'); return; }
+    if(!confirm('Die Meldung hat ungespeicherte Änderungen.\n\nExportiert wird der gespeicherte Stand. Jetzt speichern und dann exportieren?')) return;
+    Meld.nachSpeichernExport=true;
+    $('#meld-tab-speichern').trigger('click');
+    setTimeout(function(){ Meld.nachSpeichernExport=false; },8000);
+    return;
+  }
+  meldExportPopup();
+});
+
+var MELD_FORMATE=[
+  {k:'pdf',     t:'PDF',          u:'Meldeliste zum Ausdrucken'},
+  {k:'xlsx',    t:'Excel',        u:'Tabelle (.xlsx)'},
+  {k:'csv',     t:'CSV',          u:'Tabelle, Semikolon, UTF-8'},
+  {k:'dsv7',    t:'DSV7',         u:'Vereinsmeldeliste DSV-Standard Format 7'},
+  {k:'dsv8z',   t:'DSV8z',        u:'Vereinsmeldeliste DSV-Standard Format 8, gepackt'},
+  {k:'form101', t:'DSV Form 101', u:'Meldebogen (Word, DSV-Original)'},
+  {k:'form102', t:'DSV Form 102', u:'Meldeliste (Word, DSV-Original)'},
+  {k:'lenex',   t:'Lenex',        u:'Lenex 3.0 (.lxf) für Meldeprogramme'}
+];
+
+function meldExportPopup(){
+  meldExportZu();
+  var $wurzel=$('#lsv07i-root'); if(!$wurzel.length) $wurzel=$('body');
+  $wurzel.append('<div id="meld-export-popup" class="i-ov open" style="z-index:100000"><div class="i-modal" style="max-width:520px">'
+    +'<div style="padding:16px"><div style="font-weight:600;margin-bottom:4px">Exportieren</div>'
+    +'<div class="i-muted" style="font-size:12px;margin-bottom:10px">'+esc(meldTitel())+'</div>'
+    +'<div id="meld-export-inhalt"></div>'
+    +'<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="i-btn i-btn-g" id="meld-export-zu">Schließen</button></div>'
+    +'</div></div></div>');
+  skel($('#meld-export-inhalt'),'rows',4);
+  ajax('lsv07i_meld_export_info',{id:Meld.kopf.id}).done(function(r){
+    if(!r||!r.success){ $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>'); return; }
+    var f=r.data.formate||{}, h='<div class="meld-export-liste">';
+    $.each(MELD_FORMATE,function(i,x){
+      var info=f[x.k]||{ok:true,gruende:[]};
+      h+='<div class="meld-export-z'+(info.ok?'':' aus')+'">'
+        +'<button type="button" class="i-btn '+(info.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="'+x.k+'"'+(info.ok?'':' disabled')+'>'+esc(x.t)+'</button>'
+        +'<div class="meld-export-txt"><div>'+esc(x.u)+'</div>'
+        +(info.ok?'':'<div class="meld-export-grund">'+$.map(info.gruende||[],esc).join('<br>')+'</div>')
+        +(info.ok&&info.hinweis?'<div class="meld-export-hinweis">'+esc(info.hinweis)+'</div>':'')
+        +'</div></div>';
+    });
+    var mail=f.mail||{ok:false,gruende:[]};
+    h+='<div class="meld-export-z'+(mail.ok?'':' aus')+'">'
+      +'<button type="button" class="i-btn '+(mail.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="mail"'+(mail.ok?'':' disabled')+'>'+esc(mail.ok?'Mail an '+mail.name:'Mail an …')+'</button>'
+      +'<div class="meld-export-txt"><div>Hinweis mit Link in den internen Bereich — ohne Anhänge</div>'
+      +(mail.ok?'':'<div class="meld-export-grund">'+$.map(mail.gruende||[],esc).join('<br>')+'</div>')+'</div></div>';
+    h+='</div>';
+    if((f.hinweise||[]).length) h+='<div class="i-notice" style="margin-top:10px;font-size:12px">'+$.map(f.hinweise,esc).join('<br>')+'</div>';
+    $('#meld-export-inhalt').html(h);
+  }).fail(function(xhr){ $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>'); });
+}
+
+$(document).on('click','#meld-export-zu',meldExportZu);
+$(document).on('click','#meld-export-popup',function(e){ if(e.target===this) meldExportZu(); });
+$(document).on('keydown',function(e){ if(e.key==='Escape'&&$('#meld-export-popup').length) meldExportZu(); });
+
+$(document).on('click','.meld-export-los',function(){
+  var f=$(this).data('f'), $b=$(this), text=$b.text();
+  if(f==='pdf'){ meldExportZu(); $('#meld-tab-pdf').trigger('click'); return; }
+  if(f==='xlsx'){ meldExportZu(); $('#meld-tab-excel').trigger('click'); return; }
+  if(f==='csv'){ meldExportZu(); meldCsv(); return; }
+  if(f==='mail'){
+    if(!confirm(text+'?\n\nEs geht nur ein Hinweis mit Link in den internen Bereich, keine Dateien.')) return;
+    $b.beschaeftigt('…');
+    ajax('lsv07i_meld_export_mail',{id:Meld.kopf.id,seite:location.href.split('#')[0]}).done(function(r){
+      if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+      toast(r.data.message); meldExportZu();
+    }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei(text); });
+    return;
+  }
+  $b.beschaeftigt('…');
+  ajax('lsv07i_meld_export',{id:Meld.kopf.id,format:f}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+    var bin=atob(r.data.daten), bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    var url=URL.createObjectURL(new Blob([bytes],{type:r.data.mime||'application/octet-stream'})), a=document.createElement('a');
+    a.href=url; a.download=r.data.dateiname; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); },1000);
+    toast(r.data.dateiname+' gespeichert.');
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei(text); });
+});
+
+/* CSV: dieselben Spalten wie die PDF-Liste (ohne Attest), Semikolon,
+   UTF-8 mit BOM (Excel erkennt so die Umlaute). Zellen, die mit = + - @
+   beginnen, bekommen ein ' davor — sonst rechnete eine Tabelle sie aus. */
+function meldCsv(){
+  meldOrdnen();
+  var strecken=(Meld.basis&&Meld.basis.strecken)||{};
+  var zelle=function(v){ var t=String(v==null?'':v); if(/^[=+\-@\t\r]/.test(t)) t="'"+t; return /[";\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t; };
+  var zeilen=[['Schwimmer/in','Jahrgang','Abschnitt','WettkampfNr.','Strecke','Meldezeit']];
+  $.each(Meld.zeilen,function(i,z){
+    zeilen.push(z.ist_staffel
+      ? ['Staffel','',z.abschnitt||'',z.wettkampf_nr||'',z.strecke?(strecken[z.strecke]||z.strecke):'','']
+      : [z.name||'',z.jahrgang||'',z.abschnitt||'',z.wettkampf_nr||'',z.strecke?(strecken[z.strecke]||z.strecke):'',z.meldezeit||'']);
+  });
+  var text='\ufeff'+$.map(zeilen,function(z){ return z.map(zelle).join(';'); }).join('\r\n')+'\r\n';
+  var url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'})), a=document.createElement('a');
+  a.href=url; a.download=meldDateiName('csv'); document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); },1000);
+  toast('Meldeliste als CSV exportiert ('+Meld.zeilen.length+' Starts).');
+}
+
+/* Link aus der Mail: #meldung-ID öffnet die Meldung nach dem Laden */
+$(function(){
+  var h=/^#meldung-(\d+)$/.exec(location.hash||'');
+  if(!h) return;
+  Meld.sprung=parseInt(h[1],10);
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  setTimeout(function(){
+    var $tab=$('.i-tab[data-panel="i-p-meld"]').first();
+    if(!$tab.length){ Meld.sprung=0; return; }
+    var sec=($tab.closest('.i-sec').attr('id')||'').replace(/^i-sec-/,'');
+    if(sec) lsvBereichZeigen(sec);
+    setTimeout(function(){ $tab.trigger('click'); },400);
+  },900);
 });
 
 /* ── Excel-Export ───────────────────────────────────────────────── */

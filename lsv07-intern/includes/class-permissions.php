@@ -329,7 +329,7 @@ class LSV07I_Permissions {
                     self::SCHWIMMEN_MELDUNG_READ   => 'Meldungen-Tab sehen und Meldelisten öffnen',
                     self::SCHWIMMEN_MELDUNG_EDIT   => 'Meldeliste anlegen und bearbeiten',
                     self::SCHWIMMEN_MELDUNG_DELETE => 'Meldeliste löschen',
-                    self::SCHWIMMEN_MELDUNG_EXPORT => 'Meldeliste als Excel exportieren',
+                    self::SCHWIMMEN_MELDUNG_EXPORT => 'Meldeliste exportieren (PDF, Excel, CSV, DSV7/8, DSV-Formulare, Lenex, Mail)',
                 ],
                 'Reflexion' => [
                     self::SCHWIMMEN_REFLEXION_READ => 'Reflexionsbögen sehen',

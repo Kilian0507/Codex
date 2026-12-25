@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.36.3
+ * Version:     9.37.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.36.3' );
+define( 'LSV07I_VERSION',  '9.37.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -62,6 +62,8 @@ require_once LSV07I_DIR . 'includes/class-wettkampf-dateien.php';
 require_once LSV07I_DIR . 'includes/class-ajax-wettkampf.php';
 require_once LSV07I_DIR . 'includes/class-wettkampf-oeffentlich.php';
 require_once LSV07I_DIR . 'includes/class-ajax-meldung.php';
+require_once LSV07I_DIR . 'includes/class-docx-formular.php';
+require_once LSV07I_DIR . 'includes/class-meldung-export.php';
 require_once LSV07I_DIR . 'includes/class-dsv7.php';
 require_once LSV07I_DIR . 'includes/class-ajax-mannschaftsbuch.php';
 require_once LSV07I_DIR . 'includes/class-ajax-attestverwaltung.php';
@@ -1174,6 +1176,7 @@ add_action( 'plugins_loaded', function () {
     LSV07I_Ajax_Wettkampf::init();
     LSV07I_Wettkampf_Oeffentlich::init();
     LSV07I_Ajax_Meldung::init();
+    LSV07I_Meldung_Export::init();
     LSV07I_Ajax_Mannschaftsbuch::init();
     LSV07I_Ajax_Attestverwaltung::init();
     LSV07I_Ajax_Akte::init();

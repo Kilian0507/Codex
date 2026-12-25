@@ -518,6 +518,8 @@ class LSV07I_Access {
                                           || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_MELDUNG_READ ) ); break;
             case 'sw_meld_edit':    $ok = self::is_admin()
                                           || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_MELDUNG_EDIT ) ); break;
+            case 'sw_meld_export':  $ok = self::is_admin()
+                                          || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_MELDUNG_EXPORT ) ); break;
             case 'sw_meld_delete':  $ok = self::is_admin()
                                           || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_MELDUNG_DELETE ) ); break;
             // Wettkampf-Freigabe: ausschliesslich per Recht, kein Rollen-Fallback —

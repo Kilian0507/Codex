@@ -1104,8 +1104,9 @@ window.lsv07iIsolate();
     <div style="display:flex;gap:6px;flex-wrap:wrap">
      <button id="meld-tab-zurueck" class="i-btn i-btn-g">Zurück</button>
      <button id="meld-tab-speichern" class="i-btn i-btn-p">Speichern</button>
-     <button id="meld-tab-excel" class="i-btn i-btn-g">Excel-Export</button>
-     <button id="meld-tab-pdf" class="i-btn i-btn-g">PDF-Export</button>
+     <button id="meld-tab-export" class="i-btn i-btn-g">Exportieren</button>
+     <button id="meld-tab-excel" class="i-btn i-btn-g" style="display:none" tabindex="-1" aria-hidden="true">Excel-Export</button>
+     <button id="meld-tab-pdf" class="i-btn i-btn-g" style="display:none" tabindex="-1" aria-hidden="true">PDF-Export</button>
     </div>
    </div>
    <div class="i-card-bd">
@@ -2186,6 +2187,35 @@ if($cT||$cV):
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px"><input type="checkbox" id="wk-mail-empf-prot" style="width:16px;height:16px;accent-color:#5b94ff"> Protokoll-Erinnerung (1 Tag nach Ende)</label>
       <button type="button" id="wk-mail-empf-add" class="i-btn i-btn-g">Hinzufügen / aktualisieren</button>
      </div>
+    </div>
+
+    <div style="margin-top:16px;padding-top:12px;border-top:1px solid #e2ecf5" id="mexp-karte">
+     <div style="font-size:12px;font-weight:700;color:#6b6e85;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Meldungs-Export (DSV7, DSV8z, Lenex, DSV-Formulare)</div>
+     <div class="i-muted" style="font-size:12px;margin-bottom:12px">Diese Angaben stehen in jeder Meldedatei und auf den DSV-Formularen 101/102. Pflicht für DSV-Dateien: Vereinsname, Vereins-ID, Landesverband, Ansprechperson mit E-Mail.</div>
+     <div class="mexp-raster">
+      <label class="mexp-feld"><span>Vereinsname</span><input type="text" id="mexp-verein" class="i-ctl" placeholder="z. B. LSV 07 e. V."></label>
+      <label class="mexp-feld"><span>Vereins-ID (Vereinskennzahl DSV)</span><input type="text" id="mexp-kennzahl" class="i-ctl" placeholder="4 Ziffern"><small class="i-muted">Steht im DSV-Vereinsportal; 0 nur für Vereine außerhalb des DSV.</small></label>
+      <label class="mexp-feld"><span>Landesschwimmverband (Kennzahl)</span><input type="text" id="mexp-lsv" class="i-ctl" placeholder="1–18"><small class="i-muted">Kennzahl des Landesverbands im DSV-Standard (0 Ausland, 99 Auswahl).</small></label>
+      <label class="mexp-feld"><span>LSV-Kennziffer (für Form 101/102)</span><input type="text" id="mexp-lsv_kennziffer" class="i-ctl" placeholder="wie vom Landesverband vergeben"></label>
+      <label class="mexp-feld"><span>Nation</span><input type="text" id="mexp-nation" class="i-ctl" placeholder="GER"></label>
+     </div>
+     <div style="font-size:12px;font-weight:700;margin:10px 0 6px">Ansprechperson für Meldungen</div>
+     <div class="mexp-raster">
+      <label class="mexp-feld"><span>Name, Vorname</span><input type="text" id="mexp-ap_name" class="i-ctl" placeholder=""></label>
+      <label class="mexp-feld"><span>E-Mail</span><input type="email" id="mexp-ap_email" class="i-ctl" placeholder=""></label>
+      <label class="mexp-feld"><span>Telefon</span><input type="text" id="mexp-ap_telefon" class="i-ctl" placeholder=""></label>
+      <label class="mexp-feld"><span>Mobil</span><input type="text" id="mexp-ap_mobil" class="i-ctl" placeholder=""></label>
+      <label class="mexp-feld"><span>Straße</span><input type="text" id="mexp-ap_strasse" class="i-ctl" placeholder=""></label>
+      <label class="mexp-feld"><span>PLZ</span><input type="text" id="mexp-ap_plz" class="i-ctl" placeholder=""></label>
+      <label class="mexp-feld"><span>Ort</span><input type="text" id="mexp-ap_ort" class="i-ctl" placeholder=""></label>
+     </div>
+     <div style="font-size:12px;font-weight:700;margin:10px 0 6px">„Mail an …“ im Export-Fenster</div>
+     <div class="i-muted" style="font-size:12px;margin-bottom:6px">Empfänger bekommt nur einen Hinweis mit Link in den internen Bereich (keine Dateien, kein Anhang). Zum Öffnen braucht er dort ein Konto mit Rechten für Meldungen.</div>
+     <div class="mexp-raster">
+      <label class="mexp-feld"><span>Name (erscheint auf dem Knopf)</span><input type="text" id="mexp-mail_name" class="i-ctl" placeholder=""></label>
+      <label class="mexp-feld"><span>E-Mail</span><input type="email" id="mexp-mail_email" class="i-ctl" placeholder=""></label>
+     </div>
+     <button type="button" id="mexp-speichern" class="i-btn i-btn-p" style="margin-top:10px">Meldungs-Export speichern</button>
     </div>
    </div>
   </div>

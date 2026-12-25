@@ -615,6 +615,8 @@ class LSV07I_Ajax_Wettkampf {
         if ( ! $r['ok'] ) wp_send_json_error( [ 'message' => 'Die Datei lässt sich nicht übernehmen: ' . implode( ' ', $r['fehler'] ) ] );
         $n = LSV07I_Ajax_Meldung::wkl_aus_dsv7( $wettkampf_id, $r['daten']['wettkaempfe'] );
         if ( $n === false ) wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die Wettkampfliste konnte nicht gespeichert werden.' ) ] );
+        // 9.37.0: Eckdaten der Ausschreibung für den Meldeexport (DSV7/DSV8/Lenex)
+        LSV07I_Meldung_Export::ausschreibung_merken( $wettkampf_id, $r['daten'] );
         LSV07I_Log::write( 'wettkampf.dsv7', [
             'bereich' => 'Schwimmen', 'ziel_typ' => 'wettkampf', 'ziel_id' => $wettkampf_id, 'ziel_name' => $wk['name'],
             'details' => $n . ' Wettkämpfe aus DSV-Ausschreibung (Format ' . (int) ( $r['daten']['format'] ?? 0 ) . ')',

@@ -282,6 +282,20 @@ class LSV07I_Ajax_Meldung {
         ), ARRAY_A );
     }
 
+    /**
+     * 9.37.0 für den Export: Kopf einer Meldung, nur wenn der Nutzer die
+     * Mannschaft sehen darf; sonst null. Legt fehlende Spalten an.
+     */
+    public static function export_kopf( $meldung_id ) {
+        self::tabellen_sicherstellen();
+        $kopf = self::kopf_laden( $meldung_id );
+        if ( ! $kopf || ! self::darf_mannschaft( $kopf['mannschaft_id'] ) ) return null;
+        return $kopf;
+    }
+
+    /** Normalisierte Wettkampfnummer (für den Export). */
+    public static function nr_schluessel( $nr ) { return self::nr_norm( $nr ); }
+
     // ═══════════════════════════════════════════════════════════════════════
     //  Endpunkte
     // ═══════════════════════════════════════════════════════════════════════
@@ -837,6 +851,10 @@ class LSV07I_Ajax_Meldung {
                 $wpdb->query( "ALTER TABLE {$p}lsv07i_wettkampf_wk ADD COLUMN art CHAR(1) NOT NULL DEFAULT '' AFTER nr,
                                ADD COLUMN wertungen TEXT NULL AFTER jg_bis, ADD COLUMN pflicht TEXT NULL AFTER wertungen" );
             }
+            // 9.37.0: vollständige DSV-Definition je Wettkampf (für den Meldeexport)
+            if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_wettkampf_wk LIKE 'dsv'" ) ) {
+                $wpdb->query( "ALTER TABLE {$p}lsv07i_wettkampf_wk ADD COLUMN dsv TEXT NULL AFTER pflicht" );
+            }
             return;
         }
         $wpdb->query( "CREATE TABLE IF NOT EXISTS {$p}lsv07i_wettkampf_wk (
@@ -852,6 +870,7 @@ class LSV07I_Ajax_Meldung {
             jg_bis        SMALLINT UNSIGNED NOT NULL DEFAULT 0,
             wertungen     TEXT NULL,
             pflicht       TEXT NULL,
+            dsv           TEXT NULL,
             sortierung    SMALLINT UNSIGNED NOT NULL DEFAULT 0,
             quelle        VARCHAR(10) NOT NULL DEFAULT 'hand',
             geaendert_von BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -935,6 +954,7 @@ class LSV07I_Ajax_Meldung {
                 'jg_von' => (int) $w['jg_von'], 'jg_bis' => (int) $w['jg_bis'],
                 'wertungen' => $w['wertungen'] ? wp_json_encode( $w['wertungen'] ) : null,
                 'pflicht' => $w['pflicht'] ? wp_json_encode( $w['pflicht'] ) : null,
+                'dsv' => ! empty( $w['dsv'] ) ? wp_json_encode( $w['dsv'] ) : null,
                 'sortierung' => ++$z, 'quelle' => 'dsv7',
                 'geaendert_von' => get_current_user_id(), 'geaendert_am' => current_time( 'mysql' ),
             ] );
@@ -1030,7 +1050,7 @@ class LSV07I_Ajax_Meldung {
 
         $alt = [];
         foreach ( (array) $wpdb->get_results( $wpdb->prepare(
-            "SELECT nr, art, abschnitt, strecke, ist_staffel, geschlecht, jg_von, jg_bis, wertungen, pflicht, quelle
+            "SELECT nr, art, abschnitt, strecke, ist_staffel, geschlecht, jg_von, jg_bis, wertungen, pflicht, dsv, quelle
                FROM {$p}lsv07i_wettkampf_wk WHERE wettkampf_id = %d", $wk ), ARRAY_A ) as $a ) $alt[ self::nr_norm( $a['nr'] ) ] = $a;
 
         $out = []; $nrs = []; $z = 0;
@@ -1071,7 +1091,7 @@ class LSV07I_Ajax_Meldung {
             if ( $a && $a['quelle'] === 'dsv7' && $a['nr'] === $nr && $a['abschnitt'] === $row['abschnitt'] && $a['strecke'] === $strecke
                  && (int) $a['ist_staffel'] === $row['ist_staffel'] && $a['geschlecht'] === $g
                  && (int) $a['jg_von'] === $jg['jg_von'] && (int) $a['jg_bis'] === $jg['jg_bis'] ) {
-                $row['art'] = $a['art']; $row['wertungen'] = $a['wertungen']; $row['pflicht'] = $a['pflicht']; $row['quelle'] = 'dsv7';
+                $row['art'] = $a['art']; $row['wertungen'] = $a['wertungen']; $row['pflicht'] = $a['pflicht']; $row['dsv'] = $a['dsv'] ?? null; $row['quelle'] = 'dsv7';
             }
             $out[] = $row;
         }

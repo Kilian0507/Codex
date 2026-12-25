@@ -115,7 +115,9 @@ class LSV07I_Dsv7 {
                     if ( isset( $daten['abschnitte'][ (int) $anr ] ) ) { $hinweis( "Zeile $nr: Abschnitt $anr steht doppelt — der erste gilt." ); break; }
                     $relativ = strtoupper( $a[5] ?? '' ) === 'J';
                     $daten['abschnitte'][ (int) $anr ] = [ 'nr' => (int) $anr, 'datum' => $d,
-                        'beginn' => $relativ ? '' : ( self::uhrzeit( $a[4] ?? '' ) ?: '' ) ];
+                        'beginn' => $relativ ? '' : ( self::uhrzeit( $a[4] ?? '' ) ?: '' ),
+                        // für den Meldeexport (DSV/Lenex): Uhrzeit wie in der Datei, auch relativ
+                        'anfang' => self::uhrzeit( $a[4] ?? '' ) ?: '', 'relativ' => $relativ ];
                     break;
 
                 case 'WETTKAMPF':
@@ -171,6 +173,7 @@ class LSV07I_Dsv7 {
             if ( ! isset( $daten['abschnitte'][ $w['abschnitt'] ] ) ) $hinweis( "Wettkampf {$w['nr']}: Abschnitt {$w['abschnitt']} ist nicht ausgeschrieben." );
 
             $wl = $wertung[ $key ] ?? null;
+            if ( isset( $w['dsv'] ) ) $w['dsv']['ak'] = ! empty( $ak[ $key ] );
             $w['wertungen'] = null;
             $w['jg_von'] = 0; $w['jg_bis'] = 0;
             if ( ! empty( $ak[ $key ] ) ) {
@@ -269,8 +272,13 @@ class LSV07I_Dsv7 {
         if ( in_array( $aus, self::NUR_F8_AUSUEBUNG, true ) && ( $format < 8 || $tech !== 'S' ) ) return 'Ausübung';
         if ( ! in_array( $g, $format >= 8 ? [ 'M', 'W', 'D', 'X' ] : [ 'M', 'W', 'X' ], true ) ) return 'Geschlecht';
         $anz = $anz === '' ? 1 : (int) $anz;
+        $qnr = trim( (string) ( $a[9] ?? '' ) ); $qart = strtoupper( trim( (string) ( $a[10] ?? '' ) ) );
+        if ( ! preg_match( '/^\d{1,3}$/', $qnr ) || ! in_array( $qart, self::ARTEN, true ) ) { $qnr = ''; $qart = ''; }
         return [ 'nr' => (string) (int) $nr, 'art' => $art, 'abschnitt' => (int) $abs, 'ist_staffel' => $anz > 1 ? 1 : 0,
-                 'strecke' => self::strecke( $anz, (int) $str, $tech, $aus ), 'geschlecht' => $g ];
+                 'strecke' => self::strecke( $anz, (int) $str, $tech, $aus ), 'geschlecht' => $g,
+                 // vollständige Definition für den Meldeexport (DSV7/DSV8/Lenex)
+                 'dsv' => [ 'nr' => (int) $nr, 'art' => $art, 'abschnitt' => (int) $abs, 'anz' => $anz, 'meter' => (int) $str,
+                            'tech' => $tech, 'aus' => $aus, 'g' => $g, 'qnr' => $qnr === '' ? '' : (string) (int) $qnr, 'qart' => $qart ] ];
     }
 
     /** Strecke im Format der Meldung: Kürzel, wo es eins gibt (50F), sonst Klartext. */
