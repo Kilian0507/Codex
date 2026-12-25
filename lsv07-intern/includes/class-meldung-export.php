@@ -123,17 +123,32 @@ class LSV07I_Meldung_Export {
     //  Daten einer Meldung sammeln
     // ═══════════════════════════════════════════════════════════════════
 
-    /** @return array|null */
-    public static function modell( $meldung_id ) {
+    /**
+     * @param bool $alle  9.38.0: alle gemeldeten Mannschaften dieses Wettkampfs
+     *                    (nur, wenn der Nutzer jede davon sehen darf)
+     * @return array|null
+     */
+    public static function modell( $meldung_id, $alle = false ) {
         $kopf = LSV07I_Ajax_Meldung::export_kopf( $meldung_id );
         if ( ! $kopf ) return null;
         self::meta_spalte();
         global $wpdb;
         $p = $wpdb->prefix;
         $meta = json_decode( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_meta FROM {$p}lsv07i_wettkampf WHERE id = %d", (int) $kopf['wettkampf_id'] ) ), true );
-        $starts = $wpdb->get_results( $wpdb->prepare(
-            "SELECT schwimmer_id, ist_staffel, schwimmer_name, jahrgang, abschnitt, wettkampf_nr, strecke, meldezeit
-               FROM {$p}lsv07i_meldung_start WHERE meldung_id = %d ORDER BY sortierung ASC, id ASC", (int) $kopf['id'] ), ARRAY_A ) ?: [];
+        $meld_ids = [ (int) $kopf['id'] ]; $mannschaften = [ (string) $kopf['mannschaft_name'] ];
+        if ( $alle ) {
+            $meld_ids = []; $mannschaften = [];
+            foreach ( (array) $wpdb->get_results( $wpdb->prepare(
+                "SELECT m.id, g.name FROM {$p}lsv07i_meldung m LEFT JOIN {$p}lsv07_gruppen g ON g.id = m.mannschaft_id
+                  WHERE m.wettkampf_id = %d ORDER BY g.sort_order ASC, g.name ASC, m.id ASC", (int) $kopf['wettkampf_id'] ), ARRAY_A ) as $mr ) {
+                if ( ! LSV07I_Ajax_Meldung::export_kopf( (int) $mr['id'] ) ) return null;   // eine Mannschaft nicht sichtbar → nicht „alle“
+                $meld_ids[] = (int) $mr['id']; $mannschaften[] = (string) $mr['name'];
+            }
+        }
+        $in_m = implode( ',', $meld_ids );
+        $starts = $wpdb->get_results(
+            "SELECT meldung_id, schwimmer_id, ist_staffel, schwimmer_name, jahrgang, abschnitt, wettkampf_nr, strecke, meldezeit
+               FROM {$p}lsv07i_meldung_start WHERE meldung_id IN ($in_m) ORDER BY FIELD(meldung_id, $in_m), sortierung ASC, id ASC", ARRAY_A ) ?: [];
         $wkl = [];
         foreach ( (array) $wpdb->get_results( $wpdb->prepare(
             "SELECT nr, art, abschnitt, strecke, ist_staffel, geschlecht, jg_von, jg_bis, wertungen, dsv, quelle
@@ -161,13 +176,33 @@ class LSV07I_Meldung_Export {
                 }
             }
         }
+        /* Meldezeit: die der Meldung; fehlt sie, die Bestzeit aus dem
+           internen Bereich (gleiche Bahnlänge, sonst die schnellste). */
+        $bz = LSV07I_Ajax_Meldung::bestzeiten( $ids );
+        $bahn = is_array( $meta ) ? (string) ( $meta['bahn'] ?? '' ) : '';
+        $aus_bz = 0; $doppelt = []; $schon = []; $je_wk = [];
         $schwimmer = []; $staffeln = [];
         foreach ( $starts as $s ) {
             $wk = $wkl[ LSV07I_Ajax_Meldung::nr_schluessel( $s['wettkampf_nr'] ) ] ?? null;
             $start = [ 'nr' => (string) $s['wettkampf_nr'], 'abschnitt' => (string) $s['abschnitt'], 'strecke' => (string) $s['strecke'],
-                       'zeit' => self::zeit_hs( $s['meldezeit'] ), 'zeit_roh' => (string) $s['meldezeit'], 'wk' => $wk ];
-            if ( (int) $s['ist_staffel'] === 1 ) { $staffeln[] = $start; continue; }
+                       'zeit' => self::zeit_hs( $s['meldezeit'] ), 'zeit_roh' => (string) $s['meldezeit'], 'wk' => $wk, 'aus_bz' => false ];
+            if ( (int) $s['ist_staffel'] === 1 ) {
+                $nr = LSV07I_Ajax_Meldung::nr_schluessel( $s['wettkampf_nr'] );
+                $je_wk[ $nr ] = ( $je_wk[ $nr ] ?? 0 ) + 1;
+                $start['mannschaft_nr'] = $je_wk[ $nr ];     // „1. Mannschaft“, „2. Mannschaft“ … je Wettkampf
+                $staffeln[] = $start;
+                continue;
+            }
             $sid = (int) $s['schwimmer_id'];
+            if ( ! $start['zeit'] && ! empty( $bz[ $sid ][ $start['strecke'] ] ) ) {
+                $je = $bz[ $sid ][ $start['strecke'] ];
+                $t = $je[ $bahn ] ?? null;
+                if ( $t === null ) { uasort( $je, fn( $a, $b ) => self::zeit_hs( $a ) <=> self::zeit_hs( $b ) ); $t = reset( $je ); }
+                if ( self::zeit_hs( $t ) ) { $start['zeit'] = self::zeit_hs( $t ); $start['aus_bz'] = true; $aus_bz++; }
+            }
+            $schluessel = $sid . '|' . LSV07I_Ajax_Meldung::nr_schluessel( $s['wettkampf_nr'] );
+            if ( isset( $schon[ $schluessel ] ) ) $doppelt[] = [ $sid, $s['wettkampf_nr'] ];
+            $schon[ $schluessel ] = true;
             if ( ! isset( $schwimmer[ $sid ] ) ) {
                 $r = $pers[ $sid ] ?? null;
                 $g = strtoupper( (string) ( $r['geschlecht'] ?? '' ) );
@@ -186,8 +221,24 @@ class LSV07I_Meldung_Export {
             }
             $schwimmer[ $sid ]['starts'][] = $start;
         }
+        if ( $alle ) $kopf['mannschaft_name'] = count( $mannschaften ) === 1 ? $mannschaften[0] : 'alle gemeldeten Mannschaften (' . count( $mannschaften ) . ')';
+        $jahr = is_array( $meta ) && ! empty( $meta['abschnitte'] ) ? (int) substr( min( array_column( $meta['abschnitte'], 'datum' ) ), 0, 4 ) : (int) substr( (string) $kopf['datum_von'], 0, 4 );
+        $namen = [];
+        foreach ( $schwimmer as $sw ) $namen[ $sw['id'] ] = $sw;
         return [ 'kopf' => $kopf, 'meta' => is_array( $meta ) ? $meta : null, 'schwimmer' => array_values( $schwimmer ), 'staffeln' => $staffeln,
-                 'anzahl' => count( $starts ), 'cfg' => self::cfg() ];
+                 'anzahl' => count( $starts ), 'cfg' => self::cfg(), 'jahr' => $jahr, 'alle' => (bool) $alle, 'mannschaften' => $mannschaften,
+                 'aus_bz' => $aus_bz, 'doppelt' => array_map( fn( $d ) => self::name( $namen[ $d[0] ] ) . ' (Wettkampf ' . $d[1] . ')', $doppelt ) ];
+    }
+
+    /**
+     * Altersklasse aus dem Geburtsjahr (DSV: Jahrgangsalter =
+     * Veranstaltungsjahr − Geburtsjahr). Ab 20 die Masters-Gruppen in
+     * Fünferschritten: AK 20, 25, 30 …
+     */
+    public static function ak( $jahrgang, $jahr ) {
+        $a = (int) $jahr - (int) $jahrgang;
+        if ( ! $jahrgang || $a < 0 || $a > 120 ) return '';
+        return (string) ( $a >= 20 ? intdiv( $a, 5 ) * 5 : $a );
     }
 
     /** „Nachname, Vorname“ wie im DSV üblich; sonst der gespeicherte Name. */
@@ -210,7 +261,7 @@ class LSV07I_Meldung_Export {
         if ( $c['lsv'] === '' ) $dsv_verein[] = 'Kennzahl des Landesschwimmverbands (Admin → Meldungs-Export)';
 
         $zip = class_exists( 'ZipArchive' );
-        $daten = []; $f8 = []; $lenex = []; $hinweise = [];
+        $daten = []; $f8 = []; $lenex = []; $hinweise = []; $gemeinsam = [];
         $meta = $m['meta'];
         if ( ! $meta ) {
             $daten[] = 'Die DSV-Ausschreibung ist nicht eingelesen (Wettkampf bearbeiten → DSV-Datei einlesen). Ohne sie fehlen Bahnlänge, Zeitmessung, Abschnittszeiten und die genaue Art jedes Wettkampfs.';
@@ -242,7 +293,9 @@ class LSV07I_Meldung_Export {
             if ( $s['geburtsdatum'] === '' ) $ohne_geb[] = $n;
             if ( $s['geschlecht'] === 'D' ) $divers[] = $n;
         }
-        if ( $ohne_g ) $daten[] = 'Geschlecht fehlt (Personenverwaltung): ' . implode( ', ', $ohne_g ) . '.';
+        if ( $ohne_g ) $gemeinsam[] = 'Geschlecht fehlt (in der Meldetabelle links beim Namen eintragen oder die Trainer auffordern): ' . implode( ', ', $ohne_g ) . '.';
+        if ( $m['doppelt'] ) $gemeinsam[] = 'Doppelt gemeldet: ' . implode( ', ', $m['doppelt'] ) . '.';
+        if ( $m['aus_bz'] ) $hinweise[] = $m['aus_bz'] . ' Meldezeit(en) fehlten in der Meldung und kommen aus den Bestzeiten.';
         if ( $ohne_jg ) $daten[] = 'Jahrgang fehlt: ' . implode( ', ', $ohne_jg ) . '.';
         if ( $ohne_geb ) $lenex[] = 'Geburtsdatum fehlt (Personenverwaltung), Lenex verlangt es: ' . implode( ', ', $ohne_geb ) . '.';
         if ( $divers ) $lenex[] = 'Lenex 3.0 kennt beim Schwimmer nur männlich/weiblich: ' . implode( ', ', $divers ) . '.';
@@ -258,11 +311,11 @@ class LSV07I_Meldung_Export {
         $dok = LSV07I_Docx_Formular::verfuegbar() ? [] : [ 'Dieser Server kann keine Word-Dateien schreiben (PHP „zip“/„dom“ fehlt).' ];
         $c = $m['cfg'];
         return [
-            'dsv7'    => $ok( array_merge( $dsv_verein, $daten, $f8 ) ) + [ 'hinweis' => $f7_hinweis ?? '' ],
-            'dsv8z'   => $ok( array_merge( $dsv_verein, $daten, $ohne_zip ) ),
-            'lenex'   => $ok( array_merge( $dsv_verein, $daten, $lenex, $ohne_zip ) ),
-            'form101' => $ok( array_merge( $verein, $dok ) ),
-            'form102' => $ok( array_merge( $verein, $dok ) ),
+            'dsv7'    => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $f8 ) ) + [ 'hinweis' => $f7_hinweis ?? '' ],
+            'dsv8z'   => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $ohne_zip ) ),
+            'lenex'   => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $lenex, $ohne_zip ) ),
+            'form101' => $ok( array_merge( $verein, $gemeinsam, $dok ) ),
+            'form102' => $ok( array_merge( $verein, $gemeinsam, $dok ) ),
             'mail'    => [ 'ok' => $c['mail_email'] !== '', 'gruende' => $c['mail_email'] === '' ? [ 'Kein Empfänger hinterlegt (Admin → Meldungs-Export).' ] : [], 'name' => $c['mail_name'] ],
             'hinweise' => $hinweise,
         ];
@@ -300,14 +353,17 @@ class LSV07I_Meldung_Export {
 
     private static function laden() {
         LSV07I_Access::check( 'sw_meld_export' );
-        $m = self::modell( absint( $_POST['id'] ?? 0 ) );
-        if ( ! $m ) wp_send_json_error( [ 'message' => 'Meldung nicht gefunden oder keine Berechtigung.' ], 403 );
+        $alle = sanitize_key( wp_unslash( $_POST['umfang'] ?? '' ) ) === 'alle';
+        $m = self::modell( absint( $_POST['id'] ?? 0 ), $alle );
+        if ( ! $m ) wp_send_json_error( [ 'message' => $alle ? 'Nicht alle gemeldeten Mannschaften sind für dich sichtbar — „alle Mannschaften“ geht nur mit Zugriff auf jede.' : 'Meldung nicht gefunden oder keine Berechtigung.' ], 403 );
         return $m;
     }
 
     public static function info() {
         $m = self::laden();
-        wp_send_json_success( [ 'formate' => self::pruefen( $m ), 'anzahl' => $m['anzahl'],
+        $a = $m['alle'] ? $m : self::modell( absint( $_POST['id'] ?? 0 ), true );
+        wp_send_json_success( [ 'formate' => self::pruefen( $m ), 'anzahl' => $m['anzahl'], 'umfang' => $m['alle'] ? 'alle' : 'eine',
+            'alle' => [ 'moeglich' => (bool) $a && count( $a['mannschaften'] ) > 1, 'mannschaften' => $a ? $a['mannschaften'] : [], 'anzahl' => $a ? $a['anzahl'] : 0 ],
             'ausschreibung' => $m['meta'] ? [ 'format' => $m['meta']['format'], 'eingelesen' => $m['meta']['eingelesen'] ?? '' ] : null ] );
     }
 
@@ -347,7 +403,7 @@ class LSV07I_Meldung_Export {
         $text = 'Hallo ' . $c['mail_name'] . ",\n\n"
             . ( $u && $u->display_name ? $u->display_name : 'Jemand' ) . ' hat die Meldung bereitgestellt:' . "\n\n"
             . 'Veranstaltung: ' . $m['kopf']['wettkampf_name'] . "\n"
-            . 'Mannschaft: ' . $m['kopf']['mannschaft_name'] . "\n"
+            . ( $m['alle'] ? 'Mannschaften: ' . implode( ', ', $m['mannschaften'] ) : 'Mannschaft: ' . $m['kopf']['mannschaft_name'] ) . "\n"
             . 'Starts: ' . $m['anzahl'] . "\n\n"
             . "Im internen Bereich öffnen und dort exportieren (PDF, Excel, CSV, DSV7, DSV8z, DSV-Form 101/102, Lenex):\n"
             . $seite . "\n\n"
@@ -393,17 +449,16 @@ class LSV07I_Meldung_Export {
         $vid = 0;
         foreach ( $m['schwimmer'] as $s ) {
             $vid++;
-            $el( 'PNMELDUNG', [ self::name( $s ), $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', $vid, $s['geschlecht'], $s['jahrgang'], '', '', '', '', '' ] );
+            $el( 'PNMELDUNG', [ self::name( $s ), $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', $vid, $s['geschlecht'], $s['jahrgang'], '', '', 'GER', '', '' ] );
             // ohne Meldezeit: leer (Norm: leer oder 00:00:00,00 heißt ohne Meldezeit)
             foreach ( $s['starts'] as $st ) $el( 'STARTPN', [ $vid, $st['wk']['dsv']['nr'], $st['zeit'] ? self::zeit_dsv( $st['zeit'] ) : '' ] );
         }
-        $sid = 0; $je_wk = [];
+        $sid = 0;
         foreach ( $m['staffeln'] as $st ) {
             $sid++;
             $d = $st['wk']['dsv'];
-            $je_wk[ $d['nr'] ] = ( $je_wk[ $d['nr'] ] ?? 0 ) + 1;
             [ $typ, $min, $max ] = self::staffel_klasse( $st['wk'] );
-            $el( 'STMELDUNG', [ $je_wk[ $d['nr'] ], $sid, $typ, $min, $max === null ? $min : $max, $c['verein'] . ( $je_wk[ $d['nr'] ] > 1 ? ' ' . $je_wk[ $d['nr'] ] : '' ) ] );
+            $el( 'STMELDUNG', [ $st['mannschaft_nr'], $sid, $typ, $min, $max === null ? $min : $max, $st['mannschaft_nr'] . '. Mannschaft' ] );
             $el( 'STARTST', [ $sid, $d['nr'], $st['zeit'] ? self::zeit_dsv( $st['zeit'] ) : '' ] );
         }
         $z[] = 'DATEIENDE';
@@ -484,18 +539,17 @@ class LSV07I_Meldung_Export {
             foreach ( $m['schwimmer'] as $s ) {
                 $aid++;
                 $a = $neu( 'ATHLETE', [ 'athleteid' => $aid, 'lastname' => $s['nachname'] ?: $s['name_roh'], 'firstname' => $s['vorname'],
-                    'gender' => $s['geschlecht'] === 'W' ? 'F' : 'M', 'birthdate' => $s['geburtsdatum'], 'license' => $s['dsv_id'] ], $ath );
+                    'gender' => $s['geschlecht'] === 'W' ? 'F' : 'M', 'birthdate' => $s['geburtsdatum'], 'license' => $s['dsv_id'], 'nation' => 'GER' ], $ath );
                 $en = $neu( 'ENTRIES', [], $a );
                 foreach ( $s['starts'] as $st ) $neu( 'ENTRY', [ 'eventid' => self::event_id( $st['wk']['dsv'] ), 'entrytime' => self::zeit_lenex( $st['zeit'] ) ], $en );
             }
         }
         if ( $m['staffeln'] ) {
-            $rel = $neu( 'RELAYS', [], $club ); $je_wk = [];
+            $rel = $neu( 'RELAYS', [], $club );
             foreach ( $m['staffeln'] as $st ) {
                 $d = $st['wk']['dsv'];
-                $je_wk[ $d['nr'] ] = ( $je_wk[ $d['nr'] ] ?? 0 ) + 1;
                 [ , $min, $max ] = self::staffel_klasse( $st['wk'] );
-                $r = $neu( 'RELAY', [ 'number' => $je_wk[ $d['nr'] ], 'gender' => [ 'M' => 'M', 'W' => 'F' ][ $d['g'] ] ?? 'X',
+                $r = $neu( 'RELAY', [ 'number' => $st['mannschaft_nr'], 'name' => $st['mannschaft_nr'] . '. Mannschaft', 'gender' => [ 'M' => 'M', 'W' => 'F' ][ $d['g'] ] ?? 'X',
                     'agemin' => $min ? $jahr - ( $max ?: $min ) : -1, 'agemax' => $min ? $jahr - $min : -1, 'agetotalmin' => -1, 'agetotalmax' => -1 ], $rel );
                 $neu( 'ENTRY', [ 'eventid' => self::event_id( $d ), 'entrytime' => self::zeit_lenex( $st['zeit'] ) ], $neu( 'ENTRIES', [], $r ) );
             }
@@ -544,20 +598,23 @@ class LSV07I_Meldung_Export {
         $zeitraum = self::datum_de( $k['datum_von'] ) . ( $k['datum_bis'] !== $k['datum_von'] ? ' – ' . self::datum_de( $k['datum_bis'] ) : '' );
         foreach ( [ $veranst . ', ' . ( ( $m['meta']['ort'] ?? '' ) ?: $k['ort'] ) . ', ' . $zeitraum, $c['verein'], $c['kennzahl'], $c['lsv_kennziffer'] ] as $i => $v ) $doc->text( $kopf[ $i ], $v );
 
-        // Zeilen: je Schwimmer eine laufende Nummer mit allen Starts darunter, dann die Staffeln
+        /* 9.38.0: jede Zeile ist ein Start und vollständig ausgefüllt, die
+           laufende Nummer steigt je Zeile (auch beim selben Namen).
+           Spalten: lfd. Nr | Name, Vorname | Nat. | DSV-ID | m/w | Jg. | AK | WK | Strecke | Meldezeit */
         $zeilen = []; $lfd = 0;
         foreach ( $m['schwimmer'] as $s ) {
-            $lfd++;
-            foreach ( $s['starts'] as $i => $st ) {
-                $zeilen[] = $i === 0
-                    ? [ $lfd, self::name( $s ), '', $s['dsv_id'], $s['geschlecht'], $s['jahrgang'] ?: '', '', $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ]
-                    : [ '', '', '', '', '', '', '', $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ];
+            foreach ( $s['starts'] as $st ) {
+                $zeilen[] = [ ++$lfd, self::name( $s ), 'GER', $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', $s['geschlecht'] ?: '–',
+                              $s['jahrgang'] ?: '–', self::ak( $s['jahrgang'], $m['jahr'] ) ?: '–', $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ?: 'NT' ];
             }
         }
         foreach ( $m['staffeln'] as $st ) {
-            $lfd++;
             $g = $st['wk']['geschlecht'] ?? '';
-            $zeilen[] = [ $lfd, trim( $c['verein'] . ' — ' . $k['mannschaft_name'] ), '', '', in_array( $g, [ 'M', 'W' ], true ) ? $g : '', '', '', $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ];
+            $kl = self::staffel_klasse( $st['wk'] ?? [] );
+            $jg = $kl && $kl[1] ? ( $kl[2] && $kl[2] !== $kl[1] ? $kl[1] . '–' . $kl[2] : (string) $kl[1] ) : 'offen';
+            $ak = $kl && $kl[1] ? ( $kl[2] && $kl[2] !== $kl[1] ? self::ak( $kl[2], $m['jahr'] ) . '–' . self::ak( $kl[1], $m['jahr'] ) : self::ak( $kl[1], $m['jahr'] ) ) : 'offen';
+            $zeilen[] = [ ++$lfd, $st['mannschaft_nr'] . '. Mannschaft', 'GER', '–', in_array( $g, [ 'M', 'W' ], true ) ? $g : 'X',
+                          $jg, $ak, $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ?: 'NT' ];
         }
         // Datenzeilen der Vorlage (je 10 Felder); fehlende werden angehängt
         $rows = array_values( array_filter( iterator_to_array( $doc->xp->query( 'w:tr', $tbl ) ),

@@ -3821,6 +3821,16 @@ function wkDsv7Vorschau(v){
       +zeile('liste','Wettkampfliste der Meldung',alt?alt+' Wettkämpfe':'',n+' Wettkämpfe',!alt,
         alt?'Ersetzt die vorhandene Liste. Gespeicherte Meldungen bleiben, wie sie sind.':'Wird nach dem Speichern übernommen.')
       +'</tbody></table>';
+    // 9.38.0: Angaben, die die Meldedateien (DSV7/DSV8/Lenex) brauchen
+    var BAHN_T={'16':'16 m','20':'20 m','25':'25 m (Kurzbahn)','33':'33 m','50':'50 m (Langbahn)','FW':'Freiwasser','X':'sonstige'};
+    var ZM_T={HANDZEIT:'Handzeit',AUTOMATISCH:'automatisch',HALBAUTOMATISCH:'halbautomatisch'};
+    var bahn=String(ve.bahn||'').toUpperCase(), zm=String(ve.zeitmessung||'').toUpperCase();
+    var abs=$.map($.isArray(d.abschnitte)?d.abschnitte:$.map(d.abschnitte||{},function(x){ return [x]; }),function(a){
+      return 'Abschn. '+a.nr+': '+de(a.datum)+(a.anfang?(a.relativ?' (relativ) ':' ')+a.anfang+' Uhr':' – Anfangszeit fehlt');
+    });
+    h+='<div class="i-notice dsv7-meta" style="font-size:12px"><strong>Für die Meldedateien</strong> (wird mit der Wettkampfliste übernommen): '
+      +'Bahnlänge '+esc(BAHN_T[bahn]||(bahn||'fehlt'))+' · Zeitmessung '+esc(ZM_T[zm]||(zm||'fehlt'))
+      +(abs.length?'<br>'+esc(abs.join(' · ')):'')+'</div>';
     h+='<details class="dsv7-wk"><summary>Wettkämpfe ansehen ('+n+')</summary><div class="i-twrap"><table class="i-tbl"><thead><tr>'
       +'<th>Nr.</th><th>Abschn.</th><th>Strecke</th><th>Geschl.</th><th>Jahrgänge</th><th>Pflichtzeit</th></tr></thead><tbody>';
     $.each(d.wettkaempfe||[],function(i,w){
@@ -7473,6 +7483,7 @@ function meldLaden(vorgabe){
     Meld.schwimmer=rk.data||[];
     Meld.liste=(rg.data&&rg.data.wettkampfliste)||[];
     Meld.darfListe=!!(rg.data&&rg.data.darf_liste);
+    Meld.bahn=(rg.data&&rg.data.bahn)||'';
     Meld.ohne=$.isArray(rg.data&&rg.data.kopf&&rg.data.kopf.ohne_wk)?rg.data.kopf.ohne_wk:[];
     Meld.aus={};
     $.each((rg.data&&rg.data.kopf&&rg.data.kopf.abschnitte_aus)||{},function(sid,l){ if($.isArray(l)&&l.length) Meld.aus[String(sid)]=$.map(l,String); });
@@ -7584,6 +7595,8 @@ function meldDsv7Abschnitte(){
 // Darf dieser Schwimmer in diesem Wettkampf starten? Geprüft wird nur,
 // was aus einer DSV7-Ausschreibung stammt — eine Hand-Liste ist Information.
 function meldDarf(s,sp){
+  // 9.38.0: ohne Geschlecht keine Meldung (DSV-Dateien und Formulare verlangen es)
+  if(s&&!s.extern&&!s.geschlecht) return {ok:false,grund:'Geschlecht fehlt — bitte links beim Namen eintragen'};
   if(!sp.dsv7) return {ok:true,warn:''};
   if(sp.abschnitt&&!meldStartetIn(s.id,sp.abschnitt)) return {ok:false,grund:'Startet nicht in Abschnitt '+sp.abschnitt};
   var w=[];
@@ -7775,7 +7788,7 @@ function meldTabelle(schonGelesen){
   var einzel=$.grep(sichtbar,function(i){ return !spalten[i].ist_staffel; });
   var staffel=$.grep(sichtbar,function(i){ return spalten[i].ist_staffel; });
 
-  var h=meldMeldeschlussHtml()+meldWklHtml()+meldHinweiseHtml();
+  var h=meldMeldeschlussHtml()+meldWklHtml()+meldHinweiseHtml()+meldGeschlechtHinweis(darfEdit);
   if(!spalten.length){ $('#meld-tab-inhalt').html(h); $('#meld-tab-inhalt .meld-wkl-nurwahl .meld-wkl-f').not('.meld-wkl-wir-cb').prop('disabled',true); meldSumme(); return; }
 
   h+='<div class="meld-filter">';
@@ -7822,14 +7835,16 @@ function meldTabelle(schonGelesen){
     h+='<tr data-sid="'+s.id+'"'+(s.extern?' class="meld-r-extern"':'')+'>'
       +'<th class="meld-r-name" scope="row"><div class="meld-r-n">'+esc(s.name||'')+'</div><div class="meld-r-jg">'
       +(s.jahrgang?'Jg. '+esc(String(s.jahrgang)):'Jg. unbekannt')
-      +(s.geschlecht==='W'?' · w':s.geschlecht==='M'?' · m':'')
+      +(s.geschlecht==='W'?' · w':s.geschlecht==='M'?' · m':s.geschlecht==='D'?' · d':'')
       +(s.extern?' · nicht mehr in der Mannschaft':'')
       +(s.dsv_id_fehlt?' · <span class="meld-r-warn" title="Ohne DSV-ID nimmt der Ausrichter die Meldung meist nicht an.">ohne DSV-ID</span>':'')+'</div>'
       +(absListe.length&&!s.extern?'<div class="meld-r-abs" role="group" aria-label="Abschnitte, in denen '+esc(s.name||'')+' startet">'+$.map(absListe,function(a){
           var an=meldStartetIn(s.id,a);
           return '<button type="button" class="meld-abs'+(an?' an':'')+'" data-sid="'+s.id+'" data-a="'+esc(a)+'" aria-pressed="'+(an?'true':'false')+'"'
             +' title="Abschnitt '+esc(a)+': '+(an?'startet':'startet nicht')+'"'+(darfEdit?'':' disabled')+'>'+esc(a)+'</button>';
-        }).join('')+'</div>':'')+'</th>'
+        }).join('')+'</div>':'')
+      +(!s.extern&&!s.geschlecht?'<div class="meld-r-g"><select class="i-ctl meld-g" data-sid="'+s.id+'" aria-label="Geschlecht von '+esc(s.name||'')+' eintragen"'+(darfEdit?'':' disabled')+' data-no-save>'
+        +'<option value="">Geschlecht fehlt …</option><option value="W">weiblich</option><option value="M">männlich</option><option value="D">divers</option></select></div>':'')+'</th>'
       +'<td class="meld-r-attest">'+(s.extern?'<span class="i-muted">–</span>'
         :'<input type="date" class="i-ctl meld-attest meld-r-att'+meldAttestKlasse(att,stichtag)+'" data-sid="'+s.id+'" value="'+esc(att)+'" title="'+esc(meldAttestHinweis(att,stichtag))+'" aria-label="Attest gültig bis, '+esc(s.name||'')+'"'+(darfEdit?'':' disabled')+' data-no-save>')+'</td>';
     $.each(einzel,function(_,i){ h+=meldZelleHtml(s,spalten[i],i,darfEdit); });
@@ -7882,6 +7897,51 @@ $(document).on('input','#meld-f-suche',function(){
   });
 });
 
+/* 9.38.0: Geschlecht fehlt → Hinweis, Eintragen direkt in der Tabelle,
+   Trainer der Mannschaft per Benachrichtigung auffordern. */
+function meldGeschlechtHinweis(darfEdit){
+  var ohne=$.grep(Meld.schwimmer||[],function(s){ return !s.geschlecht; });
+  if(!ohne.length) return '';
+  return '<div class="i-notice i-notice-a meld-g-hinweis" role="status"><strong>'+ohne.length+' Schwimmer/in'+(ohne.length===1?'':'nen')+' ohne Geschlecht</strong> — '
+    +'diese lassen sich erst melden, wenn es eingetragen ist (links beim Namen auswählen)'
+    +(darfEdit?' <button type="button" class="i-btn i-btn-g i-btn-sm" id="meld-g-auffordern">Trainer auffordern</button>':'')+'</div>';
+}
+$(document).on('change','.meld-g',function(){
+  var $s=$(this), sid=parseInt($s.data('sid'),10)||0, g=$s.val();
+  if(!g) return;
+  var s=meldSchwimmer(sid), name=s?s.name:'';
+  if(!window.confirm('Geschlecht für '+name+' auf „'+$s.find('option:selected').text()+'“ setzen? Ändern geht danach nur in der Personenverwaltung.')){ $s.val(''); return; }
+  $s.prop('disabled',true);
+  ajax('lsv07i_meld_geschlecht',{mannschaft_id:parseInt(Meld.kopf.mannschaft_id,10)||0, schwimmer_id:sid, geschlecht:g}).done(function(r){
+    if(r&&r.success){ if(s) s.geschlecht=r.data.geschlecht; toast('Geschlecht gespeichert.'); meldTabelle(); }
+    else { $s.prop('disabled',false).val(''); toast((r&&r.data&&r.data.message)||'Fehler.','err'); }
+  }).fail(function(){ $s.prop('disabled',false).val(''); toast('Verbindung fehlgeschlagen.','err'); });
+});
+$(document).on('click','#meld-g-auffordern',function(){
+  var $b=$(this);
+  if(!window.confirm('Die Trainer dieser Mannschaft bekommen eine Benachrichtigung mit den Namen der Schwimmer ohne Geschlecht. Senden?')) return;
+  $b.prop('disabled',true);
+  ajax('lsv07i_meld_geschlecht_aufforderung',{mannschaft_id:parseInt(Meld.kopf.mannschaft_id,10)||0}).done(function(r){
+    $b.prop('disabled',false);
+    toast((r&&r.data&&r.data.message)||(r&&r.success?'Gesendet.':'Fehler.'),r&&r.success?'':'err');
+  }).fail(function(){ $b.prop('disabled',false); toast('Verbindung fehlgeschlagen.','err'); });
+});
+/* Meldezeit vorschlagen: Bestzeit aus dem internen Bereich (gleiche
+   Bahnlänge wie die Ausschreibung, sonst die schnellste). */
+function meldBestzeit(s,strecke){
+  var b=s&&s.bestzeiten&&s.bestzeiten[strecke];
+  if(!b) return '';
+  if(Meld.bahn&&b[Meld.bahn]) return b[Meld.bahn];
+  var best='', hs=0;
+  $.each(b,function(k,t){ var x=meldZeitHs(t); if(x&&(!hs||x<hs)){ hs=x; best=t; } });
+  return best;
+}
+function meldZeitHs(t){
+  var m=String(t||'').match(/^(?:(\d{1,2}):)?(\d{1,2})[,.](\d{1,2})$/);
+  if(!m) return 0;
+  return ((parseInt(m[1]||'0',10)*60+parseInt(m[2],10))*100)+(m[3].length===1?parseInt(m[3],10)*10:parseInt(m[3],10));
+}
+
 function meldSchwimmer(sid){
   return $.grep(Meld.schwimmer||[],function(s){ return s.id===sid; })[0]||null;
 }
@@ -7893,7 +7953,7 @@ $(document).on('change','.meld-hk',function(){
   if(this.checked){
     if(!s||!meldDarf(s,sp).ok){ this.checked=false; return; }
     if(!meldStart(sid,c)) Meld.zeilen.push({schwimmer_id:sid, name:s.name, jahrgang:s.jahrgang,
-      abschnitt:sp.abschnitt, wettkampf_nr:sp.nr, strecke:sp.strecke, meldezeit:'', attest_bis:Meld.attest[sid]||'', c:c});
+      abschnitt:sp.abschnitt, wettkampf_nr:sp.nr, strecke:sp.strecke, meldezeit:meldBestzeit(s,sp.strecke), attest_bis:Meld.attest[sid]||'', c:c});
   } else {
     Meld.zeilen=$.grep(Meld.zeilen,function(z){ return !(!z.ist_staffel&&z.schwimmer_id===sid&&z.c===c); });
   }
@@ -8179,6 +8239,7 @@ function meldStandKey(){
   }));
 }
 function meldExportZu(){ $('#meld-export-popup').remove(); }
+var MELD_NUR_TABELLE={pdf:1,xlsx:1,csv:1};   // entstehen im Browser aus der offenen Tabelle
 
 $('#meld-tab-export').on('click',function(){
   if(!Meld.kopf) return;
@@ -8214,12 +8275,28 @@ function meldExportPopup(){
     +'<div id="meld-export-inhalt"></div>'
     +'<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="i-btn i-btn-g" id="meld-export-zu">Schließen</button></div>'
     +'</div></div></div>');
+  Meld.exportUmfang='eine'; meldExportInhalt('eine');
+}
+function meldExportInhalt(umfang){
   skel($('#meld-export-inhalt'),'rows',4);
-  ajax('lsv07i_meld_export_info',{id:Meld.kopf.id}).done(function(r){
-    if(!r||!r.success){ $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>'); return; }
-    var f=r.data.formate||{}, h='<div class="meld-export-liste">';
+  ajax('lsv07i_meld_export_info',{id:Meld.kopf.id,umfang:umfang}).done(function(r){
+    if(!r||!r.success){
+      if(umfang==='alle'){ Meld.exportUmfang='eine'; meldExportInhalt('eine'); toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+      $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>'); return;
+    }
+    Meld.exportUmfang=r.data.umfang;
+    var f=r.data.formate||{}, a=r.data.alle||{}, h='';
+    if(a.moeglich){
+      h+='<div class="meld-export-umfang" role="radiogroup" aria-label="Umfang">'
+        +'<label><input type="radio" name="meld-export-umfang" value="eine"'+(r.data.umfang==='eine'?' checked':'')+'> Diese Mannschaft</label>'
+        +'<label><input type="radio" name="meld-export-umfang" value="alle"'+(r.data.umfang==='alle'?' checked':'')+'> Alle gemeldeten Mannschaften ('+(a.mannschaften||[]).length+')</label>'
+        +(r.data.umfang==='alle'?'<div class="i-muted" style="font-size:12px">'+esc((a.mannschaften||[]).join(', '))+' — zusammen '+a.anzahl+' Starts</div>':'')
+        +'</div>';
+    }
+    h+='<div class="meld-export-liste">';
     $.each(MELD_FORMATE,function(i,x){
       var info=f[x.k]||{ok:true,gruende:[]};
+      if(r.data.umfang==='alle'&&MELD_NUR_TABELLE[x.k]) info={ok:false,gruende:['Nur für die offene Mannschaft — für alle Mannschaften DSV, Lenex oder Formular nehmen.']};
       h+='<div class="meld-export-z'+(info.ok?'':' aus')+'">'
         +'<button type="button" class="i-btn '+(info.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="'+x.k+'"'+(info.ok?'':' disabled')+'>'+esc(x.t)+'</button>'
         +'<div class="meld-export-txt"><div>'+esc(x.u)+'</div>'
@@ -8238,6 +8315,7 @@ function meldExportPopup(){
   }).fail(function(xhr){ $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>'); });
 }
 
+$(document).on('change','input[name="meld-export-umfang"]',function(){ meldExportInhalt($(this).val()); });
 $(document).on('click','#meld-export-zu',meldExportZu);
 $(document).on('click','#meld-export-popup',function(e){ if(e.target===this) meldExportZu(); });
 $(document).on('keydown',function(e){ if(e.key==='Escape'&&$('#meld-export-popup').length) meldExportZu(); });
@@ -8250,14 +8328,14 @@ $(document).on('click','.meld-export-los',function(){
   if(f==='mail'){
     if(!confirm(text+'?\n\nEs geht nur ein Hinweis mit Link in den internen Bereich, keine Dateien.')) return;
     $b.beschaeftigt('…');
-    ajax('lsv07i_meld_export_mail',{id:Meld.kopf.id,seite:location.href.split('#')[0]}).done(function(r){
+    ajax('lsv07i_meld_export_mail',{id:Meld.kopf.id,umfang:Meld.exportUmfang||'eine',seite:location.href.split('#')[0]}).done(function(r){
       if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
       toast(r.data.message); meldExportZu();
     }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei(text); });
     return;
   }
   $b.beschaeftigt('…');
-  ajax('lsv07i_meld_export',{id:Meld.kopf.id,format:f}).done(function(r){
+  ajax('lsv07i_meld_export',{id:Meld.kopf.id,format:f,umfang:Meld.exportUmfang||'eine'}).done(function(r){
     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
     var bin=atob(r.data.daten), bytes=new Uint8Array(bin.length);
     for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
@@ -8398,11 +8476,12 @@ function meldPdf(logo){
 
   // Spalten wie im Excel-Export, nur ohne "Attest bis".
   // Breiten im selben Verhaeltnis wie dort (28/10/11/14/22/12).
-  var cols=['Schwimmer/in','Jahrgang','Abschnitt','WettkampfNr.','Strecke','Meldezeit'];
-  var anteile=[28,10,11,14,22,12];
+  // 9.38.0: laufende Nummer je Zeile, jede Zelle gefüllt (– bzw. NT)
+  var cols=['Nr.','Schwimmer/in','Jahrgang','Abschnitt','WettkampfNr.','Strecke','Meldezeit'];
+  var anteile=[6,28,10,11,14,22,12];
   var summe=0; $.each(anteile,function(i,a){summe+=a;});
   var widths=$.map(anteile,function(a){ return innerW*a/summe; });
-  var rechts=[false,true,true,true,false,true];
+  var rechts=[true,false,true,true,true,false,true];
 
   // Zellen mit Rahmen zeichnen — wie in der Excel-Liste soll die Tabelle
   // sichtbare Linien haben, damit die Spalten auf Papier klar getrennt sind.
@@ -8427,18 +8506,19 @@ function meldPdf(logo){
   function kopfzeile(){ zeile(cols,true,true); }
   kopfzeile();
 
+  var lfd=0, staffelNr={}, oder=function(v){ v=v==null?'':String(v); return v===''?'–':v; };
   $.each(Meld.zeilen,function(i,z){
     if(y>pageH-16){ doc.addPage(); y=16; kopfzeile(); }
-    zeile(z.ist_staffel
-      ? ['Staffel','',
-         z.abschnitt?String(z.abschnitt):'', z.wettkampf_nr?String(z.wettkampf_nr):'',
-         z.strecke||'','']
-      : [z.name||'',
-         z.jahrgang?String(z.jahrgang):'',
-         z.abschnitt?String(z.abschnitt):'',
-         z.wettkampf_nr?String(z.wettkampf_nr):'',
-         z.strecke?(strecken[z.strecke]||z.strecke):'',
-         z.meldezeit||''],
+    lfd++;
+    var nr=String(z.wettkampf_nr||'');
+    if(z.ist_staffel) staffelNr[nr]=(staffelNr[nr]||0)+1;
+    var zeit=z.ist_staffel?'':(z.meldezeit||meldBestzeit(meldSchwimmer(z.schwimmer_id),z.strecke));
+    zeile([String(lfd),
+         z.ist_staffel?staffelNr[nr]+'. Mannschaft':oder(z.name),
+         z.ist_staffel?'–':oder(z.jahrgang),
+         oder(z.abschnitt), oder(z.wettkampf_nr),
+         oder(z.strecke?(strecken[z.strecke]||z.strecke):''),
+         zeit||'NT'],
       false,false);
   });
 
@@ -17949,7 +18029,8 @@ function renderBenAdmin(liste){
       leserListe+='<div style="font-size:12px;padding:4px 0;border-bottom:1px solid #e2ecf5">'+esc(l.name||'?')+' <span class="i-muted">— '+pdfDe((l.gelesen_am||'').slice(0,10))+' '+esc((l.gelesen_am||'').slice(11,16))+'</span></div>';
     });
     h+='<div class="i-card" style="margin-bottom:10px">'
-      +'<div class="i-card-hd">'+esc(b.titel)+'<span class="i-muted" style="font-size:12px;font-weight:400"> · '+pdfDe((b.erstellt_am||'').slice(0,10))+'</span></div>'
+      +'<div class="i-card-hd">'+esc(b.titel)+'<span class="i-muted" style="font-size:12px;font-weight:400"> · '+pdfDe((b.erstellt_am||'').slice(0,10))
+      +' · '+(b.empfaenger_text?'nur an '+esc(b.empfaenger_text):'an alle')+'</span></div>'
       +'<div class="i-card-bd">'
       +'<div style="white-space:pre-wrap;font-size:13px;line-height:1.5;margin-bottom:10px">'+esc(b.text)+'</div>'
       +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">'
@@ -17964,6 +18045,15 @@ function renderBenAdmin(liste){
 
 $(document).on('click','.ben-leser-toggle',function(){
   $(this).closest('.i-card-bd').find('.ben-leser-liste').toggle();
+});
+
+$('#ben-geschlecht').on('click',function(){
+  if(!confirm('Alle Trainer, in deren Mannschaft Schwimmer ohne Geschlecht sind, bekommen eine Benachrichtigung mit den Namen ihrer Schwimmer. Senden?')) return;
+  var $b=$(this).beschaeftigt('Wird gesendet…');
+  ajax('lsv07i_meld_geschlecht_aufforderung',{}).done(function(r){
+    toast((r&&r.data&&r.data.message)||(r&&r.success?'Gesendet.':'Fehler.'),r&&r.success?'':'err');
+    if(r&&r.success) loadBenAdmin();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei('Geschlecht abfragen'); });
 });
 
 $('#ben-neu').on('click',function(){

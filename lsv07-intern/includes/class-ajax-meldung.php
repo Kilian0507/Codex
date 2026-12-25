@@ -40,6 +40,8 @@ class LSV07I_Ajax_Meldung {
             'lsv07i_meld_wkl_get'     => 'wkl_get',
             'lsv07i_meld_wkl_save'    => 'wkl_save',
             'lsv07i_meld_auswahl_save'=> 'auswahl_save',
+            'lsv07i_meld_geschlecht'  => 'geschlecht_setzen',
+            'lsv07i_meld_geschlecht_aufforderung' => 'geschlecht_aufforderung',
         ];
         foreach ( $map as $action => $methode ) {
             add_action( 'wp_ajax_' . $action, [ __CLASS__, $methode ] );
@@ -415,6 +417,7 @@ class LSV07I_Ajax_Meldung {
             'kopf'           => $kopf,
             'starts'         => $starts ?: [],
             'wettkampfliste' => self::wkl_laden( (int) $kopf['wettkampf_id'] ),
+            'bahn'           => self::bahn( (int) $kopf['wettkampf_id'] ),
             'darf_liste'     => self::darf( LSV07I_Permissions::SCHWIMMEN_MELDUNG_EDIT ) && self::darf_wettkampf( (int) $kopf['wettkampf_id'] ),
         ] );
     }
@@ -675,6 +678,12 @@ class LSV07I_Ajax_Meldung {
 
             $sid = absint( $eintrag['schwimmer_id'] ?? 0 );
             if ( ! isset( $stamm[ $sid ] ) ) continue;   // fremder Schwimmer: überspringen
+            /* 9.38.0: Ohne Geschlecht keine Meldung (DSV-Datei und Formular
+               verlangen es). Eintragen geht in der Meldetabelle oder unter
+               Schwimmer; die Trainer lassen sich dazu auffordern. */
+            if ( ( $gesch[ $sid ] ?? '' ) === '' ) {
+                $fehler( 'Für ' . $stamm[ $sid ]['name'] . ' ist kein Geschlecht hinterlegt — bitte zuerst eintragen (in der Meldetabelle links beim Namen).' );
+            }
 
             /* Geprüft wird nur, was aus einer DSV7-Ausschreibung stammt. Eine
                von Hand angelegte Liste ist Information, keine Regel. */
@@ -808,6 +817,7 @@ class LSV07I_Ajax_Meldung {
         $kader = (array) LSV07I_DB::get_schwimmer( $mannschaft_id );
         $ids   = array_map( fn( $s ) => (int) $s['id'], $kader );
         $gesch = self::geschlechter( $ids );
+        $bz    = self::bestzeiten( $ids );
         global $wpdb;
         $mit_id = $ids ? array_map( 'intval', (array) $wpdb->get_col(
             "SELECT id FROM {$wpdb->prefix}mv_swimmers WHERE TRIM(dsv_id) <> '' AND id IN (" . implode( ',', $ids ) . ")" ) ) : [];
@@ -823,6 +833,8 @@ class LSV07I_Ajax_Meldung {
                 'jahrgang'   => self::jahrgang( $s['birth_date'] ),
                 // Vorbelegung für die Meldetabelle — dort einzeln änderbar
                 'attest_bis' => self::datum_pruefen( $s['attest_expires'] ?? '' ),
+                // 9.38.0: beste Zeit je Strecke und Bahn (für die Meldezeit)
+                'bestzeiten' => (object) ( $bz[ (int) $s['id'] ] ?? [] ),
             ];
         }
 
@@ -995,6 +1007,118 @@ class LSV07I_Ajax_Meldung {
             "SELECT mannschaft_id FROM {$wpdb->prefix}lsv07i_wettkampf_mannschaft WHERE wettkampf_id = %d", (int) $wettkampf_id ) ) );
         if ( ! $zug ) return ! empty( $erlaubt );
         return (bool) array_intersect( $zug, $erlaubt );
+    }
+
+    /**
+     * 9.38.0: Beste Zeit je Schwimmer, Strecke und Bahn aus den Bestzeiten:
+     * [ sid => [ '100B' => [ '25' => '1:02,45', '50' => … , '' => … ] ] ]
+     * ('' = Bahn unbekannt). Die Meldetabelle nimmt die der Bahnlänge des
+     * Wettkampfs, sonst die schnellste.
+     */
+    public static function bestzeiten( array $ids ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $ids = array_values( array_filter( array_map( 'intval', $ids ) ) );
+        if ( ! $ids || ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $p . 'lsv07i_bestzeiten' ) ) ) ) return [];
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_bestzeiten LIKE 'swimmer_id'" ) ) return [];
+        $mit_bahn = (bool) $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_bestzeiten LIKE 'bahn'" );
+        $rows = $wpdb->get_results( "SELECT swimmer_id, strecke, " . ( $mit_bahn ? "COALESCE(bahn,'')" : "''" ) . " AS bahn, MIN(zeit_sek) AS sek
+              FROM {$p}lsv07i_bestzeiten WHERE zeit_sek > 0 AND swimmer_id IN (" . implode( ',', $ids ) . ")
+          GROUP BY swimmer_id, strecke, bahn", ARRAY_A );
+        $out = [];
+        foreach ( (array) $rows as $r ) {
+            $hs = (int) round( (float) $r['sek'] * 100 );
+            if ( $hs <= 0 ) continue;
+            $min = intdiv( $hs, 6000 ); $rest = $hs % 6000;
+            $t = ( $min ? $min . ':' . sprintf( '%02d', intdiv( $rest, 100 ) ) : (string) intdiv( $rest, 100 ) ) . ',' . sprintf( '%02d', $rest % 100 );
+            $out[ (int) $r['swimmer_id'] ][ (string) $r['strecke'] ][ (string) $r['bahn'] ] = $t;
+        }
+        return $out;
+    }
+
+    /** Bahnlänge aus der eingelesenen DSV-Ausschreibung ('' wenn unbekannt). */
+    private static function bahn( $wettkampf_id ) {
+        global $wpdb;
+        $t = $wpdb->prefix . 'lsv07i_wettkampf';
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'dsv_meta'" ) ) return '';
+        $m = json_decode( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_meta FROM $t WHERE id = %d", (int) $wettkampf_id ) ), true );
+        return is_array( $m ) ? (string) ( $m['bahn'] ?? '' ) : '';
+    }
+
+    /**
+     * 9.38.0: Geschlecht eines Schwimmers aus der Meldetabelle eintragen —
+     * nur, solange keins hinterlegt ist (ändern bleibt der
+     * Personenverwaltung vorbehalten), nur für Schwimmer der eigenen
+     * Mannschaft.
+     */
+    public static function geschlecht_setzen() {
+        LSV07I_Access::check( 'sw_meld_edit' );
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $mid = absint( $_POST['mannschaft_id'] ?? 0 );
+        $sid = absint( $_POST['schwimmer_id'] ?? 0 );
+        $g   = strtoupper( sanitize_key( wp_unslash( $_POST['geschlecht'] ?? '' ) ) );
+        if ( ! in_array( $g, [ 'M', 'W', 'D' ], true ) ) wp_send_json_error( [ 'message' => 'Bitte männlich, weiblich oder divers wählen.' ] );
+        if ( ! $mid || ! self::darf_mannschaft( $mid ) ) wp_send_json_error( [ 'message' => 'Für diese Mannschaft fehlt die Berechtigung.' ], 403 );
+        $kader = array_map( fn( $s ) => (int) $s['id'], (array) LSV07I_DB::get_schwimmer( $mid ) );
+        if ( ! in_array( $sid, $kader, true ) ) wp_send_json_error( [ 'message' => 'Dieser Schwimmer gehört nicht zur Mannschaft.' ], 403 );
+        $pers = $wpdb->get_row( $wpdb->prepare( "SELECT id, vorname, nachname, geschlecht FROM {$p}lsv07i_personen WHERE legacy_swimmer_id = %d LIMIT 1", $sid ), ARRAY_A );
+        if ( ! $pers ) wp_send_json_error( [ 'message' => 'Der Schwimmer steht nicht in der Personenverwaltung — bitte dort anlegen lassen.' ] );
+        if ( in_array( strtoupper( (string) $pers['geschlecht'] ), [ 'M', 'W', 'D' ], true ) ) wp_send_json_error( [ 'message' => 'Das Geschlecht ist schon hinterlegt. Ändern geht in der Personenverwaltung.' ] );
+        $wpdb->update( $p . 'lsv07i_personen', [ 'geschlecht' => $g ], [ 'id' => (int) $pers['id'] ] );
+        LSV07I_Log::write( 'person.geschlecht', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'person', 'ziel_id' => (int) $pers['id'],
+            'ziel_name' => trim( $pers['vorname'] . ' ' . $pers['nachname'] ), 'details' => 'Geschlecht aus der Meldetabelle eingetragen' ] );
+        wp_send_json_success( [ 'geschlecht' => $g, 'message' => 'Gespeichert.' ] );
+    }
+
+    /**
+     * 9.38.0: Trainer auffordern, fehlende Geschlechter einzutragen — als
+     * Benachrichtigung nur an die Trainer der jeweiligen Mannschaft (sie
+     * sehen nur die Namen ihrer eigenen Schwimmer). Mit mannschaft_id für
+     * eine Mannschaft (wer dort melden darf), ohne für alle (Admin,
+     * Schwimmwart).
+     */
+    public static function geschlecht_aufforderung() {
+        LSV07I_Access::check( 'sw_meld_edit' );
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $mid = absint( $_POST['mannschaft_id'] ?? 0 );
+        if ( $mid ) {
+            if ( ! self::darf_mannschaft( $mid ) ) wp_send_json_error( [ 'message' => 'Für diese Mannschaft fehlt die Berechtigung.' ], 403 );
+            $mids = [ $mid ];
+        } else {
+            if ( ! ( LSV07I_Access::is_admin() || LSV07I_Access::is_schwimmwart() ) ) wp_send_json_error( [ 'message' => 'Nur Admin oder Schwimmwart können alle Trainer auffordern.' ], 403 );
+            $mids = array_map( 'intval', (array) $wpdb->get_col( "SELECT DISTINCT mannschaft_id FROM {$p}lsv07i_trainer_mannschaft" ) );
+        }
+        $gesendet = 0; $ohne_trainer = []; $schwimmer = 0;
+        foreach ( $mids as $m ) {
+            $kader = (array) LSV07I_DB::get_schwimmer( $m );
+            $gesch = self::geschlechter( array_map( fn( $s ) => (int) $s['id'], $kader ) );
+            $fehlt = array_values( array_filter( $kader, fn( $s ) => ( $gesch[ (int) $s['id'] ] ?? '' ) === '' ) );
+            if ( ! $fehlt ) continue;
+            $name = (string) $wpdb->get_var( $wpdb->prepare( "SELECT name FROM {$p}lsv07_gruppen WHERE id = %d", $m ) );
+            $uids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare(
+                "SELECT DISTINCT t.wp_user_id FROM {$p}lsv07i_trainer t JOIN {$p}lsv07i_trainer_mannschaft tm ON tm.trainer_id = t.id
+                  WHERE tm.mannschaft_id = %d AND t.aktiv = 1 AND t.wp_user_id > 0", $m ) ) );
+            if ( ! $uids ) { $ohne_trainer[] = $name; continue; }
+            $namen = array_map( fn( $s ) => trim( $s['last_name'] . ', ' . $s['first_name'] ), $fehlt );
+            sort( $namen, SORT_NATURAL | SORT_FLAG_CASE );
+            $text = "Für die Wettkampfmeldung fehlt bei diesen Schwimmerinnen und Schwimmern der Mannschaft „{$name}“ das Geschlecht:
+
+• "
+                . implode( "
+• ", $namen )
+                . "
+
+Bitte eintragen: Schwimmen → Wettkämpfe → Meldungen → Meldung öffnen → links beim Namen (oder in der Personenverwaltung). "
+                . 'Ohne Geschlecht lässt sich niemand melden — DSV-Meldedatei und Meldeliste verlangen es.';
+            if ( LSV07I_Ajax_Benachrichtigung::anlegen( 'Bitte Geschlecht eintragen: ' . $name, $text, $uids, 'Trainer von ' . $name ) ) { $gesendet++; $schwimmer += count( $fehlt ); }
+        }
+        LSV07I_Log::write( 'meldung.geschlecht.aufforderung', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'mannschaft', 'ziel_id' => $mid,
+            'details' => $gesendet . ' Benachrichtigung(en), ' . $schwimmer . ' Schwimmer' ] );
+        if ( ! $gesendet && ! $ohne_trainer ) wp_send_json_success( [ 'gesendet' => 0, 'message' => 'Bei allen Schwimmern ist das Geschlecht schon hinterlegt.' ] );
+        wp_send_json_success( [ 'gesendet' => $gesendet, 'ohne_trainer' => $ohne_trainer,
+            'message' => $gesendet . ' Aufforderung(en) gesendet (' . $schwimmer . ' Schwimmer).' . ( $ohne_trainer ? ' Ohne Trainer mit Konto: ' . implode( ', ', $ohne_trainer ) . '.' : '' ) ] );
     }
 
     /** Geschlecht je Schwimmer (M, W, D oder leer = unbekannt) aus der Personenverwaltung. */

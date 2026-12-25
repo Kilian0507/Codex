@@ -29,7 +29,16 @@ class LSV07I_Ajax_Benachrichtigung {
     private static function tabellen_sicherstellen() {
         global $wpdb;
         $p = $wpdb->prefix;
-        if ( $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_benachrichtigung'" ) ) return;
+        static $fertig = false;
+        if ( $fertig ) return;
+        $fertig = true;
+        if ( $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_benachrichtigung'" ) ) {
+            // 9.38.0: Empfänger („,12,34,“ = nur diese Konten; NULL = alle)
+            if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_benachrichtigung LIKE 'empfaenger'" ) ) {
+                $wpdb->query( "ALTER TABLE {$p}lsv07i_benachrichtigung ADD COLUMN empfaenger TEXT NULL, ADD COLUMN empfaenger_text VARCHAR(200) NOT NULL DEFAULT ''" );
+            }
+            return;
+        }
 
         $wpdb->query( "CREATE TABLE IF NOT EXISTS {$p}lsv07i_benachrichtigung (
             id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -38,6 +47,8 @@ class LSV07I_Ajax_Benachrichtigung {
             ersteller_id   BIGINT UNSIGNED NOT NULL DEFAULT 0,
             ersteller_name VARCHAR(160) NOT NULL DEFAULT '',
             erstellt_am    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            empfaenger     TEXT NULL,
+            empfaenger_text VARCHAR(200) NOT NULL DEFAULT '',
             PRIMARY KEY (id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci" );
 
@@ -92,13 +103,40 @@ class LSV07I_Ajax_Benachrichtigung {
      * länger liegt, ist zuerst dran. An der Glocke steht die Liste
      * dagegen neueste zuerst (`liste()`) — dort sucht man das Letzte.
      */
+    /** SQL-Bedingung: Benachrichtigung ist für dieses Konto bestimmt (alle oder namentlich). */
+    private static function fuer( $uid ) {
+        global $wpdb;
+        return $wpdb->prepare( '( empfaenger IS NULL OR empfaenger LIKE %s )', '%,' . (int) $uid . ',%' );
+    }
+
+    /**
+     * 9.38.0: Benachrichtigung an bestimmte Konten (z. B. die Trainer einer
+     * Mannschaft). Nur diese sehen sie — an der Glocke und im Popup.
+     * @param int[] $empfaenger WP-Benutzer-IDs (leer = keine Benachrichtigung)
+     * @return int ID oder 0
+     */
+    public static function anlegen( $titel, $text, array $empfaenger, $empfaenger_text = '' ) {
+        self::tabellen_sicherstellen();
+        $ids = array_values( array_unique( array_filter( array_map( 'intval', $empfaenger ), fn( $i ) => $i > 0 ) ) );
+        if ( ! $ids ) return 0;
+        global $wpdb;
+        $u = wp_get_current_user();
+        $wpdb->insert( $wpdb->prefix . 'lsv07i_benachrichtigung', [
+            'titel' => mb_substr( sanitize_text_field( $titel ), 0, 200 ), 'text' => sanitize_textarea_field( $text ),
+            'ersteller_id' => get_current_user_id(), 'ersteller_name' => $u ? $u->display_name : '',
+            'empfaenger' => ',' . implode( ',', $ids ) . ',', 'empfaenger_text' => mb_substr( sanitize_text_field( $empfaenger_text ), 0, 200 ),
+        ] );
+        return (int) $wpdb->insert_id;
+    }
+
     private static function ungelesene_rows( $uid ) {
         global $wpdb;
         $p = $wpdb->prefix;
+        $fuer = self::fuer( $uid );
         return $wpdb->get_results( $wpdb->prepare(
             "SELECT id, titel, text, ersteller_name, erstellt_am
                FROM {$p}lsv07i_benachrichtigung b
-              WHERE NOT EXISTS (
+              WHERE $fuer AND NOT EXISTS (
                   SELECT 1 FROM {$p}lsv07i_benachrichtigung_gelesen g
                    WHERE g.benachrichtigung_id = b.id AND g.user_id = %d
               )
@@ -144,9 +182,10 @@ class LSV07I_Ajax_Benachrichtigung {
         $p   = $wpdb->prefix;
         $uid = get_current_user_id();
 
+        $fuer = self::fuer( $uid );
         $rows = $wpdb->get_results(
             "SELECT id, titel, text, ersteller_name, erstellt_am
-               FROM {$p}lsv07i_benachrichtigung
+               FROM {$p}lsv07i_benachrichtigung WHERE $fuer
            ORDER BY erstellt_am DESC",
             ARRAY_A
         );
@@ -200,7 +239,7 @@ class LSV07I_Ajax_Benachrichtigung {
             $id = absint( $_POST['id'] ?? 0 );
             if ( ! $id ) wp_send_json_error( [ 'message' => 'Fehlende ID.' ] );
             $existiert = $wpdb->get_var( $wpdb->prepare(
-                "SELECT id FROM {$p}lsv07i_benachrichtigung WHERE id = %d", $id
+                "SELECT id FROM {$p}lsv07i_benachrichtigung WHERE id = %d AND " . self::fuer( $uid ), $id
             ) );
             if ( ! $existiert ) wp_send_json_error( [ 'message' => 'Benachrichtigung nicht gefunden.' ] );
             $ids = [ $id ];
@@ -240,7 +279,7 @@ class LSV07I_Ajax_Benachrichtigung {
         $p = $wpdb->prefix;
 
         $rows = $wpdb->get_results(
-            "SELECT id, titel, text, ersteller_name, erstellt_am
+            "SELECT id, titel, text, ersteller_name, erstellt_am, empfaenger_text
                FROM {$p}lsv07i_benachrichtigung
            ORDER BY erstellt_am DESC",
             ARRAY_A

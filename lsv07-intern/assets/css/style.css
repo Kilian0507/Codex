@@ -4924,3 +4924,10 @@ body.lsv-support-an #lsv07i-body{padding-bottom:72px}
 .mexp-feld{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}
 .mexp-feld small{font-weight:400}
 @media (max-width:600px){.meld-export-z{flex-direction:column}.meld-export-z .i-btn{width:100%}}
+/* 9.38.0 Meldungs-Export: Umfang, Geschlecht in der Meldetabelle */
+#lsv07i-root .meld-export-umfang{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-bottom:10px;padding:8px 10px;border:1px solid var(--i-line,#d6dde8);border-radius:8px}
+#lsv07i-root .meld-export-umfang label{display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
+#lsv07i-root .meld-export-umfang .i-muted{flex-basis:100%}
+#lsv07i-root .meld-r-g{margin-top:4px}
+#lsv07i-root .meld-r-g select{font-size:12px;padding:2px 4px;min-height:0;border-color:#d97706}
+#lsv07i-root .meld-g-hinweis .i-btn{margin-left:8px}

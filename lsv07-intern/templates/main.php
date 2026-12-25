@@ -2225,11 +2225,14 @@ if($cT||$cV):
  <div id="i-p-adm-ben" class="i-panel" style="display:none">
   <div class="i-card">
    <div class="i-card-hd">Benachrichtigungen
-    <button id="ben-neu" class="i-btn i-btn-p">+ Neue Benachrichtigung</button>
+    <span style="display:inline-flex;gap:6px;flex-wrap:wrap">
+     <button id="ben-geschlecht" class="i-btn i-btn-g" title="Benachrichtigung an die Trainer aller Mannschaften, deren Schwimmer noch kein Geschlecht haben">Geschlecht abfragen</button>
+     <button id="ben-neu" class="i-btn i-btn-p">+ Neue Benachrichtigung</button>
+    </span>
    </div>
    <div class="i-card-bd">
     <div class="i-notice" style="background:rgba(91,148,255,0.15);border-left:3px solid #5b94ff;padding:10px 14px;margin-bottom:14px;border-radius:4px;font-size:13px">
-     Erscheint für alle Nutzer über die Glocke oben rechts auf der Startseite. Unten sieht du je Benachrichtigung, wer sie bereits gelesen hat.
+     Erscheint über die Glocke oben rechts auf der Startseite — für alle Nutzer, oder (z. B. „Geschlecht abfragen“) nur für die genannten Empfänger. Unten siehst du je Benachrichtigung, wer sie bereits gelesen hat.
     </div>
     <div id="ben-adm-liste"><div class="i-laedt i-spin">Wird geladen…</div></div>
    </div>
