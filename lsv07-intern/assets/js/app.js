@@ -3483,6 +3483,7 @@ function wkOpenEdit(id){
       });
       wkRenderTage(w.tage);
       wkErweiterungenZeigen(w);
+      wkDsv7GespZeigen(w.dsv_datei);
       openModal('m-wkedit');
     });
   }else{
@@ -3741,13 +3742,44 @@ $(document).on('click','.mwke-tag-del',function(){$(this).closest('.mwke-tagrow'
    Formular; gespeichert wird wie immer mit „Speichern". Die
    Wettkampfliste der Meldung folgt danach aus derselben Datei (der Server
    liest sie dafür neu). Die Datei selbst wird nirgends abgelegt.        */
-var WKDSV7={datei:null,daten:null,anzahl:0};
+var WKDSV7={datei:null,daten:null,anzahl:0,gespeichert:false,liste:false};
 
 function wkDsv7Zuruecksetzen(){
-  WKDSV7={datei:null,daten:null,anzahl:0};
+  WKDSV7={datei:null,daten:null,anzahl:0,gespeichert:false,liste:false};
   $('#mwke-dsv7').val('');
+  $('#mwke-dsv7-gesp').empty();
   $('#mwke-dsv7-info').empty();
 }
+
+/* 9.38.1: gespeicherte DSV-Ausschreibung anzeigen, herunterladen, erneut einlesen */
+function wkDsv7GespZeigen(g){
+  var $b=$('#mwke-dsv7-gesp');
+  if(!g||!g.dateiname){ $b.empty(); return; }
+  $b.html('<div class="mwke-dsv7-gesp"><span>Gespeichert: <strong>'+esc(g.dateiname)+'</strong>'
+    +(g.format?' (Format '+g.format+')':'')+' · '+esc(de(String(g.gespeichert_am||'').slice(0,10)))+'</span>'
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm" id="mwke-dsv7-erneut">Erneut einlesen</button>'
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm" id="mwke-dsv7-laden">Herunterladen</button></div>');
+}
+$(document).on('click','#mwke-dsv7-erneut',function(){
+  var wid=parseInt($('#mwke-id').val(),10)||0; if(!wid) return;
+  var $b=$(this).beschaeftigt('…');
+  ajax('lsv07i_wk_dsv7_vorschau',{wettkampf_id:wid,gespeichert:'1'}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+    WKDSV7={datei:null,daten:r.data,anzahl:0,gespeichert:true,liste:false};
+    wkDsv7Vorschau(r.data);
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei('Erneut einlesen'); });
+});
+$(document).on('click','#mwke-dsv7-laden',function(){
+  var wid=parseInt($('#mwke-id').val(),10)||0; if(!wid) return;
+  ajax('lsv07i_wk_dsv7_datei',{wettkampf_id:wid}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+    var bin=atob(r.data.daten), bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    var url=URL.createObjectURL(new Blob([bytes],{type:r.data.mime})), a=document.createElement('a');
+    a.href=url; a.download=r.data.dateiname; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); },1000);
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); });
+});
 
 function wkDsv7Zeit(iso){ // 'YYYY-MM-DD HH:MM:SS' → 'YYYY-MM-DDTHH:MM'
   var m=String(iso||'').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
@@ -3771,6 +3803,7 @@ $(document).on('change','#mwke-dsv7',function(){
   var fd=new FormData();
   fd.append('action','lsv07i_wk_dsv7_vorschau'); fd.append('nonce',LSV07I.nonce);
   fd.append('wettkampf_id',parseInt($('#mwke-id').val(),10)||0); fd.append('datei',datei);
+  WKDSV7.gespeichert=false;
   $('#mwke-dsv7-info').html('<span class="i-muted">Wird gelesen…</span>');
   $.ajax({url:LSV07I.ajax_url,type:'POST',data:fd,processData:false,contentType:false,dataType:'json',timeout:30000})
    .done(function(r){
@@ -3852,25 +3885,29 @@ $(document).on('click','#dsv7-uebernehmen',function(){
   if(an('ort')){ $('#mwke-ort').val(d.veranstaltung.ort); teile.push('Ort'); }
   if(an('zeitraum')){ $('#mwke-von').val(d.datum_von); $('#mwke-bis').val(d.datum_bis); wkRenderTage(d.tage); teile.push('Tage'); }
   if(an('meldeschluss')){ $('#mwke-meldeschluss').val(wkDsv7Zeit(d.meldeschluss)); teile.push('Meldeschluss'); }
-  WKDSV7.anzahl=an('liste')?(d.wettkaempfe||[]).length:0;
-  if(!WKDSV7.anzahl) WKDSV7.datei=null;
+  // 9.38.1: Die Datei (und ihre Eckdaten) wird immer beim Wettkampf
+  // gespeichert — auch wenn die Wettkampfliste bleiben soll.
+  WKDSV7.liste=an('liste');
+  WKDSV7.anzahl=WKDSV7.liste?(d.wettkaempfe||[]).length:0;
   closeModal('m-dsv7',true);
   $('#mwke-dsv7-info').html('<div class="i-notice i-notice-g" style="margin-top:6px">'
     +(teile.length?esc(teile.join(', '))+' eingetragen. ':'')
-    +(WKDSV7.anzahl?'Die Wettkampfliste ('+WKDSV7.anzahl+' Wettkämpfe) wird beim Speichern übernommen. ':'')
-    +'Zum Übernehmen auf „Speichern" tippen.</div>');
+    +(WKDSV7.anzahl?'Die Wettkampfliste ('+WKDSV7.anzahl+' Wettkämpfe) wird beim Speichern übernommen. ':'Die Wettkampfliste bleibt, wie sie ist. ')
+    +'Die DSV-Datei wird mit Bahnlänge, Zeitmessung und Abschnitten beim Wettkampf gespeichert. Zum Übernehmen auf „Speichern" tippen.</div>');
 });
 
 // Nach dem Speichern: Wettkampfliste aus derselben Datei übernehmen
 function wkDsv7Nachreichen(wettkampfId){
-  if(!WKDSV7.datei||!WKDSV7.anzahl||!wettkampfId) return;
+  if(!(WKDSV7.datei||WKDSV7.gespeichert)||!WKDSV7.daten||!wettkampfId) return;
   var fd=new FormData();
   fd.append('action','lsv07i_wk_dsv7_uebernehmen'); fd.append('nonce',LSV07I.nonce);
-  fd.append('wettkampf_id',wettkampfId); fd.append('datei',WKDSV7.datei);
+  fd.append('wettkampf_id',wettkampfId); fd.append('liste',WKDSV7.liste?'1':'0');
+  if(WKDSV7.gespeichert) fd.append('gespeichert','1'); else fd.append('datei',WKDSV7.datei);
   $.ajax({url:LSV07I.ajax_url,type:'POST',data:fd,processData:false,contentType:false,dataType:'json',timeout:30000})
    .done(function(r){
      if(!r||!r.success){ toast('Wettkampf gespeichert, aber die Wettkampfliste nicht: '+((r&&r.data&&r.data.message)||'unbekannter Fehler'),'err'); return; }
      wkDsv7Zuruecksetzen();
+     wkDsv7GespZeigen(r.data.gespeichert);
      $('#mwke-dsv7-info').html('<div class="i-notice i-notice-g" style="margin-top:6px">'+esc(r.data.message||'Wettkampfliste übernommen.')+'</div>');
      toast(r.data.message||'Wettkampfliste übernommen.');
    })
@@ -8518,7 +8555,7 @@ function meldPdf(logo){
          z.ist_staffel?'–':oder(z.jahrgang),
          oder(z.abschnitt), oder(z.wettkampf_nr),
          oder(z.strecke?(strecken[z.strecke]||z.strecke):''),
-         zeit||'NT'],
+         zeit||'00:00:00,00'],
       false,false);
   });
 

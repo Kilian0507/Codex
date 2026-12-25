@@ -35,6 +35,7 @@ class LSV07I_Ajax_Wettkampf {
             'lsv07i_wk_delete'            => 'delete',
             'lsv07i_wk_dsv7_vorschau'     => 'dsv7_vorschau',
             'lsv07i_wk_dsv7_uebernehmen'  => 'dsv7_uebernehmen',
+            'lsv07i_wk_dsv7_datei'        => 'dsv7_gespeichert_laden',
             // Wettkampf-Anwesenheit
             'lsv07i_wk_anw_get'           => 'anw_get',
             'lsv07i_wk_anw_am'            => 'anw_am',
@@ -204,6 +205,7 @@ class LSV07I_Ajax_Wettkampf {
         unset( $d );
         $wk['dokumente'] = $dokumente;
         $wk['links']     = self::links_laden( $id );
+        $wk['dsv_datei'] = class_exists( 'LSV07I_Meldung_Export' ) ? LSV07I_Meldung_Export::gespeichert( $id ) : null;
 
         $wk['darf_approve'] = LSV07I_Access::is_admin()
             || ( class_exists( 'LSV07I_Permissions' )
@@ -522,6 +524,7 @@ class LSV07I_Ajax_Wettkampf {
         $wpdb->delete( $p . 'lsv07i_wettkampf_link',       [ 'wettkampf_id' => $id ], [ '%d' ] );
         $wpdb->delete( $p . 'lsv07i_wettkampf_erinnerung',  [ 'wettkampf_id' => $id ], [ '%d' ] );
         $wpdb->delete( $p . 'lsv07i_wettkampf_wk',         [ 'wettkampf_id' => $id ], [ '%d' ] );   // Wettkampfliste (9.17.0)
+        LSV07I_Meldung_Export::datei_loeschen( $id );                                                // DSV-Ausschreibung (9.38.1)
         $wpdb->delete( $p . 'lsv07i_wettkampf',            [ 'id'            => $id ], [ '%d' ] );
 
         wp_send_json_success();
@@ -549,7 +552,16 @@ class LSV07I_Ajax_Wettkampf {
     }
 
     /** Die hochgeladene DSV7-Datei lesen. Gespeichert wird sie nicht. */
-    private static function dsv7_datei() {
+    private static function dsv7_datei( $wettkampf_id = 0 ) {
+        // 9.38.1: statt neu hochzuladen die beim Wettkampf gespeicherte Ausschreibung nehmen
+        if ( ( $_POST['gespeichert'] ?? '' ) === '1' ) {
+            $text = $wettkampf_id ? LSV07I_Meldung_Export::gespeicherter_text( $wettkampf_id ) : null;
+            if ( $text === null ) wp_send_json_error( [ 'message' => 'Für diesen Wettkampf ist keine DSV-Ausschreibung gespeichert.' ] );
+            $r = LSV07I_Dsv7::lesen( $text );
+            $info = LSV07I_Meldung_Export::gespeichert( $wettkampf_id );
+            $r['text'] = $text; $r['dateiname'] = $info ? $info['dateiname'] : '';
+            return $r;
+        }
         $f = $_FILES['datei'] ?? null;
         if ( ! is_array( $f ) || ( $f['error'] ?? UPLOAD_ERR_NO_FILE ) !== UPLOAD_ERR_OK ) wp_send_json_error( [ 'message' => 'Keine Datei empfangen.' ] );
         $tmp = (string) ( $f['tmp_name'] ?? '' );
@@ -573,6 +585,9 @@ class LSV07I_Ajax_Wettkampf {
             $r['ok'] = false;
             $r['fehler'][] = 'Gepackt (.DSV8z) gibt es nur für Format 8 — die Datei darin hat Format ' . (int) $r['daten']['format'] . '.';
         }
+        $r['text'] = $roh;
+        $name = (string) ( $f['name'] ?? '' );
+        $r['dateiname'] = $gepackt ? preg_replace( '/z$/i', '', $name ) : $name;   // gespeichert wird die entpackte .DSV8
         return $r;
     }
 
@@ -585,7 +600,8 @@ class LSV07I_Ajax_Wettkampf {
         LSV07I_Access::check( 'intern' );
         $wettkampf_id = absint( $_POST['wettkampf_id'] ?? 0 );
         if ( $wettkampf_id ) self::check_wettkampf_zugriff( $wettkampf_id );
-        $r = self::dsv7_datei();
+        $r = self::dsv7_datei( $wettkampf_id );
+        unset( $r['text'] );
         $liste = 0;
         if ( $wettkampf_id ) {
             global $wpdb;
@@ -596,7 +612,8 @@ class LSV07I_Ajax_Wettkampf {
         }
         $bekannt = class_exists( 'LSV07I_Ajax_Bestzeiten' ) ? LSV07I_Ajax_Bestzeiten::STRECKEN : [];
         foreach ( $r['daten']['wettkaempfe'] ?? [] as $i => $w ) $r['daten']['wettkaempfe'][ $i ]['strecke_text'] = $bekannt[ $w['strecke'] ] ?? $w['strecke'];
-        wp_send_json_success( [ 'ok' => $r['ok'], 'fehler' => $r['fehler'], 'hinweise' => $r['hinweise'], 'daten' => $r['daten'], 'liste_jetzt' => $liste ] );
+        wp_send_json_success( [ 'ok' => $r['ok'], 'fehler' => $r['fehler'], 'hinweise' => $r['hinweise'], 'daten' => $r['daten'], 'liste_jetzt' => $liste,
+            'dateiname' => $r['dateiname'] ?? '' ] );
     }
 
     /**
@@ -611,17 +628,39 @@ class LSV07I_Ajax_Wettkampf {
         $wk = $wettkampf_id ? $wpdb->get_row( $wpdb->prepare( "SELECT id, name FROM {$wpdb->prefix}lsv07i_wettkampf WHERE id = %d", $wettkampf_id ), ARRAY_A ) : null;
         if ( ! $wk ) wp_send_json_error( [ 'message' => 'Wettkampf nicht gefunden.' ] );
         self::check_wettkampf_zugriff( $wettkampf_id );
-        $r = self::dsv7_datei();
+        $r = self::dsv7_datei( $wettkampf_id );
         if ( ! $r['ok'] ) wp_send_json_error( [ 'message' => 'Die Datei lässt sich nicht übernehmen: ' . implode( ' ', $r['fehler'] ) ] );
-        $n = LSV07I_Ajax_Meldung::wkl_aus_dsv7( $wettkampf_id, $r['daten']['wettkaempfe'] );
-        if ( $n === false ) wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die Wettkampfliste konnte nicht gespeichert werden.' ) ] );
-        // 9.37.0: Eckdaten der Ausschreibung für den Meldeexport (DSV7/DSV8/Lenex)
-        LSV07I_Meldung_Export::ausschreibung_merken( $wettkampf_id, $r['daten'] );
+        /* 9.38.1: liste=0 → die Wettkampfliste bleibt, gespeichert werden nur
+           die Datei und ihre Eckdaten (Bahn, Zeitmessung, Abschnitte); fehlende
+           DSV-Arten der vorhandenen Liste werden nachgetragen. */
+        $mit_liste = ( $_POST['liste'] ?? '1' ) !== '0';
+        $n = 0;
+        if ( $mit_liste ) {
+            $n = LSV07I_Ajax_Meldung::wkl_aus_dsv7( $wettkampf_id, $r['daten']['wettkaempfe'] );
+            if ( $n === false ) wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die Wettkampfliste konnte nicht gespeichert werden.' ) ] );
+        }
+        $fmt = (int) ( $r['daten']['format'] ?? 0 );
+        LSV07I_Meldung_Export::ausschreibung_merken( $wettkampf_id, $r['daten'], $r['text'] ?? null, $r['dateiname'] ?? '' );
         LSV07I_Log::write( 'wettkampf.dsv7', [
             'bereich' => 'Schwimmen', 'ziel_typ' => 'wettkampf', 'ziel_id' => $wettkampf_id, 'ziel_name' => $wk['name'],
-            'details' => $n . ' Wettkämpfe aus DSV-Ausschreibung (Format ' . (int) ( $r['daten']['format'] ?? 0 ) . ')',
+            'details' => ( $mit_liste ? $n . ' Wettkämpfe aus' : 'Eckdaten aus' ) . ' DSV-Ausschreibung (Format ' . $fmt . '), Datei gespeichert',
         ] );
-        wp_send_json_success( [ 'anzahl' => $n, 'message' => 'Wettkampfliste aus der DSV-Datei (DSV' . (int) ( $r['daten']['format'] ?? 0 ) . ') übernommen — ' . $n . ' Wettkämpfe.' ] );
+        wp_send_json_success( [ 'anzahl' => $n, 'gespeichert' => LSV07I_Meldung_Export::gespeichert( $wettkampf_id ),
+            'message' => $mit_liste
+                ? 'Wettkampfliste aus der DSV-Datei (DSV' . $fmt . ') übernommen — ' . $n . ' Wettkämpfe. Die Datei ist beim Wettkampf gespeichert.'
+                : 'DSV-Ausschreibung (DSV' . $fmt . ') beim Wettkampf gespeichert — Bahnlänge, Zeitmessung und Abschnitte stehen für die Meldedateien bereit.' ] );
+    }
+
+    /** 9.38.1: gespeicherte DSV-Ausschreibung herunterladen (Base64, wie der Meldeexport). */
+    public static function dsv7_gespeichert_laden() {
+        LSV07I_Access::check( 'intern' );
+        $wettkampf_id = absint( $_POST['wettkampf_id'] ?? 0 );
+        if ( ! $wettkampf_id ) wp_send_json_error( [ 'message' => 'Wettkampf fehlt.' ] );
+        self::check_wettkampf_zugriff( $wettkampf_id );
+        $text = LSV07I_Meldung_Export::gespeicherter_text( $wettkampf_id );
+        $info = LSV07I_Meldung_Export::gespeichert( $wettkampf_id );
+        if ( $text === null || ! $info ) wp_send_json_error( [ 'message' => 'Für diesen Wettkampf ist keine DSV-Ausschreibung gespeichert.' ] );
+        wp_send_json_success( [ 'dateiname' => $info['dateiname'], 'mime' => 'text/plain; charset=utf-8', 'daten' => base64_encode( $text ) ] );
     }
 
     private static function check_wettkampf_zugriff( $wettkampf_id ) {

@@ -3497,6 +3497,7 @@ if($cT||$cV):
    <label class="i-lbl" for="mwke-dsv7">DSV-Ausschreibung <span class="i-lbl-hint" style="display:inline">(optional, Datei .dsv7, .dsv8 oder gepackt .dsv8z — füllt die Felder und die Wettkampfliste der Meldung)</span></label>
    <?php /* Ohne accept: iPhone/iPad graut unbekannte Endungen wie .dsv8 sonst aus. Der Server prüft jede Datei. */ ?>
    <input type="file" id="mwke-dsv7" class="i-ctl" data-no-save>
+   <div id="mwke-dsv7-gesp"></div>
    <div id="mwke-dsv7-info"></div>
   </div>
   <label class="i-lbl">Name *</label>

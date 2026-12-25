@@ -104,8 +104,104 @@ class LSV07I_Meldung_Export {
         if ( ! $wpdb->get_results( "SHOW COLUMNS FROM $t LIKE 'dsv_meta'" ) ) $wpdb->query( "ALTER TABLE $t ADD COLUMN dsv_meta TEXT NULL" );
     }
 
-    public static function ausschreibung_merken( $wettkampf_id, array $daten ) {
+    /**
+     * 9.38.1: Die DSV-Ausschreibung selbst bleibt beim Wettkampf liegen
+     * (eigene Tabelle, damit Listen mit SELECT * nicht 1 MB mitschleppen).
+     * Gespeichert wird der entpackte Text der DSV7/DSV8-Datei.
+     */
+    private static function datei_tabelle() {
+        static $da = false;
+        if ( $da ) return;
+        $da = true;
+        global $wpdb;
+        $t = $wpdb->prefix . 'lsv07i_wettkampf_dsv';
+        $wpdb->query( "CREATE TABLE IF NOT EXISTS $t (
+            wettkampf_id    INT UNSIGNED NOT NULL,
+            dateiname       VARCHAR(200) NOT NULL DEFAULT '',
+            format          TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            inhalt          MEDIUMTEXT NOT NULL,
+            gespeichert_am  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            gespeichert_von BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (wettkampf_id)
+        ) " . $wpdb->get_charset_collate() );
+    }
+
+    /** Angaben zur gespeicherten Ausschreibung (ohne Inhalt) oder null. */
+    public static function gespeichert( $wettkampf_id ) {
+        self::datei_tabelle();
+        global $wpdb;
+        $r = $wpdb->get_row( $wpdb->prepare( "SELECT dateiname, format, gespeichert_am, LENGTH(inhalt) AS groesse FROM {$wpdb->prefix}lsv07i_wettkampf_dsv WHERE wettkampf_id = %d", (int) $wettkampf_id ), ARRAY_A );
+        return $r ? [ 'dateiname' => $r['dateiname'], 'format' => (int) $r['format'], 'gespeichert_am' => $r['gespeichert_am'], 'groesse' => (int) $r['groesse'] ] : null;
+    }
+
+    /** Text der gespeicherten Ausschreibung oder null. */
+    public static function gespeicherter_text( $wettkampf_id ) {
+        self::datei_tabelle();
+        global $wpdb;
+        $t = $wpdb->get_var( $wpdb->prepare( "SELECT inhalt FROM {$wpdb->prefix}lsv07i_wettkampf_dsv WHERE wettkampf_id = %d", (int) $wettkampf_id ) );
+        return $t === null ? null : (string) $t;
+    }
+
+    public static function datei_loeschen( $wettkampf_id ) {
+        self::datei_tabelle();
+        global $wpdb;
+        $wpdb->delete( $wpdb->prefix . 'lsv07i_wettkampf_dsv', [ 'wettkampf_id' => (int) $wettkampf_id ], [ '%d' ] );
+    }
+
+    /**
+     * Listen von vor 9.37.0 (oder von Hand gepflegte) kennen die genaue
+     * DSV-Art eines Wettkampfs nicht. Stimmen Nummer, Abschnitt und Strecke
+     * mit der Ausschreibung überein, wird sie nachgetragen. Geändertes
+     * bleibt unangetastet — es wird nichts geraten.
+     */
+    public static function dsv_nachtragen( $wettkampf_id, array $wettkaempfe ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_wettkampf_wk LIKE 'dsv'" ) ) return 0;
+        $aus = [];
+        foreach ( $wettkaempfe as $w ) if ( ! empty( $w['dsv'] ) ) $aus[ LSV07I_Ajax_Meldung::nr_schluessel( $w['nr'] ) ] = $w;
+        $n = 0;
+        foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, nr, abschnitt, strecke FROM {$p}lsv07i_wettkampf_wk WHERE wettkampf_id = %d AND ( dsv IS NULL OR dsv = '' )", (int) $wettkampf_id ), ARRAY_A ) as $row ) {
+            $w = $aus[ LSV07I_Ajax_Meldung::nr_schluessel( $row['nr'] ) ] ?? null;
+            if ( ! $w || (string) $w['abschnitt'] !== (string) $row['abschnitt'] || (string) $w['strecke'] !== (string) $row['strecke'] ) continue;
+            $n += (int) $wpdb->update( $p . 'lsv07i_wettkampf_wk', [ 'dsv' => wp_json_encode( $w['dsv'] ), 'quelle' => 'dsv7' ], [ 'id' => (int) $row['id'] ] );
+        }
+        return $n;
+    }
+
+    /**
+     * Fehlen Eckdaten oder DSV-Arten, aber die Ausschreibung liegt
+     * gespeichert vor: aus ihr ergänzen (z. B. nach einem Update).
+     */
+    private static function aus_gespeicherter_ergaenzen( $wettkampf_id, $meta_fehlt ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $fehlt_dsv = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$p}lsv07i_wettkampf_wk WHERE wettkampf_id = %d AND ( dsv IS NULL OR dsv = '' )", (int) $wettkampf_id ) );
+        if ( ! $meta_fehlt && ! $fehlt_dsv ) return false;
+        $text = self::gespeicherter_text( $wettkampf_id );
+        if ( $text === null ) return false;
+        $r = LSV07I_Dsv7::lesen( $text );
+        if ( ! $r['ok'] ) return false;
+        if ( $meta_fehlt ) self::ausschreibung_merken( $wettkampf_id, $r['daten'] );
+        elseif ( $fehlt_dsv ) self::dsv_nachtragen( $wettkampf_id, $r['daten']['wettkaempfe'] ?? [] );
+        return true;
+    }
+
+    /**
+     * @param string|null $text  Inhalt der DSV-Datei (entpackt) — wird gespeichert
+     */
+    public static function ausschreibung_merken( $wettkampf_id, array $daten, $text = null, $dateiname = '' ) {
         self::meta_spalte();
+        if ( $text !== null && $text !== '' ) {
+            self::datei_tabelle();
+            global $wpdb;
+            $wpdb->replace( $wpdb->prefix . 'lsv07i_wettkampf_dsv', [
+                'wettkampf_id' => (int) $wettkampf_id, 'dateiname' => self::zk( sanitize_file_name( (string) $dateiname ) ?: 'Ausschreibung.dsv', 200 ),
+                'format' => (int) ( $daten['format'] ?? 0 ), 'inhalt' => $text,
+                'gespeichert_am' => current_time( 'mysql' ), 'gespeichert_von' => get_current_user_id(),
+            ] );
+        }
+        self::dsv_nachtragen( $wettkampf_id, $daten['wettkaempfe'] ?? [] );
         $v = $daten['veranstaltung'] ?? [];
         $meta = [
             'format' => (int) ( $daten['format'] ?? 0 ),
@@ -135,6 +231,9 @@ class LSV07I_Meldung_Export {
         global $wpdb;
         $p = $wpdb->prefix;
         $meta = json_decode( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_meta FROM {$p}lsv07i_wettkampf WHERE id = %d", (int) $kopf['wettkampf_id'] ) ), true );
+        if ( self::aus_gespeicherter_ergaenzen( (int) $kopf['wettkampf_id'], ! is_array( $meta ) ) ) {
+            $meta = json_decode( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_meta FROM {$p}lsv07i_wettkampf WHERE id = %d", (int) $kopf['wettkampf_id'] ) ), true );
+        }
         $meld_ids = [ (int) $kopf['id'] ]; $mannschaften = [ (string) $kopf['mannschaft_name'] ];
         if ( $alle ) {
             $meld_ids = []; $mannschaften = [];
@@ -316,9 +415,17 @@ class LSV07I_Meldung_Export {
             'lenex'   => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $lenex, $ohne_zip ) ),
             'form101' => $ok( array_merge( $verein, $gemeinsam, $dok ) ),
             'form102' => $ok( array_merge( $verein, $gemeinsam, $dok ) ),
-            'mail'    => [ 'ok' => $c['mail_email'] !== '', 'gruende' => $c['mail_email'] === '' ? [ 'Kein Empfänger hinterlegt (Admin → Meldungs-Export).' ] : [], 'name' => $c['mail_name'] ],
+            'mail'    => self::mail_bereit( $c ),
             'hinweise' => $hinweise,
         ];
+    }
+
+    /** 9.38.1: Kann „Mail an …“ gehen? Gründe stehen vorher im Fenster, nicht erst nach dem Klick. */
+    private static function mail_bereit( array $c ) {
+        $g = [];
+        if ( $c['mail_email'] === '' || ! is_email( $c['mail_email'] ) ) $g[] = 'Kein Empfänger hinterlegt (Admin → Mails → Meldungs-Export).';
+        if ( (string) LSV07I_DB::get_config( 'mail_deaktiviert', '0' ) === '1' ) $g[] = 'Alle Mails sind abgeschaltet (Admin → Konfiguration → „Alle Mails komplett deaktivieren“).';
+        return [ 'ok' => ! $g, 'gruende' => $g, 'name' => $c['mail_name'] ];
     }
 
     private static function alle_starts( array $m ) {
@@ -393,7 +500,8 @@ class LSV07I_Meldung_Export {
     public static function mail() {
         $m = self::laden();
         $c = $m['cfg'];
-        if ( $c['mail_email'] === '' || ! is_email( $c['mail_email'] ) ) wp_send_json_error( [ 'message' => 'Kein Empfänger hinterlegt (Admin → Meldungs-Export).' ] );
+        $bereit = self::mail_bereit( $c );
+        if ( ! $bereit['ok'] ) wp_send_json_error( [ 'message' => implode( ' ', $bereit['gruende'] ) ] );
         if ( $m['anzahl'] === 0 ) wp_send_json_error( [ 'message' => 'Die Meldung hat noch keine gespeicherten Starts.' ] );
         $seite = esc_url_raw( wp_unslash( $_POST['seite'] ?? '' ) );
         $host = wp_parse_url( home_url(), PHP_URL_HOST );
@@ -408,8 +516,23 @@ class LSV07I_Meldung_Export {
             . "Im internen Bereich öffnen und dort exportieren (PDF, Excel, CSV, DSV7, DSV8z, DSV-Form 101/102, Lenex):\n"
             . $seite . "\n\n"
             . "Aus Datenschutzgründen hängen keine Dateien an dieser Mail. Zum Öffnen ist eine Anmeldung im internen Bereich nötig.\n";
+        /* 9.38.1: Warum wp_mail scheitert, sagt WordPress nur über
+           „wp_mail_failed“ — den Grund fangen, protokollieren und dem Admin
+           zeigen (andere sehen nur, dass es am Mailversand liegt). */
+        $grund = '';
+        $fang = function ( $e ) use ( &$grund ) { if ( is_wp_error( $e ) ) $grund = $e->get_error_message(); };
+        add_action( 'wp_mail_failed', $fang );
         $ok = LSV07I_Mail::send( $c['mail_email'], 'Meldung: ' . $m['kopf']['wettkampf_name'] . ' — ' . $m['kopf']['mannschaft_name'], $text );
-        if ( ! $ok ) wp_send_json_error( [ 'message' => 'Die Mail ließ sich nicht senden (Mails abgeschaltet oder Versand gestört).' ] );
+        remove_action( 'wp_mail_failed', $fang );
+        if ( ! $ok ) {
+            $grund = rtrim( self::zk( wp_strip_all_tags( $grund ), 300 ), ' .' );
+            LSV07I_Log::write( 'meldung.export.mail_fehler', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'meldung', 'ziel_id' => (int) $m['kopf']['id'],
+                'ziel_name' => $m['kopf']['wettkampf_name'], 'details' => $grund !== '' ? $grund : 'wp_mail gab false zurück' ] );
+            $admin = LSV07I_Access::is_admin();
+            wp_send_json_error( [ 'message' => 'Der Server konnte die Mail nicht verschicken'
+                . ( $admin && $grund !== '' ? ': ' . $grund : '' ) . '. '
+                . ( $admin ? 'Prüfen: Admin → Mails → „Testmail“. Kommt auch die nicht an, ist auf dem Server kein Mailversand eingerichtet (z. B. SMTP-Plugin).' : 'Bitte den Admin informieren.' ) ] );
+        }
         LSV07I_Log::write( 'meldung.export.mail', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'meldung', 'ziel_id' => (int) $m['kopf']['id'],
             'ziel_name' => $m['kopf']['wettkampf_name'] . ' — ' . $m['kopf']['mannschaft_name'], 'details' => 'Hinweis an ' . $c['mail_name'] ] );
         wp_send_json_success( [ 'message' => 'Hinweis an ' . $c['mail_name'] . ' gesendet.' ] );
@@ -451,7 +574,7 @@ class LSV07I_Meldung_Export {
             $vid++;
             $el( 'PNMELDUNG', [ self::name( $s ), $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', $vid, $s['geschlecht'], $s['jahrgang'], '', '', 'GER', '', '' ] );
             // ohne Meldezeit: leer (Norm: leer oder 00:00:00,00 heißt ohne Meldezeit)
-            foreach ( $s['starts'] as $st ) $el( 'STARTPN', [ $vid, $st['wk']['dsv']['nr'], $st['zeit'] ? self::zeit_dsv( $st['zeit'] ) : '' ] );
+            foreach ( $s['starts'] as $st ) $el( 'STARTPN', [ $vid, $st['wk']['dsv']['nr'], self::zeit_dsv( $st['zeit'] ) ] );
         }
         $sid = 0;
         foreach ( $m['staffeln'] as $st ) {
@@ -459,7 +582,7 @@ class LSV07I_Meldung_Export {
             $d = $st['wk']['dsv'];
             [ $typ, $min, $max ] = self::staffel_klasse( $st['wk'] );
             $el( 'STMELDUNG', [ $st['mannschaft_nr'], $sid, $typ, $min, $max === null ? $min : $max, $st['mannschaft_nr'] . '. Mannschaft' ] );
-            $el( 'STARTST', [ $sid, $d['nr'], $st['zeit'] ? self::zeit_dsv( $st['zeit'] ) : '' ] );
+            $el( 'STARTST', [ $sid, $d['nr'], self::zeit_dsv( $st['zeit'] ) ] );
         }
         $z[] = 'DATEIENDE';
         return implode( "\r\n", $z ) . "\r\n";
@@ -605,7 +728,7 @@ class LSV07I_Meldung_Export {
         foreach ( $m['schwimmer'] as $s ) {
             foreach ( $s['starts'] as $st ) {
                 $zeilen[] = [ ++$lfd, self::name( $s ), 'GER', $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', $s['geschlecht'] ?: '–',
-                              $s['jahrgang'] ?: '–', self::ak( $s['jahrgang'], $m['jahr'] ) ?: '–', $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ?: 'NT' ];
+                              $s['jahrgang'] ?: '–', self::ak( $s['jahrgang'], $m['jahr'] ) ?: '–', $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ?: self::OHNE_ZEIT ];
             }
         }
         foreach ( $m['staffeln'] as $st ) {
@@ -614,7 +737,7 @@ class LSV07I_Meldung_Export {
             $jg = $kl && $kl[1] ? ( $kl[2] && $kl[2] !== $kl[1] ? $kl[1] . '–' . $kl[2] : (string) $kl[1] ) : 'offen';
             $ak = $kl && $kl[1] ? ( $kl[2] && $kl[2] !== $kl[1] ? self::ak( $kl[2], $m['jahr'] ) . '–' . self::ak( $kl[1], $m['jahr'] ) : self::ak( $kl[1], $m['jahr'] ) ) : 'offen';
             $zeilen[] = [ ++$lfd, $st['mannschaft_nr'] . '. Mannschaft', 'GER', '–', in_array( $g, [ 'M', 'W' ], true ) ? $g : 'X',
-                          $jg, $ak, $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ?: 'NT' ];
+                          $jg, $ak, $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ?: self::OHNE_ZEIT ];
         }
         // Datenzeilen der Vorlage (je 10 Felder); fehlende werden angehängt
         $rows = array_values( array_filter( iterator_to_array( $doc->xp->query( 'w:tr', $tbl ) ),
@@ -660,8 +783,11 @@ class LSV07I_Meldung_Export {
         $hs = (int) $hs;
         return sprintf( '%02d:%02d:%02d,%02d', intdiv( $hs, 360000 ), intdiv( $hs, 6000 ) % 60, intdiv( $hs, 100 ) % 60, $hs % 100 );
     }
+    /* 9.38.1: ohne Meldezeit und ohne Bestzeit steht überall 0 im
+       DSV-Zeitformat (Wunsch des Vereins) statt leer bzw. „NT“. */
+    const OHNE_ZEIT = '00:00:00,00';
     public static function zeit_lenex( $hs ) {
-        return $hs ? str_replace( ',', '.', self::zeit_dsv( $hs ) ) : 'NT';
+        return str_replace( ',', '.', self::zeit_dsv( $hs ) );
     }
     public static function zeit_text( $hs ) {
         if ( ! $hs ) return '';
