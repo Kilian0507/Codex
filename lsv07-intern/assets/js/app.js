@@ -2,6 +2,8 @@
 (function($){'use strict';
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
+// Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
+const LSV07I_APP='9.38.2';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -7665,6 +7667,9 @@ function meldDarf(s,sp){
 // Meldezeit in Hundertstel (0 = keine/unlesbar)
 function meldZeitHs(t){
   t=String(t||'').replace(/\s+/g,'').replace('.',',');
+  // 9.38.2: auch das DSV-Zeitformat HH:MM:SS,hh
+  var d=t.match(/^(\d{1,2}):(\d{2}):(\d{2}),(\d{2})$/);
+  if(d) return ((+d[1])*3600+(+d[2])*60+(+d[3]))*100+(+d[4]);
   var m=t.match(/^(?:(\d{1,2}):)?(\d{1,2}),(\d{1,2})$/);
   if(!m) return 0;
   var h=m[3].length===1?(+m[3])*10:(+m[3]);
@@ -7690,7 +7695,12 @@ function meldPflichtHinweis(s,sp,zeit){
 }
 function meldZeitOk(t){
   t=String(t||'').replace(/\s+/g,'').replace('.',',');
-  return t===''||/^\d{0,2}:?\d{1,2},\d{1,2}$/.test(t);
+  return t===''||/^\d{0,2}:?\d{1,2},\d{1,2}$/.test(t)||/^\d{1,2}:\d{2}:\d{2},\d{2}$/.test(t);
+}
+/* 9.38.2: Zeit für Dateien immer im DSV-Format HH:MM:SS,hh (ohne Zeit: 00:00:00,00) */
+function meldZeitDsv(t){
+  var hs=meldZeitHs(t), z=function(n){ return (n<10?'0':'')+n; };
+  return z(Math.floor(hs/360000))+':'+z(Math.floor(hs/6000)%60)+':'+z(Math.floor(hs/100)%60)+','+z(hs%100);
 }
 
 function meldStart(sid,c){
@@ -7972,11 +7982,6 @@ function meldBestzeit(s,strecke){
   var best='', hs=0;
   $.each(b,function(k,t){ var x=meldZeitHs(t); if(x&&(!hs||x<hs)){ hs=x; best=t; } });
   return best;
-}
-function meldZeitHs(t){
-  var m=String(t||'').match(/^(?:(\d{1,2}):)?(\d{1,2})[,.](\d{1,2})$/);
-  if(!m) return 0;
-  return ((parseInt(m[1]||'0',10)*60+parseInt(m[2],10))*100)+(m[3].length===1?parseInt(m[3],10)*10:parseInt(m[3],10));
 }
 
 function meldSchwimmer(sid){
@@ -8348,9 +8353,48 @@ function meldExportInhalt(umfang){
       +(mail.ok?'':'<div class="meld-export-grund">'+$.map(mail.gruende||[],esc).join('<br>')+'</div>')+'</div></div>';
     h+='</div>';
     if((f.hinweise||[]).length) h+='<div class="i-notice" style="margin-top:10px;font-size:12px">'+$.map(f.hinweise,esc).join('<br>')+'</div>';
+    h+=meldExportDiagnose(r.data);
     $('#meld-export-inhalt').html(h);
   }).fail(function(xhr){ $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>'); });
 }
+
+/* 9.38.2: Fehlt die Ausschreibung, zeigt das Fenster genau, was vorliegt —
+   und die DSV-Datei lässt sich direkt hier einlesen (Wettkampfliste bleibt). */
+function meldExportDiagnose(d){
+  var g=d.diagnose; if(!g||d.ausschreibung) return '';
+  var alt=g.server&&g.server!==LSV07I_APP;
+  var zeile=function(t,ok){ return '<li>'+(ok?'✓ ':'✗ ')+t+'</li>'; };
+  return '<div class="i-notice i-notice-a meld-export-diag" style="margin-top:10px;font-size:12px">'
+    +'<strong>DSV-Ausschreibung zu diesem Wettkampf</strong>'
+    +'<ul>'
+    +zeile('Wettkampf: '+esc(g.wettkampf||'?')+(g.datum?' ('+esc(de(g.datum))+')':'')+' · Nr. '+g.wettkampf_id,true)
+    +zeile('Eckdaten (Bahn, Zeitmessung, Abschnitte): '+(g.eckdaten?'vorhanden':'fehlen'),g.eckdaten)
+    +zeile('Gespeicherte DSV-Datei: '+(g.datei?esc(g.datei.dateiname)+' ('+esc(de(String(g.datei.gespeichert_am||'').slice(0,10)))+')':'keine'),!!g.datei)
+    +zeile('Wettkampfliste: '+g.liste+' Wettkämpfe, davon '+g.liste_dsv+' mit DSV-Angaben',g.liste>0&&g.liste_dsv===g.liste)
+    +(g.spalte?'':zeile('Die Datenbank hat die Spalte für die Eckdaten nicht angelegt — bitte den Admin informieren (Datenbank-Rechte).',false))
+    +zeile('Programm: Server '+esc(g.server)+' · Browser '+esc(LSV07I_APP),!alt)
+    +'</ul>'
+    +(alt?'<div style="color:#b91c1c;margin:4px 0">Der Browser nutzt noch eine alte Programmdatei. Bitte die Seite neu laden (Strg+F5, am Handy Cache leeren) und dann die DSV-Datei noch einmal einlesen.</div>':'')
+    +'<label class="i-btn i-btn-p i-btn-sm" style="margin-top:6px;cursor:pointer">DSV-Datei hier einlesen'
+    +'<input type="file" id="meld-export-dsv" data-wid="'+g.wettkampf_id+'" accept=".dsv7,.dsv8,.dsv8z,.DSV7,.DSV8,.DSV8z,text/plain" style="display:none" data-no-save></label>'
+    +' <span class="i-muted">Die Wettkampfliste bleibt, wie sie ist.</span></div>';
+}
+$(document).on('change','#meld-export-dsv',function(){
+  var datei=this.files&&this.files[0], wid=parseInt($(this).data('wid'),10)||0;
+  if(!datei||!wid) return;
+  if(datei.size>1024*1024){ toast('Die Datei ist zu gross (höchstens 1 MB).','err'); return; }
+  var fd=new FormData();
+  fd.append('action','lsv07i_wk_dsv7_uebernehmen'); fd.append('nonce',LSV07I.nonce);
+  fd.append('wettkampf_id',wid); fd.append('liste','0'); fd.append('datei',datei); fd.append('app',LSV07I_APP);
+  $('.meld-export-diag').append('<div class="i-muted">Wird gelesen…</div>');
+  $.ajax({url:LSV07I.ajax_url,type:'POST',data:fd,processData:false,contentType:false,dataType:'json',timeout:30000})
+   .done(function(r){
+     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Die Datei ließ sich nicht übernehmen.','err'); meldExportInhalt(Meld.exportUmfang||'eine'); return; }
+     toast(r.data.message||'Gespeichert.');
+     meldExportInhalt(Meld.exportUmfang||'eine');
+   })
+   .fail(function(xhr){ toast(errMsg(xhr),'err'); meldExportInhalt(Meld.exportUmfang||'eine'); });
+});
 
 $(document).on('change','input[name="meld-export-umfang"]',function(){ meldExportInhalt($(this).val()); });
 $(document).on('click','#meld-export-zu',meldExportZu);
@@ -8393,8 +8437,8 @@ function meldCsv(){
   var zeilen=[['Schwimmer/in','Jahrgang','Abschnitt','WettkampfNr.','Strecke','Meldezeit']];
   $.each(Meld.zeilen,function(i,z){
     zeilen.push(z.ist_staffel
-      ? ['Staffel','',z.abschnitt||'',z.wettkampf_nr||'',z.strecke?(strecken[z.strecke]||z.strecke):'','']
-      : [z.name||'',z.jahrgang||'',z.abschnitt||'',z.wettkampf_nr||'',z.strecke?(strecken[z.strecke]||z.strecke):'',z.meldezeit||'']);
+      ? ['Staffel','',z.abschnitt||'',z.wettkampf_nr||'',z.strecke?(strecken[z.strecke]||z.strecke):'',meldZeitDsv('')]
+      : [z.name||'',z.jahrgang||'',z.abschnitt||'',z.wettkampf_nr||'',z.strecke?(strecken[z.strecke]||z.strecke):'',meldZeitDsv(z.meldezeit||meldBestzeit(meldSchwimmer(z.schwimmer_id),z.strecke))]);
   });
   var text='\ufeff'+$.map(zeilen,function(z){ return z.map(zelle).join(';'); }).join('\r\n')+'\r\n';
   var url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'})), a=document.createElement('a');
@@ -8435,7 +8479,7 @@ $('#meld-tab-excel').on('click',function(){
       aoa.push(['Staffel','','',
         meldZelle(z.abschnitt),
         meldZelle(z.wettkampf_nr),
-        meldStreckeAnzeige(z.strecke,strecken),'']);
+        meldStreckeAnzeige(z.strecke,strecken),meldZeitDsv('')]);
       return;
     }
     aoa.push([
@@ -8445,7 +8489,7 @@ $('#meld-tab-excel').on('click',function(){
       meldZelle(z.abschnitt),
       meldZelle(z.wettkampf_nr),
       meldStreckeAnzeige(z.strecke,strecken),
-      z.meldezeit||''
+      meldZeitDsv(z.meldezeit||meldBestzeit(meldSchwimmer(z.schwimmer_id),z.strecke))
     ]);
   });
 
@@ -8555,7 +8599,7 @@ function meldPdf(logo){
          z.ist_staffel?'–':oder(z.jahrgang),
          oder(z.abschnitt), oder(z.wettkampf_nr),
          oder(z.strecke?(strecken[z.strecke]||z.strecke):''),
-         zeit||'00:00:00,00'],
+         meldZeitDsv(zeit)],
       false,false);
   });
 
@@ -8626,7 +8670,7 @@ function meldImpZeilen(aoa){
       zeile:r+1, name:hol('name'), jahrgang:hol('jahrgang'),
       attest_bis:hol('attest_bis'), abschnitt:hol('abschnitt'),
       wettkampf_nr:hol('wettkampf_nr'), strecke:hol('strecke'),
-      meldezeit:hol('meldezeit')
+      meldezeit:(function(t){ t=$.trim(String(t==null?'':t)); return /^\d{1,2}:\d{2}:\d{2}[,.]\d{2}$/.test(t)&&!meldZeitHs(t)?'':t; })(hol('meldezeit'))
     };
     if(!e.name&&!e.abschnitt&&!e.wettkampf_nr&&!e.strecke&&!e.meldezeit) continue;
     out.push(e);

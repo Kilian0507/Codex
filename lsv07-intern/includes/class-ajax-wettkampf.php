@@ -640,7 +640,13 @@ class LSV07I_Ajax_Wettkampf {
             if ( $n === false ) wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die Wettkampfliste konnte nicht gespeichert werden.' ) ] );
         }
         $fmt = (int) ( $r['daten']['format'] ?? 0 );
-        LSV07I_Meldung_Export::ausschreibung_merken( $wettkampf_id, $r['daten'], $r['text'] ?? null, $r['dateiname'] ?? '' );
+        $fehler = LSV07I_Meldung_Export::ausschreibung_merken( $wettkampf_id, $r['daten'], $r['text'] ?? null, $r['dateiname'] ?? '' );
+        if ( $fehler ) {
+            LSV07I_Log::write( 'wettkampf.dsv7_fehler', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'wettkampf', 'ziel_id' => $wettkampf_id, 'ziel_name' => $wk['name'],
+                'erfolg' => 0, 'details' => implode( '; ', $fehler ) ] );
+            wp_send_json_error( [ 'message' => 'Die DSV-Ausschreibung ließ sich nicht speichern: '
+                . ( LSV07I_Access::is_admin() ? implode( '; ', $fehler ) : 'Datenbankfehler — bitte den Admin informieren' ) . '.' ] );
+        }
         LSV07I_Log::write( 'wettkampf.dsv7', [
             'bereich' => 'Schwimmen', 'ziel_typ' => 'wettkampf', 'ziel_id' => $wettkampf_id, 'ziel_name' => $wk['name'],
             'details' => ( $mit_liste ? $n . ' Wettkämpfe aus' : 'Eckdaten aus' ) . ' DSV-Ausschreibung (Format ' . $fmt . '), Datei gespeichert',

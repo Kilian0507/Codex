@@ -191,15 +191,18 @@ class LSV07I_Meldung_Export {
      * @param string|null $text  Inhalt der DSV-Datei (entpackt) — wird gespeichert
      */
     public static function ausschreibung_merken( $wettkampf_id, array $daten, $text = null, $dateiname = '' ) {
+        global $wpdb;
+        $fehler = [];
         self::meta_spalte();
         if ( $text !== null && $text !== '' ) {
             self::datei_tabelle();
-            global $wpdb;
             $wpdb->replace( $wpdb->prefix . 'lsv07i_wettkampf_dsv', [
                 'wettkampf_id' => (int) $wettkampf_id, 'dateiname' => self::zk( sanitize_file_name( (string) $dateiname ) ?: 'Ausschreibung.dsv', 200 ),
                 'format' => (int) ( $daten['format'] ?? 0 ), 'inhalt' => $text,
                 'gespeichert_am' => current_time( 'mysql' ), 'gespeichert_von' => get_current_user_id(),
             ] );
+            // 9.38.2: nachlesen statt dem Rückgabewert trauen
+            if ( self::gespeicherter_text( $wettkampf_id ) !== $text ) $fehler[] = 'DSV-Datei nicht gespeichert' . ( $wpdb->last_error ? ' (' . $wpdb->last_error . ')' : '' );
         }
         self::dsv_nachtragen( $wettkampf_id, $daten['wettkaempfe'] ?? [] );
         $v = $daten['veranstaltung'] ?? [];
@@ -211,8 +214,34 @@ class LSV07I_Meldung_Export {
                 'anfang' => (string) ( $a['anfang'] ?? $a['beginn'] ?? '' ), 'relativ' => ! empty( $a['relativ'] ) ], $daten['abschnitte'] ?? [] ) ),
             'eingelesen' => current_time( 'mysql' ),
         ];
+        $json = wp_json_encode( $meta );
+        if ( $json === false ) { $fehler[] = 'Eckdaten nicht lesbar (Zeichensatz)'; return $fehler; }
+        $wpdb->update( $wpdb->prefix . 'lsv07i_wettkampf', [ 'dsv_meta' => $json ], [ 'id' => (int) $wettkampf_id ] );
+        if ( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_meta FROM {$wpdb->prefix}lsv07i_wettkampf WHERE id = %d", (int) $wettkampf_id ) ) !== $json ) {
+            $fehler[] = 'Eckdaten nicht gespeichert' . ( $wpdb->last_error ? ' (' . $wpdb->last_error . ')' : '' );
+        }
+        return $fehler;   // leer = alles gespeichert
+    }
+
+    /**
+     * 9.38.2: Was liegt zu diesem Wettkampf vor? Für die Anzeige im
+     * Export-Fenster, wenn die Ausschreibung fehlt.
+     */
+    public static function diagnose( $wettkampf_id ) {
         global $wpdb;
-        $wpdb->update( $wpdb->prefix . 'lsv07i_wettkampf', [ 'dsv_meta' => wp_json_encode( $meta ) ], [ 'id' => (int) $wettkampf_id ] );
+        $p = $wpdb->prefix;
+        self::meta_spalte();
+        $w = $wpdb->get_row( $wpdb->prepare( "SELECT id, name, datum_von, dsv_meta FROM {$p}lsv07i_wettkampf WHERE id = %d", (int) $wettkampf_id ), ARRAY_A );
+        $hat_dsv = (bool) $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_wettkampf_wk LIKE 'dsv'" );
+        return [
+            'wettkampf_id' => (int) $wettkampf_id, 'wettkampf' => $w ? $w['name'] : '', 'datum' => $w ? $w['datum_von'] : '',
+            'spalte' => (bool) $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_wettkampf LIKE 'dsv_meta'" ),
+            'eckdaten' => $w && is_array( json_decode( (string) $w['dsv_meta'], true ) ),
+            'datei' => self::gespeichert( $wettkampf_id ),
+            'liste' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$p}lsv07i_wettkampf_wk WHERE wettkampf_id = %d", (int) $wettkampf_id ) ),
+            'liste_dsv' => $hat_dsv ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$p}lsv07i_wettkampf_wk WHERE wettkampf_id = %d AND dsv IS NOT NULL AND dsv <> ''", (int) $wettkampf_id ) ) : 0,
+            'server' => defined( 'LSV07I_VERSION' ) ? LSV07I_VERSION : '',
+        ];
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -363,7 +392,7 @@ class LSV07I_Meldung_Export {
         $daten = []; $f8 = []; $lenex = []; $hinweise = []; $gemeinsam = [];
         $meta = $m['meta'];
         if ( ! $meta ) {
-            $daten[] = 'Die DSV-Ausschreibung ist nicht eingelesen (Wettkampf bearbeiten → DSV-Datei einlesen). Ohne sie fehlen Bahnlänge, Zeitmessung, Abschnittszeiten und die genaue Art jedes Wettkampfs.';
+            $daten[] = 'Die DSV-Ausschreibung ist nicht eingelesen (unten „DSV-Datei hier einlesen“ oder Wettkampf bearbeiten → DSV-Datei einlesen). Ohne sie fehlen Bahnlänge, Zeitmessung, Abschnittszeiten und die genaue Art jedes Wettkampfs.';
         } else {
             if ( ! in_array( $meta['bahn'], self::BAHN, true ) ) $daten[] = 'Bahnlänge in der Ausschreibung fehlt oder ist unbekannt.';
             if ( ! in_array( $meta['zeitmessung'], self::ZEITMESS, true ) ) $daten[] = 'Zeitmessung in der Ausschreibung fehlt oder ist unbekannt.';
@@ -471,7 +500,8 @@ class LSV07I_Meldung_Export {
         $a = $m['alle'] ? $m : self::modell( absint( $_POST['id'] ?? 0 ), true );
         wp_send_json_success( [ 'formate' => self::pruefen( $m ), 'anzahl' => $m['anzahl'], 'umfang' => $m['alle'] ? 'alle' : 'eine',
             'alle' => [ 'moeglich' => (bool) $a && count( $a['mannschaften'] ) > 1, 'mannschaften' => $a ? $a['mannschaften'] : [], 'anzahl' => $a ? $a['anzahl'] : 0 ],
-            'ausschreibung' => $m['meta'] ? [ 'format' => $m['meta']['format'], 'eingelesen' => $m['meta']['eingelesen'] ?? '' ] : null ] );
+            'ausschreibung' => $m['meta'] ? [ 'format' => $m['meta']['format'], 'eingelesen' => $m['meta']['eingelesen'] ?? '' ] : null,
+            'diagnose' => self::diagnose( (int) $m['kopf']['wettkampf_id'] ) ] );
     }
 
     public static function herunterladen() {
@@ -728,7 +758,7 @@ class LSV07I_Meldung_Export {
         foreach ( $m['schwimmer'] as $s ) {
             foreach ( $s['starts'] as $st ) {
                 $zeilen[] = [ ++$lfd, self::name( $s ), 'GER', $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', $s['geschlecht'] ?: '–',
-                              $s['jahrgang'] ?: '–', self::ak( $s['jahrgang'], $m['jahr'] ) ?: '–', $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ?: self::OHNE_ZEIT ];
+                              $s['jahrgang'] ?: '–', self::ak( $s['jahrgang'], $m['jahr'] ) ?: '–', $st['nr'], self::strecke_kurz( $st ), self::zeit_dsv( $st['zeit'] ) ];
             }
         }
         foreach ( $m['staffeln'] as $st ) {
@@ -737,7 +767,7 @@ class LSV07I_Meldung_Export {
             $jg = $kl && $kl[1] ? ( $kl[2] && $kl[2] !== $kl[1] ? $kl[1] . '–' . $kl[2] : (string) $kl[1] ) : 'offen';
             $ak = $kl && $kl[1] ? ( $kl[2] && $kl[2] !== $kl[1] ? self::ak( $kl[2], $m['jahr'] ) . '–' . self::ak( $kl[1], $m['jahr'] ) : self::ak( $kl[1], $m['jahr'] ) ) : 'offen';
             $zeilen[] = [ ++$lfd, $st['mannschaft_nr'] . '. Mannschaft', 'GER', '–', in_array( $g, [ 'M', 'W' ], true ) ? $g : 'X',
-                          $jg, $ak, $st['nr'], self::strecke_kurz( $st ), self::zeit_text( $st['zeit'] ) ?: self::OHNE_ZEIT ];
+                          $jg, $ak, $st['nr'], self::strecke_kurz( $st ), self::zeit_dsv( $st['zeit'] ) ];
         }
         // Datenzeilen der Vorlage (je 10 Felder); fehlende werden angehängt
         $rows = array_values( array_filter( iterator_to_array( $doc->xp->query( 'w:tr', $tbl ) ),
@@ -775,6 +805,7 @@ class LSV07I_Meldung_Export {
     /** Meldezeit „1:02,45“ / „32,1“ / „1:02.45“ → Hundertstel (0 = keine). */
     public static function zeit_hs( $t ) {
         $t = trim( (string) $t );
+        if ( preg_match( '/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{2})$/', $t, $d ) ) return ( (int) $d[1] * 3600 + (int) $d[2] * 60 + (int) $d[3] ) * 100 + (int) $d[4];   // DSV-Format
         if ( ! preg_match( '/^(?:(\d{1,2}):)?(\d{1,2})[,.](\d{1,2})$/', $t, $x ) ) return 0;
         $hs = strlen( $x[3] ) === 1 ? (int) $x[3] * 10 : (int) $x[3];
         return ( (int) $x[1] * 60 + (int) $x[2] ) * 100 + $hs;

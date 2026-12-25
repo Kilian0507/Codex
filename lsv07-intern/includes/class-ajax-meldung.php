@@ -253,6 +253,14 @@ class LSV07I_Ajax_Meldung {
         $zeit = trim( (string) $zeit );
         if ( $zeit === '' ) return '';
         $zeit = str_replace( [ ' ', '.' ], [ '', ',' ], $zeit );
+        /* 9.38.2: DSV-Format HH:MM:SS,hh (z. B. aus der eigenen Excel/CSV)
+           annehmen und intern als M:SS,hh speichern; 00:00:00,00 = keine Zeit */
+        if ( preg_match( '/^(\d{1,2}):(\d{2}):(\d{2}),(\d{2})$/', $zeit, $d ) ) {
+            $sek = (int) $d[1] * 3600 + (int) $d[2] * 60 + (int) $d[3];
+            if ( ! $sek && ! (int) $d[4] ) return '';
+            $min = intdiv( $sek, 60 );
+            return ( $min ? $min . ':' . sprintf( '%02d', $sek % 60 ) : (string) ( $sek % 60 ) ) . ',' . $d[4];
+        }
         return preg_match( self::ZEIT_MUSTER, $zeit ) ? $zeit : '';
     }
 
