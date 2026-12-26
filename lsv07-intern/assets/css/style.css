@@ -4945,3 +4945,9 @@ body.lsv-support-an #lsv07i-body{padding-bottom:72px}
 #lsv07i-root .pf-sammel{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:4px 0 8px}
 #lsv07i-root .pf-wahl-cb{display:flex;align-items:center;padding-right:6px}
 #lsv07i-root .pf-wahl-cb input{width:18px;height:18px}
+/* 9.40.3 Staffeln: Meldezeit und Aufstellung je Mannschaft */
+#lsv07i-root .meld-st-team{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px;font-size:12px}
+#lsv07i-root .meld-st-team .meld-st-zeit{width:96px;font-size:12px;padding:2px 6px;min-height:0}
+#lsv07i-root .meld-st-team .i-btn{white-space:nowrap}
+#lsv07i-root .meld-st-nr{font-weight:600;min-width:16px}
+#lsv07i-root .meld-st-namen{flex-basis:100%;color:#6b6e85;font-size:11px;line-height:1.3}

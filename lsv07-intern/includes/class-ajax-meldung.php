@@ -68,6 +68,10 @@ class LSV07I_Ajax_Meldung {
         self::wkl_tabelle( $p );
         if ( class_exists( 'LSV07I_Ajax_Wettkampf' ) ) LSV07I_Ajax_Wettkampf::meldeschluss_spalte_sicherstellen();
         if ( $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_meldung'" ) ) {
+            // 9.40.3: Staffelaufstellung (JSON: Schwimmer-IDs je Position, 0 = offen)
+            if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_meldung_start LIKE 'aufstellung'" ) ) {
+                $wpdb->query( "ALTER TABLE {$p}lsv07i_meldung_start ADD COLUMN aufstellung TEXT NULL" );
+            }
             // 9.39.0: Freigabe an den Meldungs-Empfänger
             if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_meldung LIKE 'freigegeben_am'" ) ) {
                 $wpdb->query( "ALTER TABLE {$p}lsv07i_meldung ADD COLUMN freigegeben_am DATETIME NULL, ADD COLUMN freigegeben_von BIGINT UNSIGNED NOT NULL DEFAULT 0" );
@@ -709,6 +713,28 @@ class LSV07I_Ajax_Meldung {
             // nur Abschnitt, Wettkampfnummer und die frei eingetippte
             // Streckenbezeichnung.
             if ( ! empty( $eintrag['ist_staffel'] ) ) {
+                /* 9.40.3: Meldezeit der Staffel und (freiwillig) die Aufstellung:
+                   je Position ein Schwimmer der Mannschaft oder 0 (= noch offen). */
+                $strecke_st = self::strecke_pruefen( $eintrag['strecke'] ?? '' );
+                $anz = preg_match( '/^\s*(\d+)\s*[x×]/iu', $strecke_st, $am ) ? max( 2, min( 10, (int) $am[1] ) ) : 4;
+                $auf = [];
+                if ( isset( $eintrag['aufstellung'] ) && is_array( $eintrag['aufstellung'] ) ) {
+                    if ( count( $eintrag['aufstellung'] ) > $anz ) $fehler( 'Staffel in Wettkampf ' . ( $eintrag['wettkampf_nr'] ?? '' ) . ': höchstens ' . $anz . ' Schwimmer.' );
+                    foreach ( array_values( $eintrag['aufstellung'] ) as $pos => $asid ) {
+                        $asid = absint( $asid );
+                        if ( ! $asid ) { $auf[] = 0; continue; }
+                        if ( ! isset( $stamm[ $asid ] ) ) $fehler( 'Staffel in Wettkampf ' . ( $eintrag['wettkampf_nr'] ?? '' ) . ': Position ' . ( $pos + 1 ) . ' ist kein Schwimmer dieser Mannschaft.' );
+                        if ( in_array( $asid, $auf, true ) ) $fehler( 'Staffel in Wettkampf ' . ( $eintrag['wettkampf_nr'] ?? '' ) . ': ' . $stamm[ $asid ]['name'] . ' steht zweimal in derselben Staffel.' );
+                        $sg = $gesch[ $asid ] ?? '';
+                        if ( $sg === '' ) $fehler( 'Für ' . $stamm[ $asid ]['name'] . ' ist kein Geschlecht hinterlegt — bitte zuerst eintragen (in der Meldetabelle links beim Namen).' );
+                        $wg = $wk_e ? strtoupper( (string) $wk_e['geschlecht'] ) : '';
+                        if ( in_array( $wg, [ 'M', 'W' ], true ) && in_array( $sg, [ 'M', 'W' ], true ) && $sg !== $wg ) {
+                            $fehler( 'Staffel in Wettkampf ' . ( $eintrag['wettkampf_nr'] ?? '' ) . ': ' . $stamm[ $asid ]['name'] . ' passt nicht (Staffel nur ' . ( $wg === 'M' ? 'männlich' : 'weiblich' ) . ').' );
+                        }
+                        $auf[] = $asid;
+                    }
+                    while ( $auf && end( $auf ) === 0 ) array_pop( $auf );
+                }
                 $zeilen[] = [
                     'meldung_id'     => $meldung_id,
                     'schwimmer_id'   => 0,
@@ -717,9 +743,10 @@ class LSV07I_Ajax_Meldung {
                     'jahrgang'       => 0,
                     'abschnitt'      => self::kennung_pruefen( $eintrag['abschnitt'] ?? '' ),
                     'wettkampf_nr'   => self::kennung_pruefen( $eintrag['wettkampf_nr'] ?? '' ),
-                    'strecke'        => self::strecke_pruefen( $eintrag['strecke'] ?? '' ),
-                    'meldezeit'      => '',
+                    'strecke'        => $strecke_st,
+                    'meldezeit'      => self::zeit_pruefen( $eintrag['meldezeit'] ?? '' ),
                     'attest_bis'     => null,
+                    'aufstellung'    => $auf ? wp_json_encode( $auf ) : null,
                     'sortierung'     => $sort++,
                 ];
                 continue;
@@ -788,8 +815,9 @@ class LSV07I_Ajax_Meldung {
             "DELETE FROM {$p}lsv07i_meldung_start WHERE meldung_id = %d", $meldung_id ) );
 
         foreach ( $zeilen as $z ) {
+            // Formate nach Feldnamen (9.40.3: Staffelzeilen haben zusätzlich „aufstellung“)
             $ok = $wpdb->insert( $p . 'lsv07i_meldung_start', $z,
-                [ '%d', '%d', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%d' ] );
+                array_map( fn( $k ) => in_array( $k, [ 'meldung_id', 'schwimmer_id', 'ist_staffel', 'jahrgang', 'sortierung' ], true ) ? '%d' : '%s', array_keys( $z ) ) );
             if ( ! $ok ) {
                 wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Ein Start konnte nicht gespeichert werden.' ) ] );
             }
