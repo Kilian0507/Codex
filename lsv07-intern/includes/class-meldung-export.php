@@ -471,12 +471,18 @@ class LSV07I_Meldung_Export {
         $ohne_zip = $zip ? [] : [ 'Dieser Server kann keine ZIP-Dateien schreiben (PHP-Erweiterung „zip“ fehlt).' ];
         $dok = LSV07I_Docx_Formular::verfuegbar() ? [] : [ 'Dieser Server kann keine Word-Dateien schreiben (PHP „zip“/„dom“ fehlt).' ];
         $c = $m['cfg'];
+        /* 9.40.0: Alle Dateiformate (DSV, Lenex, Formulare, EasyClub) erstellt
+           nur der Meldungs-Empfänger (und der Admin). Die Mannschaft
+           exportiert PDF und gibt frei. */
+        $nur = self::darf_alle() ? [] : [ 'Dateiformate erstellt nur ' . ( $c['mail_name'] !== '' ? $c['mail_name'] . ' (Meldungs-Empfänger)' : 'der Meldungs-Empfänger' ) . ' oder der Admin — bitte die Meldung freigeben.' ];
         return [
-            'dsv7'    => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $f8 ) ) + [ 'hinweis' => $f7_hinweis ?? '' ],
-            'dsv8z'   => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $ohne_zip ) ),
-            'lenex'   => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $lenex, $ohne_zip ) ),
-            'form101' => $ok( array_merge( self::darf_alle() ? [] : [ 'DSV Form 101 erstellt nur ' . ( $c['mail_name'] !== '' ? $c['mail_name'] . ' (Meldungs-Empfänger)' : 'der Meldungs-Empfänger' ) . ' oder der Admin.' ], $verein, $gemeinsam, $dok ) ),
-            'form102' => $ok( array_merge( $verein, $gemeinsam, $dok ) ),
+            'dsv7'    => $ok( array_merge( $nur, $dsv_verein, $gemeinsam, $daten, $f8 ) ) + [ 'hinweis' => $f7_hinweis ?? '' ],
+            'dsv8z'   => $ok( array_merge( $nur, $dsv_verein, $gemeinsam, $daten, $ohne_zip ) ),
+            'lenex'   => $ok( array_merge( $nur, $dsv_verein, $gemeinsam, $daten, $lenex, $ohne_zip ) ),
+            'form101' => $ok( array_merge( $nur, $verein, $gemeinsam, $dok ) ),
+            'form102' => $ok( array_merge( $nur, $verein, $gemeinsam, $dok ) ),
+            'easyclub'=> $ok( array_merge( $nur, $gemeinsam, $zip ? [] : $ohne_zip,
+                             array_sum( array_map( fn( $s ) => count( $s['starts'] ), $m['schwimmer'] ) ) || $leer ? [] : [ 'Die Meldung hat nur Staffeln — die EasyClub-Tabelle enthält nur Einzelstarts.' ] ) ),
             'mail'    => self::mail_bereit( $c, $m ),
             'hinweise' => $hinweise,
         ];
@@ -575,6 +581,7 @@ class LSV07I_Meldung_Export {
                 case 'lenex':   $base = self::dateistamm( $m ); [ $name, $bytes, $mime ] = [ $base . '.lxf', self::zip( [ $base . '.lef' => self::lenex( $m ) ] ), 'application/zip' ]; break;
                 case 'form101': [ $name, $bytes, $mime ] = [ self::dateistamm( $m ) . '-DSV-Form-101-Meldebogen.docx', self::form101( $m ), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ]; break;
                 case 'form102': [ $name, $bytes, $mime ] = [ self::dateistamm( $m ) . '-DSV-Form-102-Meldeliste.docx', self::form102( $m ), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ]; break;
+                case 'easyclub': [ $name, $bytes, $mime ] = [ self::dateistamm( $m ) . '-EasyClub.xlsx', self::easyclub( $m ), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ]; break;
             }
         } catch ( Throwable $e ) {
             wp_send_json_error( [ 'message' => 'Die Datei ließ sich nicht erzeugen: ' . $e->getMessage() ] );
@@ -974,6 +981,74 @@ class LSV07I_Meldung_Export {
         return function_exists( 'mb_substr' ) ? mb_substr( $t, 0, $max ) : substr( $t, 0, $max );
     }
     /** ZIP im Speicher bauen (Zwischendatei wird sofort gelöscht). */
+    /**
+     * 9.40.0: Excel-Tabelle zum Einlesen in EasyClub. Feste Spalten (in
+     * EasyClub die Nummer der Spalte eintragen, „Startrecht“ = 0):
+     *  1 Nachname · 2 Vorname · 3 Vor- und Nachname · 4 Geburtstag ·
+     *  5 Jahrgang · 6 Geschlecht · 7 DSV-Id · 8 Merker Staffel ·
+     *  9 Wk-Nummer · 10 Meldezeit
+     * Zeile 1 = Überschrift. Nur Einzelstarts (Merker Staffel immer 0).
+     * Meldezeit im DSV-Format, ohne Zeit 00:00:00,00.
+     */
+    const EASYCLUB_SPALTEN = [ 'Nachname', 'Vorname', 'Vor- und Nachname', 'Geburtstag', 'Jahrgang', 'Geschlecht', 'DSV-Id', 'Merker Staffel', 'Wk-Nummer', 'Meldezeit' ];
+    public static function easyclub_zeilen( array $m ) {
+        $z = [ self::EASYCLUB_SPALTEN ];
+        foreach ( $m['schwimmer'] as $s ) {
+            $nn = $s['nachname'] !== '' ? $s['nachname'] : $s['name_roh'];
+            foreach ( $s['starts'] as $st ) {
+                $z[] = [ $nn, $s['vorname'], trim( $s['vorname'] . ' ' . $nn ), self::datum_de( $s['geburtsdatum'] ), $s['jahrgang'] ?: '',
+                         $s['geschlecht'] === 'D' ? 'D' : $s['geschlecht'], $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', 0, $st['nr'], self::zeit_dsv( $st['zeit'] ) ];
+            }
+        }
+        return $z;
+    }
+    public static function easyclub( array $m ) {
+        return self::xlsx( self::easyclub_zeilen( $m ), 'Meldung' );
+    }
+
+    /**
+     * Schlanker XLSX-Schreiber (eine Tabelle, Text als Inline-String,
+     * reine Ganzzahlen als Zahl). Texte, die mit = + - @ beginnen, bekommen
+     * ein ' davor — sonst rechnete Excel sie aus.
+     */
+    public static function xlsx( array $zeilen, $blatt = 'Tabelle1' ) {
+        $x = fn( $t ) => htmlspecialchars( (string) $t, ENT_QUOTES | ENT_XML1, 'UTF-8' );
+        $spalte = function ( $i ) { $s = ''; for ( $i++; $i > 0; $i = intdiv( $i - 1, 26 ) ) $s = chr( 65 + ( $i - 1 ) % 26 ) . $s; return $s; };
+        $rows = '';
+        foreach ( array_values( $zeilen ) as $r => $zeile ) {
+            $rows .= '<row r="' . ( $r + 1 ) . '">';
+            foreach ( array_values( $zeile ) as $c => $v ) {
+                $ref = $spalte( $c ) . ( $r + 1 );
+                if ( is_int( $v ) || ( is_string( $v ) && preg_match( '/^(0|[1-9]\d{0,8})$/', $v ) && $c !== 6 ) ) {
+                    $rows .= '<c r="' . $ref . '"><v>' . (int) $v . '</v></c>';
+                } else {
+                    $t = (string) $v;
+                    if ( preg_match( '/^[=+\-@]/', $t ) ) $t = "'" . $t;
+                    $rows .= '<c r="' . $ref . '" t="inlineStr"' . ( $r === 0 ? ' s="1"' : '' ) . '><is><t xml:space="preserve">' . $x( $t ) . '</t></is></c>';
+                }
+            }
+            $rows .= '</row>';
+        }
+        $ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+        $nr = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+        return self::zip( [
+            '[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+            '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                . '<Relationship Id="rId1" Type="' . $nr . '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+            'xl/workbook.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="' . $ns . '" xmlns:r="' . $nr . '"><sheets><sheet name="' . $x( substr( $blatt, 0, 31 ) ) . '" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            'xl/_rels/workbook.xml.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                . '<Relationship Id="rId1" Type="' . $nr . '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' . $nr . '/styles" Target="styles.xml"/></Relationships>',
+            'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="' . $ns . '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+                . '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders>'
+                . '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>',
+            'xl/worksheets/sheet1.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="' . $ns . '"><sheetData>' . $rows . '</sheetData></worksheet>',
+        ] );
+    }
+
     public static function zip( array $dateien ) {
         if ( ! function_exists( 'wp_tempnam' ) ) require_once ABSPATH . 'wp-admin/includes/file.php';
         $tmp = wp_tempnam( 'lsv07i-export' );

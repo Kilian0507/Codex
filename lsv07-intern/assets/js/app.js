@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.39.1';
+const LSV07I_APP='9.40.0';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -8345,7 +8345,8 @@ var MELD_FORMATE=[
   {k:'dsv8z',   t:'DSV8z',        u:'Vereinsmeldeliste DSV-Standard Format 8, gepackt'},
   {k:'form101', t:'DSV Form 101', u:'Meldebogen (Word, DSV-Original)'},
   {k:'form102', t:'DSV Form 102', u:'Meldeliste (Word, DSV-Original)'},
-  {k:'lenex',   t:'Lenex',        u:'Lenex 3.0 (.lxf) für Meldeprogramme'}
+  {k:'lenex',   t:'Lenex',        u:'Lenex 3.0 (.lxf) für Meldeprogramme'},
+  {k:'easyclub',t:'Excel EasyClub',u:'Tabelle (.xlsx) zum Einlesen in EasyClub — Spalten: 1 Nachname, 2 Vorname, 3 Vor- und Nachname, 4 Geburtstag, 5 Jahrgang, 6 Geschlecht, 7 DSV-Id, 8 Merker Staffel, 9 Wk-Nummer, 10 Meldezeit (Startrecht = 0). Nur Einzelstarts.'}
 ];
 
 function meldExportPopup(){
@@ -8377,7 +8378,10 @@ function meldExportInhalt(umfang){
         +'</div>';
     }
     h+='<div class="meld-export-liste">';
+    // 9.40.0: Die Mannschaft (Trainer) exportiert nur PDF und gibt frei; alle Dateiformate macht der Meldungs-Empfänger
+    var nurPdf=!r.data.darf_alle;
     $.each(MELD_FORMATE,function(i,x){
+      if(nurPdf&&x.k!=='pdf') return;
       var info=f[x.k]||{ok:true,gruende:[]};
       if(r.data.umfang==='alle'&&MELD_NUR_TABELLE[x.k]) info={ok:false,gruende:['Nur für die offene Mannschaft — für alle Mannschaften DSV, Lenex oder Formular nehmen.']};
       else if(MeldExp.quelle==='empfang'&&MELD_NUR_TABELLE[x.k]) info={ok:false,gruende:['Entsteht aus der Meldetabelle der Mannschaft — hier DSV, Lenex oder Formular nehmen.']};
@@ -8403,8 +8407,9 @@ function meldExportInhalt(umfang){
       }
     }
     h+='</div>';
+    if(nurPdf) h+='<div class="i-hint" style="margin-top:8px;font-size:12px">Excel, CSV, DSV7/DSV8z, Lenex, DSV-Formulare und EasyClub erstellt '+esc(fg.empfaenger||'der Meldungs-Empfänger')+' aus den freigegebenen Meldungen.</div>';
     if((f.hinweise||[]).length) h+='<div class="i-notice" style="margin-top:10px;font-size:12px">'+$.map(f.hinweise,esc).join('<br>')+'</div>';
-    h+=meldExportDiagnose(r.data);
+    if(!nurPdf) h+=meldExportDiagnose(r.data);
     $('#meld-export-inhalt').html(h);
   }).fail(function(xhr){ $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>'); });
 }
