@@ -1113,6 +1113,7 @@ class LSV07I_Ajax_Meldung {
         if ( ! $mid || ! self::darf_mannschaft( $mid ) ) wp_send_json_error( [ 'message' => 'Für diese Mannschaft fehlt die Berechtigung.' ], 403 );
         $kader = array_map( fn( $s ) => (int) $s['id'], (array) LSV07I_DB::get_schwimmer( $mid ) );
         if ( ! in_array( $sid, $kader, true ) ) wp_send_json_error( [ 'message' => 'Dieser Schwimmer gehört nicht zur Mannschaft.' ], 403 );
+        self::person_sicherstellen( $sid );   // 9.39.1: fehlende Person verknüpfen/anlegen
         $pers = $wpdb->get_row( $wpdb->prepare( "SELECT id, vorname, nachname, geschlecht FROM {$p}lsv07i_personen WHERE legacy_swimmer_id = %d LIMIT 1", $sid ), ARRAY_A );
         if ( ! $pers ) wp_send_json_error( [ 'message' => 'Der Schwimmer steht nicht in der Personenverwaltung — bitte dort anlegen lassen.' ] );
         if ( in_array( strtoupper( (string) $pers['geschlecht'] ), [ 'M', 'W', 'D' ], true ) ) wp_send_json_error( [ 'message' => 'Das Geschlecht ist schon hinterlegt. Ändern geht in der Personenverwaltung.' ] );
@@ -1148,13 +1149,32 @@ class LSV07I_Ajax_Meldung {
                   + ( $hat_pers ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$p}lsv07i_personen WHERE TRIM(COALESCE(dsv_id,'')) = %s AND ( legacy_swimmer_id IS NULL OR legacy_swimmer_id <> %d )", $dsv, $sid ) ) : 0 );
         if ( $vergeben ) wp_send_json_error( [ 'message' => 'Diese DSV-ID ist schon bei einer anderen Person eingetragen. Bitte die Nummer prüfen.' ] );
         $wpdb->update( $p . 'mv_swimmers', [ 'dsv_id' => $dsv ], [ 'id' => $sid ] );
-        if ( $hat_pers ) $wpdb->query( $wpdb->prepare( "UPDATE {$p}lsv07i_personen SET dsv_id = %s WHERE legacy_swimmer_id = %d AND TRIM(COALESCE(dsv_id,'')) = ''", $dsv, $sid ) );
         if ( trim( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_id FROM {$p}mv_swimmers WHERE id = %d", $sid ) ) ) !== $dsv ) {
             wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die DSV-ID konnte nicht gespeichert werden.' ) ] );
         }
+        /* 9.39.1: immer auch in den Personendaten. Ist der Schwimmer dort noch
+           nicht als Person verknüpft, verknüpft (oder anlegt) ihn derselbe
+           Abgleich, den die Personenverwaltung nutzt. */
+        if ( $hat_pers ) {
+            self::person_sicherstellen( $sid );
+            $wpdb->query( $wpdb->prepare( "UPDATE {$p}lsv07i_personen SET dsv_id = %s WHERE legacy_swimmer_id = %d AND TRIM(COALESCE(dsv_id,'')) = ''", $dsv, $sid ) );
+            if ( trim( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_id FROM {$p}lsv07i_personen WHERE legacy_swimmer_id = %d LIMIT 1", $sid ) ) ) !== $dsv ) {
+                wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die DSV-ID ist beim Schwimmer gespeichert, aber nicht in den Personendaten — bitte in der Personenverwaltung prüfen.' ) ] );
+            }
+        }
         LSV07I_Log::write( 'person.dsv_id', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'schwimmer', 'ziel_id' => $sid,
             'ziel_name' => trim( $sw['first_name'] . ' ' . $sw['last_name'] ), 'details' => 'DSV-ID aus der Meldetabelle eingetragen' ] );
-        wp_send_json_success( [ 'dsv_id' => $dsv, 'message' => 'DSV-ID gespeichert.' ] );
+        wp_send_json_success( [ 'dsv_id' => $dsv, 'message' => 'DSV-ID gespeichert (auch in den Personendaten).' ] );
+    }
+
+    /** 9.39.1: Schwimmer ohne Personen-Datensatz mit der Personenverwaltung verknüpfen (oder dort anlegen). */
+    private static function person_sicherstellen( $sid ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $da = fn() => (bool) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$p}lsv07i_personen WHERE legacy_swimmer_id = %d LIMIT 1", (int) $sid ) );
+        if ( $da() ) return true;
+        if ( class_exists( 'LSV07I_Personen_Abgleich' ) ) LSV07I_Personen_Abgleich::fehlende_verknuepfen();
+        return $da();
     }
 
     /**
