@@ -258,15 +258,18 @@ class LSV07I_Ajax_Meldung {
         $zeit = trim( (string) $zeit );
         if ( $zeit === '' ) return '';
         $zeit = str_replace( [ ' ', '.' ], [ '', ',' ], $zeit );
-        /* 9.38.2: DSV-Format HH:MM:SS,hh (z. B. aus der eigenen Excel/CSV)
-           annehmen und intern als M:SS,hh speichern; 00:00:00,00 = keine Zeit */
+        /* 9.40.1: Gespeichert wird immer im DSV-Zeitformat HH:MM:SS,hh.
+           Angenommen werden 1:02,45 / 32,1 / 00:01:02,45; 00:00:00,00 = keine Zeit. */
         if ( preg_match( '/^(\d{1,2}):(\d{2}):(\d{2}),(\d{2})$/', $zeit, $d ) ) {
-            $sek = (int) $d[1] * 3600 + (int) $d[2] * 60 + (int) $d[3];
-            if ( ! $sek && ! (int) $d[4] ) return '';
-            $min = intdiv( $sek, 60 );
-            return ( $min ? $min . ':' . sprintf( '%02d', $sek % 60 ) : (string) ( $sek % 60 ) ) . ',' . $d[4];
+            $hs = ( (int) $d[1] * 3600 + (int) $d[2] * 60 + (int) $d[3] ) * 100 + (int) $d[4];
+        } elseif ( preg_match( self::ZEIT_MUSTER, $zeit ) && preg_match( '/^(?:(\d{1,2}):)?(\d{1,2}),(\d{1,2})$/', $zeit, $x ) ) {
+            if ( (int) $x[2] > 59 && $x[1] !== '' ) return '';
+            $hs = ( (int) $x[1] * 60 + (int) $x[2] ) * 100 + ( strlen( $x[3] ) === 1 ? (int) $x[3] * 10 : (int) $x[3] );
+        } else {
+            return '';
         }
-        return preg_match( self::ZEIT_MUSTER, $zeit ) ? $zeit : '';
+        if ( $hs <= 0 ) return '';
+        return sprintf( '%02d:%02d:%02d,%02d', intdiv( $hs, 360000 ), intdiv( $hs, 6000 ) % 60, intdiv( $hs, 100 ) % 60, $hs % 100 );
     }
 
     /**

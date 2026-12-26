@@ -168,6 +168,35 @@ class LSV07I_Personen_Fusion {
         return preg_replace( '/[^a-z0-9]/', '', strtolower( $s ) );
     }
 
+    /**
+     * 9.40.1: Zusammenführen nur, wenn Vorname und Nachname EXAKT gleich
+     * sind (Leerzeichen am Rand und doppelte Leerzeichen zählen nicht;
+     * Groß-/Kleinschreibung und Umlaute schon) und das Geburtsdatum gleich
+     * ist — oder genau einen Tag abweicht (bekannter Fehler beim Einlesen:
+     * das Duplikat steht einen Tag früher). Ohne Geburtsdatum keine
+     * Zusammenführung.
+     */
+    private static function name_schluessel( array $r ) {
+        $n = fn( $s ) => preg_replace( '/\s+/u', ' ', trim( (string) $s ) );
+        if ( $n( $r['vorname'] ?? '' ) === '' || $n( $r['nachname'] ?? '' ) === '' || self::geb_tag( $r ) === null ) return null;
+        return $n( $r['vorname'] ) . "\n" . $n( $r['nachname'] );
+    }
+    /** Geburtsdatum als Tageszahl (UTC, ohne Zeitzonenfehler) oder null. */
+    private static function geb_tag( array $r ) {
+        $g = (string) ( $r['geburtsdatum'] ?? '' );
+        if ( ! preg_match( '/^(\d{4})-(\d\d)-(\d\d)$/', $g, $x ) || $g === '0000-00-00' || ! checkdate( (int) $x[2], (int) $x[3], (int) $x[1] ) ) return null;
+        return intdiv( gmmktime( 12, 0, 0, (int) $x[2], (int) $x[3], (int) $x[1] ), 86400 );
+    }
+    /** 0 = gleiches Geburtsdatum, 1 = ein Tag Unterschied, null = passt nicht */
+    private static function abweichung( array $a, array $b ) {
+        $ka = self::name_schluessel( $a );
+        if ( $ka === null || $ka !== self::name_schluessel( $b ) ) return null;
+        $d = abs( self::geb_tag( $a ) - self::geb_tag( $b ) );
+        return $d <= 1 ? $d : null;
+    }
+    private static function exakt_gleich( array $a, array $b ) { return self::abweichung( $a, $b ) !== null; }
+    const NUR_EXAKT = 'Zusammenführen geht nur, wenn Vorname und Nachname exakt gleich sind und das Geburtsdatum gleich ist (oder genau einen Tag abweicht).';
+
     public static function vorschlaege() {
         self::require_admin();
         global $wpdb;
@@ -184,21 +213,19 @@ class LSV07I_Personen_Fusion {
         $rows = (array) $wpdb->get_results( "SELECT id, vorname, nachname, geburtsdatum, email, dsv_id, aktiv FROM {$wpdb->prefix}lsv07i_personen$wo ORDER BY nachname, vorname, id", ARRAY_A );
         $gruppen = [];
         foreach ( $rows as $r ) {
-            // Name in beliebiger Reihenfolge (Vor-/Nachname vertauscht zählt als gleich)
-            $n = LSV07I_Personen_Abgleich::namenschluessel( $r['vorname'], $r['nachname'] );
-            if ( $n !== '' ) $gruppen[ 'n:' . $n ][] = $r;
-            if ( trim( $r['dsv_id'] ) !== '' ) $gruppen[ 'd:' . strtolower( trim( $r['dsv_id'] ) ) ][] = $r;
-            if ( trim( $r['email'] ) !== '' ) $gruppen[ 'e:' . strtolower( trim( $r['email'] ) ) ][] = $r;
+            // 9.40.1: nur exakt gleicher Vorname und Nachname (Geburtsdatum unten: gleich oder ±1 Tag)
+            $k = self::name_schluessel( $r );
+            if ( $k !== null ) $gruppen[ 'n:' . $k ][] = $r;
         }
         $paare = [];
         foreach ( $gruppen as $k => $g ) {
             if ( count( $g ) < 2 || count( $g ) > 20 ) continue;
             for ( $i = 0; $i < count( $g ); $i++ ) for ( $j = $i + 1; $j < count( $g ); $j++ ) {
                 [ $a, $b ] = [ $g[ $i ], $g[ $j ] ];
-                if ( $k[0] === 'n' && $a['geburtsdatum'] && $b['geburtsdatum'] && $a['geburtsdatum'] !== $b['geburtsdatum'] ) continue;   // Namensvetter
+                $abw = self::abweichung( $a, $b );
+                if ( $abw === null ) continue;   // Namensvetter (Geburtsdatum mehr als einen Tag auseinander)
                 $key = min( $a['id'], $b['id'] ) . '-' . max( $a['id'], $b['id'] );
-                $grund = $k[0] === 'n' ? ( $a['geburtsdatum'] && $b['geburtsdatum'] ? 'gleicher Name und Geburtstag' : 'gleicher Name' ) : ( $k[0] === 'd' ? 'gleiche DSV-ID' : 'gleiche E-Mail' );
-                if ( $k[0] === 'n' && self::norm( $a['vorname'] ) . '|' . self::norm( $a['nachname'] ) !== self::norm( $b['vorname'] ) . '|' . self::norm( $b['nachname'] ) ) $grund .= ' (Vor-/Nachname vertauscht)';
+                $grund = $abw === 0 ? 'gleicher Name und Geburtstag' : 'gleicher Name, Geburtstag einen Tag versetzt — richtiges Datum in der Vorschau wählen';
                 if ( ! isset( $paare[ $key ] ) ) $paare[ $key ] = [ 'a' => self::kurz( $a ), 'b' => self::kurz( $b ), 'gruende' => [] ];
                 if ( ! in_array( $grund, $paare[ $key ]['gruende'], true ) ) $paare[ $key ]['gruende'][] = $grund;
             }
@@ -419,6 +446,7 @@ class LSV07I_Personen_Fusion {
         if ( ! $a || ! $b || $a === $b ) wp_send_json_error( [ 'message' => 'Bitte zwei verschiedene Personen wählen.' ] );
         $lage = self::lage( $a, $b );
         if ( ! $lage ) wp_send_json_error( [ 'message' => 'Mindestens eine der beiden Personen gibt es nicht (mehr).' ] );
+        if ( ! self::exakt_gleich( $lage['A'], $lage['B'] ) ) wp_send_json_error( [ 'message' => self::NUR_EXAKT ] );
         $werte = [];
         foreach ( self::FELDER as $k => $label ) {
             $werte[ $k ] = [ 'label' => $label, 'a' => self::anzeige( $k, $lage['A'][ $k ] ), 'b' => self::anzeige( $k, $lage['B'][ $k ] ) ];
@@ -542,6 +570,7 @@ class LSV07I_Personen_Fusion {
         if ( ! $a || ! $b || $a === $b ) wp_send_json_error( [ 'message' => 'Bitte zwei verschiedene Personen wählen.' ] );
         $lage = self::lage( $a, $b );
         if ( ! $lage ) wp_send_json_error( [ 'message' => 'Mindestens eine der beiden Personen gibt es nicht (mehr).' ] );
+        if ( ! self::exakt_gleich( $lage['A'], $lage['B'] ) ) wp_send_json_error( [ 'message' => self::NUR_EXAKT ] );
         if ( ! hash_equals( self::stand( $lage ), (string) ( $_POST['stand'] ?? '' ) ) ) wp_send_json_error( [ 'message' => 'Seit der Vorschau hat sich etwas geändert. Bitte die Vorschau neu laden.' ] );
         if ( $lage['sperren'] ) wp_send_json_error( [ 'message' => 'Zusammenführen gesperrt: ' . implode( ' ', $lage['sperren'] ) ] );
 
@@ -554,6 +583,9 @@ class LSV07I_Personen_Fusion {
             if ( $v === null ) wp_send_json_error( [ 'message' => "$label: Wert ungültig." ] );
             $werte[ $k ] = $v;
         }
+        // Name ist bei beiden gleich — er bleibt. Geburtsdatum: eins der beiden (bei einem Tag Abweichung wählt der Admin)
+        foreach ( [ 'vorname', 'nachname' ] as $k ) $werte[ $k ] = self::pruefen( $k, $lage['A'][ $k ] ) ?? $werte[ $k ];
+        if ( ! in_array( $werte['geburtsdatum'], [ (string) $lage['A']['geburtsdatum'], (string) $lage['B']['geburtsdatum'] ], true ) ) wp_send_json_error( [ 'message' => 'Als Geburtsdatum geht nur eins der beiden vorhandenen.' ] );
         $sw_hat = $lage['legacy']['sw']['a'] || $lage['legacy']['sw']['b'];
         if ( $sw_hat && $werte['geburtsdatum'] === '' ) wp_send_json_error( [ 'message' => 'Schwimmer brauchen ein Geburtsdatum.' ] );
         $konto = absint( $_POST['wp_user_id'] ?? 0 );

@@ -984,19 +984,19 @@ class LSV07I_Meldung_Export {
     /**
      * 9.40.0: Excel-Tabelle zum Einlesen in EasyClub. Feste Spalten (in
      * EasyClub die Nummer der Spalte eintragen, „Startrecht“ = 0):
-     *  1 Nachname · 2 Vorname · 3 Vor- und Nachname · 4 Geburtstag ·
-     *  5 Jahrgang · 6 Geschlecht · 7 DSV-Id · 8 Merker Staffel ·
-     *  9 Wk-Nummer · 10 Meldezeit
+     *  1 Nachname · 2 Vorname · 3 Geburtstag · 4 Jahrgang · 5 Geschlecht ·
+     *  6 DSV-Id · 7 Merker Staffel · 8 Wk-Nummer · 9 Meldezeit
+     * (9.40.1: „Vor- und Nachname“ entfällt; keine AK)
      * Zeile 1 = Überschrift. Nur Einzelstarts (Merker Staffel immer 0).
      * Meldezeit im DSV-Format, ohne Zeit 00:00:00,00.
      */
-    const EASYCLUB_SPALTEN = [ 'Nachname', 'Vorname', 'Vor- und Nachname', 'Geburtstag', 'Jahrgang', 'Geschlecht', 'DSV-Id', 'Merker Staffel', 'Wk-Nummer', 'Meldezeit' ];
+    const EASYCLUB_SPALTEN = [ 'Nachname', 'Vorname', 'Geburtstag', 'Jahrgang', 'Geschlecht', 'DSV-Id', 'Merker Staffel', 'Wk-Nummer', 'Meldezeit' ];
     public static function easyclub_zeilen( array $m ) {
         $z = [ self::EASYCLUB_SPALTEN ];
         foreach ( $m['schwimmer'] as $s ) {
             $nn = $s['nachname'] !== '' ? $s['nachname'] : $s['name_roh'];
             foreach ( $s['starts'] as $st ) {
-                $z[] = [ $nn, $s['vorname'], trim( $s['vorname'] . ' ' . $nn ), self::datum_de( $s['geburtsdatum'] ), $s['jahrgang'] ?: '',
+                $z[] = [ $nn, $s['vorname'], self::datum_de( $s['geburtsdatum'] ), $s['jahrgang'] ?: '',
                          $s['geschlecht'] === 'D' ? 'D' : $s['geschlecht'], $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', 0, $st['nr'], self::zeit_dsv( $st['zeit'] ) ];
             }
         }
@@ -1019,7 +1019,7 @@ class LSV07I_Meldung_Export {
             $rows .= '<row r="' . ( $r + 1 ) . '">';
             foreach ( array_values( $zeile ) as $c => $v ) {
                 $ref = $spalte( $c ) . ( $r + 1 );
-                if ( is_int( $v ) || ( is_string( $v ) && preg_match( '/^(0|[1-9]\d{0,8})$/', $v ) && $c !== 6 ) ) {
+                if ( is_int( $v ) || ( is_string( $v ) && preg_match( '/^(0|[1-9]\d{0,8})$/', $v ) ) ) {
                     $rows .= '<c r="' . $ref . '"><v>' . (int) $v . '</v></c>';
                 } else {
                     $t = (string) $v;

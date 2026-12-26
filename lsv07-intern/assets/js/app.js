@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.40.0';
+const LSV07I_APP='9.40.1';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -2675,7 +2675,8 @@ function pfStart(filter){
     PF.personen=$.grep(alle||[],function(p){ return !fi||$.grep(p.sparten_rollen||[],function(x){ return x.sparte===fi.sparte&&x.rolle===fi.rolle; }).length>0; });
     var h=(fi?'<div class="i-notice i-notice-b" style="margin-top:0">Nur '+esc({schwimmen:'Schwimmen',triathlon:'Triathlon',fitness:'Fitness'}[fi.sparte]+' · '+(fi.rolle==='trainer'?'Trainer':'Sportler'))+'</div>':'')
       +'<p class="i-lbl-hint" style="margin-top:0">Die <strong>bleibende</strong> Person übernimmt alles von der zweiten: Anwesenheiten, Meldungen, Bestzeiten, Dateien, Mannschaften, Rollen … Danach gibt es die zweite nicht mehr. '
-      +'Das lässt sich <strong>30 Tage lang rückgängig</strong> machen.</p>';
+      +'Das lässt sich <strong>30 Tage lang rückgängig</strong> machen.</p>'
+      +'<p class="i-lbl-hint"><strong>Nur bei exakt gleichem Vornamen und Nachnamen und gleichem Geburtsdatum</strong> — oder wenn das Geburtsdatum genau <strong>einen Tag</strong> abweicht (dann in der Vorschau das richtige wählen). Sonst lehnt das Programm ab. Weicht etwas anderes ab (Tippfehler, fehlendes Geburtsdatum), zuerst die Person in der Tabelle korrigieren.</p>';
     h+='<h4 class="pf-h">Vorschläge</h4>';
     if(vs===null) h+='<div class="i-notice i-notice-r">Vorschläge konnten nicht geladen werden.</div>';
     else if(!vs.length) h+='<p class="i-muted">Keine möglichen Doppelungen gefunden.</p>';
@@ -2745,6 +2746,8 @@ function pfVorschauZeigen(){
   h+='<h4 class="pf-h">Welche Angaben bleiben?</h4><div class="i-twrap"><table class="pt-tab pf-tab"><thead><tr><th>Feld</th><th>'+esc(v.a.name)+' #'+v.a.id+'</th><th>'+esc(v.b.name)+' #'+v.b.id+'</th></tr></thead><tbody>';
   $.each(v.werte,function(k,x){
     var gleich=x.a===x.b, standard=x.a!==''?'a':'b';
+    // 9.40.1: Geburtstag einen Tag versetzt — das spätere Datum vorschlagen (das frühere ist meist der Einlesefehler)
+    if(k==='geburtsdatum'&&!gleich&&x.a&&x.b) standard=x.b>x.a?'b':'a';
     h+='<tr><td>'+esc(x.label)+'</td>';
     if(gleich) h+='<td colspan="2">'+pfWertText(k,x.a)+' <span class="i-muted" style="font-size:12px">(gleich)</span></td>';
     else $.each(['a','b'],function(j,s){
@@ -3796,7 +3799,10 @@ function wkDsv7Jg(w){
   if(!w.wertungen) return w.jg_von||w.jg_bis?meldJgText(w):'nicht geprüft';
   return $.map(w.wertungen,function(x){ var t=meldJgText({jg_von:x[0],jg_bis:x[1]})||'offen'; return t+(x[2]==='M'||x[2]==='W'||x[2]==='D'?' ('+x[2].toLowerCase()+')':''); }).join(', ');
 }
-function wkDsv7Hs(hs){ hs=parseInt(hs,10)||0; var m=Math.floor(hs/6000), s=Math.floor(hs%6000/100), h=hs%100;
+function wkDsv7Hs(hs){ hs=parseInt(hs,10)||0;
+  // 9.40.1: Zeiten immer im DSV-Format HH:MM:SS,hh
+  var z2=function(n){ return (n<10?'0':'')+n; }; if(hs>0) return z2(Math.floor(hs/360000))+':'+z2(Math.floor(hs/6000)%60)+':'+z2(Math.floor(hs/100)%60)+','+z2(hs%100);
+  var m=Math.floor(hs/6000), s=Math.floor(hs%6000/100), h=hs%100;
   return (m?m+':'+String(s).padStart(2,'0'):String(s))+','+String(h).padStart(2,'0'); }
 
 $(document).on('change','#mwke-dsv7',function(){
@@ -7560,7 +7566,7 @@ function meldLaden(vorgabe){
           ist_staffel:st, schwimmer_id:st?0:(parseInt(s.schwimmer_id,10)||0),
           name:st?'':s.schwimmer_name, jahrgang:st?'':s.jahrgang,
           abschnitt:s.abschnitt, wettkampf_nr:s.wettkampf_nr, strecke:s.strecke,
-          meldezeit:st?'':s.meldezeit, attest_bis:st?'':(s.attest_bis||'')
+          meldezeit:st?'':meldZeitAnz(s.meldezeit), attest_bis:st?'':(s.attest_bis||'')
         });
       });
     }
@@ -7721,6 +7727,8 @@ function meldZeitOk(t){
   t=String(t||'').replace(/\s+/g,'').replace('.',',');
   return t===''||/^\d{0,2}:?\d{1,2},\d{1,2}$/.test(t)||/^\d{1,2}:\d{2}:\d{2},\d{2}$/.test(t);
 }
+/* 9.40.1: Anzeige/Speicher im DSV-Format; leer bleibt leer, ungültig bleibt wie getippt */
+function meldZeitAnz(t){ t=$.trim(String(t||'')); if(!t) return ''; var hs=meldZeitHs(t); return hs?meldZeitDsv(t):(meldZeitOk(t)?'':t); }
 /* 9.38.2: Zeit für Dateien immer im DSV-Format HH:MM:SS,hh (ohne Zeit: 00:00:00,00) */
 function meldZeitDsv(t){
   var hs=meldZeitHs(t), z=function(n){ return (n<10?'0':'')+n; };
@@ -7936,7 +7944,7 @@ function meldTabelle(schonGelesen){
   }
   h+='</tbody></table></div>'
     +'<div class="i-lbl-hint" style="margin-top:10px">Häkchen setzen = Start melden. Meldezeit freiwillig, '
-    +'Format Minuten:Sekunden,Hundertstel — z. B. 1:02,45 oder 32,10. „–" heisst: passt nicht (Geschlecht oder Jahrgang). '
+    +'Meldezeit im DSV-Format Stunden:Minuten:Sekunden,Hundertstel — z. B. 00:01:02,45 (tippen geht auch kurz: 1:02,45 oder 32,1 — wird umgestellt). „–" heisst: passt nicht (Geschlecht oder Jahrgang). '
     +'„Attest bis" kommt aus den Stammdaten und gilt geändert nur für diese Meldung.'
     +(absListe.length?' Die Knöpfe beim Namen sind die Abschnitte: blau = startet. Wer einen Abschnitt nicht schwimmt, lässt sich dort nicht melden.':'')
     +($.grep(spalten,function(sp){ return sp.liste&&!sp.dsv7; }).length?' Wettkämpfe aus einer von Hand angelegten Liste werden nicht geprüft (Geschlecht, Jahrgang) — das geht nur mit einer DSV-Ausschreibung (DSV7 oder DSV8).':'')+'</div>';
@@ -8031,7 +8039,7 @@ $(document).on('change','.meld-hk',function(){
   if(this.checked){
     if(!s||!meldDarf(s,sp).ok){ this.checked=false; return; }
     if(!meldStart(sid,c)) Meld.zeilen.push({schwimmer_id:sid, name:s.name, jahrgang:s.jahrgang,
-      abschnitt:sp.abschnitt, wettkampf_nr:sp.nr, strecke:sp.strecke, meldezeit:meldBestzeit(s,sp.strecke), attest_bis:Meld.attest[sid]||'', c:c});
+      abschnitt:sp.abschnitt, wettkampf_nr:sp.nr, strecke:sp.strecke, meldezeit:meldZeitAnz(meldBestzeit(s,sp.strecke)), attest_bis:Meld.attest[sid]||'', c:c});
   } else {
     Meld.zeilen=$.grep(Meld.zeilen,function(z){ return !(!z.ist_staffel&&z.schwimmer_id===sid&&z.c===c); });
   }
@@ -8043,10 +8051,11 @@ $(document).on('change','.meld-hk',function(){
   meldSumme();
 });
 
-$(document).on('input','.meld-zeit',function(){
+$(document).on('input change','.meld-zeit',function(e){
   var z=meldStart(parseInt($(this).data('sid'),10)||0,parseInt($(this).data('c'),10));
   if(!z) return;
   z.meldezeit=$.trim($(this).val());
+  if(e&&e.type==='change'&&meldZeitOk(z.meldezeit)&&z.meldezeit){ z.meldezeit=meldZeitAnz(z.meldezeit); $(this).val(z.meldezeit); }
   $(this).toggleClass('i-feld-fehler',!!z.meldezeit&&!meldZeitOk(z.meldezeit));
   // Pflichtzeit gleich mitprüfen — ohne das Feld neu zu zeichnen
   var sp=(Meld.spalten||[])[z.c], s=meldSchwimmer(z.schwimmer_id);
@@ -8234,7 +8243,7 @@ $('#meld-tab-speichern').on('click',function(){
   var falsch=$.grep(Meld.zeilen,function(z){ return !z.ist_staffel&&z.meldezeit&&!meldZeitOk(z.meldezeit); })[0];
   if(falsch){
     var $f=$('#meld-tab-inhalt .meld-zeit[data-sid="'+falsch.schwimmer_id+'"][data-c="'+falsch.c+'"]');
-    var text='Meldezeit „'+falsch.meldezeit+'" bei '+(falsch.name||'?')+' nicht verstanden — Format 1:02,45 oder 32,10.';
+    var text='Meldezeit „'+falsch.meldezeit+'" bei '+(falsch.name||'?')+' nicht verstanden — Format 00:01:02,45 (oder kurz 1:02,45).';
     if($f.length&&$f.is(':visible')) feldFehler(text,$f); else toast(text,'err');
     return;
   }
@@ -8346,7 +8355,7 @@ var MELD_FORMATE=[
   {k:'form101', t:'DSV Form 101', u:'Meldebogen (Word, DSV-Original)'},
   {k:'form102', t:'DSV Form 102', u:'Meldeliste (Word, DSV-Original)'},
   {k:'lenex',   t:'Lenex',        u:'Lenex 3.0 (.lxf) für Meldeprogramme'},
-  {k:'easyclub',t:'Excel EasyClub',u:'Tabelle (.xlsx) zum Einlesen in EasyClub — Spalten: 1 Nachname, 2 Vorname, 3 Vor- und Nachname, 4 Geburtstag, 5 Jahrgang, 6 Geschlecht, 7 DSV-Id, 8 Merker Staffel, 9 Wk-Nummer, 10 Meldezeit (Startrecht = 0). Nur Einzelstarts.'}
+  {k:'easyclub',t:'Excel EasyClub',u:'Tabelle (.xlsx) zum Einlesen in EasyClub — Spalten: 1 Nachname, 2 Vorname, 3 Geburtstag, 4 Jahrgang, 5 Geschlecht, 6 DSV-Id, 7 Merker Staffel, 8 Wk-Nummer, 9 Meldezeit (Vor- und Nachname = 0, Startrecht = 0). Nur Einzelstarts.'}
 ];
 
 function meldExportPopup(){
@@ -8937,7 +8946,7 @@ function meldImpVorschau(){
       +'</td>'
       +'<td data-label="Abschnitt · Nr." class="meld-imp-eng">'+esc(kennung)+'</td>'
       +'<td data-label="Strecke">'+esc(meldStreckeAnzeige(r.strecke,strecken))
-      +(r.meldezeit?'<div class="i-muted" style="font-size:11px">'+esc(r.meldezeit)+'</div>':'')
+      +(r.meldezeit?'<div class="i-muted" style="font-size:11px">'+esc(meldZeitAnz(r.meldezeit)||r.meldezeit)+'</div>':'')
       +'</td>'
       +'<td data-label="Status"><span class="i-bdg i-bdg-'+art[0]+'">'+esc(art[1])+'</span>'
       +(r.hinweis?'<div class="i-muted" style="font-size:11px;margin-top:3px">'+esc(r.hinweis)+'</div>':'')
@@ -14915,7 +14924,7 @@ function renderAkteListe(personen){
     h+='<div class="i-muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin:12px 0 6px">Wettkampf-Teilnahmen</div>';
     if(p.wettkaempfe&&p.wettkaempfe.length){
       $.each(p.wettkaempfe,function(_,w){
-        var strecken=$.map(w.strecken||[],function(s){return s.strecke+(s.meldezeit?' ('+s.meldezeit+')':'');}).join(', ');
+        var strecken=$.map(w.strecken||[],function(s){return s.strecke+(s.meldezeit?' ('+(meldZeitAnz(s.meldezeit)||s.meldezeit)+')':'');}).join(', ');
         h+='<div style="font-size:13px;margin-bottom:4px"><strong>'+esc(w.name)+'</strong> <span class="i-muted">'+pdfDe(w.datum_von)+(w.datum_bis!==w.datum_von?' – '+pdfDe(w.datum_bis):'')+(w.ort?' · '+esc(w.ort):'')+'</span><br><span class="i-muted">'+esc(strecken)+'</span></div>';
       });
     }else{
@@ -15375,7 +15384,7 @@ function aktePdf(logo){
     if(p.wettkaempfe&&p.wettkaempfe.length){
       var wkZeilen=[];
       $.each(p.wettkaempfe,function(_,w){
-        var strecken=$.map(w.strecken||[],function(s){return s.strecke+(s.meldezeit?' ('+s.meldezeit+')':'');}).join(', ');
+        var strecken=$.map(w.strecken||[],function(s){return s.strecke+(s.meldezeit?' ('+(meldZeitAnz(s.meldezeit)||s.meldezeit)+')':'');}).join(', ');
         var kopf=w.name+'  ·  '+pdfDe(w.datum_von)+(w.datum_bis!==w.datum_von?' – '+pdfDe(w.datum_bis):'')+(w.ort?'  ·  '+w.ort:'');
         wkZeilen.push({kopf:kopf,strecken:strecken||'–'});
       });

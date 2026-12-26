@@ -4915,7 +4915,7 @@ body.lsv-support-an #lsv07i-body{padding-bottom:72px}
 /* 9.37.0 Meldungs-Export */
 .meld-export-liste{display:flex;flex-direction:column;gap:8px}
 .meld-export-z{display:flex;gap:10px;align-items:flex-start}
-.meld-export-z .i-btn{min-width:130px;justify-content:center}
+.meld-export-z .i-btn{min-width:130px;justify-content:center;flex:0 0 auto;max-width:60%;white-space:normal;text-align:center;height:auto}  /* 9.40.1: Knopf passt sich dem Text an */
 .meld-export-txt{font-size:13px;line-height:1.35;padding-top:6px}
 .meld-export-z.aus .meld-export-txt{color:#6b6e85}
 .meld-export-grund{font-size:12px;color:#b42318;margin-top:3px}
@@ -4923,7 +4923,7 @@ body.lsv-support-an #lsv07i-body{padding-bottom:72px}
 .mexp-raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 12px}
 .mexp-feld{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}
 .mexp-feld small{font-weight:400}
-@media (max-width:600px){.meld-export-z{flex-direction:column}.meld-export-z .i-btn{width:100%}}
+@media (max-width:600px){.meld-export-z{flex-direction:column}.meld-export-z .i-btn{width:100%;max-width:100%}}
 /* 9.38.0 Meldungs-Export: Umfang, Geschlecht in der Meldetabelle */
 #lsv07i-root .meld-export-umfang{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-bottom:10px;padding:8px 10px;border:1px solid var(--i-line,#d6dde8);border-radius:8px}
 #lsv07i-root .meld-export-umfang label{display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
