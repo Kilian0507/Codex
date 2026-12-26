@@ -255,6 +255,8 @@ class LSV07I_Access {
             || self::is_fit_intern()
             || self::is_fitnesswart()
             || self::is_admin() ) return true;
+        // 9.39.0: Der Meldungs-Empfänger darf hinein — sieht aber nur „Freigaben“ und die Glocke
+        if ( class_exists( 'LSV07I_Meldung_Export' ) && LSV07I_Meldung_Export::ist_empfaenger() ) return true;
 
         // Auch wer per Rechteverwaltung ein Lese-Recht auf einen Bereich
         // besitzt, darf den internen Bereich betreten – sonst greift der
@@ -339,6 +341,8 @@ class LSV07I_Access {
             // wurde. Admin sieht ihn immer.
             'sw_meld'    => self::is_admin()
                               || ( $perm && LSV07I_Permissions::can_current( $P::SCHWIMMEN_MELDUNG_READ ) ),
+            // 9.39.0: Freigaben — nur der Meldungs-Empfänger und der Admin
+            'sw_meld_empf' => self::is_admin() || ( class_exists( 'LSV07I_Meldung_Export' ) && LSV07I_Meldung_Export::ist_empfaenger() ),
             // Trainerübersicht: zeigt Kontaktdaten aller Trainer und ist
             // deshalb standardmäßig nur für Administratoren sichtbar.
             // Alle anderen brauchen das eigene Leserecht, das in der
@@ -518,6 +522,8 @@ class LSV07I_Access {
                                           || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_MELDUNG_READ ) ); break;
             case 'sw_meld_edit':    $ok = self::is_admin()
                                           || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_MELDUNG_EDIT ) ); break;
+            // 9.39.0: Ansicht des Meldungs-Empfängers (Konto unter Admin → Mails gewählt)
+            case 'meld_empfang':    $ok = self::is_admin() || ( class_exists( 'LSV07I_Meldung_Export' ) && LSV07I_Meldung_Export::ist_empfaenger() ); break;
             case 'sw_meld_export':  $ok = self::is_admin()
                                           || ( $perm && LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_MELDUNG_EXPORT ) ); break;
             case 'sw_meld_delete':  $ok = self::is_admin()

@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.38.2';
+const LSV07I_APP='9.39.0';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -1898,6 +1898,7 @@ $(document).on('click','.i-tab',function(){
   if(panelId==='i-p-wk'){$('#wk-laden').trigger('click');}
   // Schwimmen: Wettkampfmeldungen
   if(panelId==='i-p-meld'){meldOeffnen();}
+  if(panelId==='i-p-meld-empf'){mempfLaden();}
   // Schwimmen: Mannschaftsbuch
   if(panelId==='i-p-mb'){mbStart($(this).data('mb'));}
   // Wettkämpfe: Anwesenheit (eigene Auswahl von Mannschaft und Tag)
@@ -5582,12 +5583,14 @@ function loadAdmin(){
 }
 
 /* ══ MELDUNGS-EXPORT: Vereinsdaten, Ansprechperson, „Mail an …“ (Admin) ══ */
-var MEXP_FELDER=['verein','kennzahl','lsv','lsv_kennziffer','nation','ap_name','ap_email','ap_telefon','ap_mobil','ap_strasse','ap_plz','ap_ort','mail_name','mail_email'];
+var MEXP_FELDER=['verein','kennzahl','lsv','lsv_kennziffer','nation','ap_name','ap_email','ap_telefon','ap_mobil','ap_strasse','ap_plz','ap_ort','empfaenger_user'];
 function loadMeldExportCfg(){
   if(!$('#mexp-karte').length) return;
   ajax('lsv07i_meld_export_cfg_get').done(function(r){
     if(!r||!r.success) return;
-    $.each(MEXP_FELDER,function(i,k){ $('#mexp-'+k).val((r.data.cfg||{})[k]||''); });
+    var $s=$('#mexp-empfaenger_user').empty().append('<option value="0">— kein Empfänger —</option>');
+    $.each(r.data.nutzer||[],function(i,u){ $s.append($('<option>').val(u.id).text(u.name+' ('+u.email+')')); });
+    $.each(MEXP_FELDER,function(i,k){ $('#mexp-'+k).val((r.data.cfg||{})[k]||(k==='empfaenger_user'?'0':'')); });
   });
 }
 $(document).on('click','#mexp-speichern',function(){
@@ -7505,11 +7508,29 @@ $('#meld-kopf-weiter').on('click',function(){
 
 // Laden: Kader, gespeicherte Starts und Wettkampfliste. Mit vorgabe (Import)
 // werden statt der gespeicherten Starts diese Zeilen genommen.
+/* 9.39.0: Freigegebene Meldungen sind gesperrt, bis die Freigabe zurückgezogen ist */
+function meldDarfEdit(){ return !!(Meld.basis&&Meld.basis.darf_edit)&&!(Meld.kopf&&Meld.kopf.freigegeben_am); }
+function meldFreigabeHinweis(){
+  var k=Meld.kopf; if(!k||!k.freigegeben_am) return '';
+  return '<div class="i-notice i-notice-g meld-freigabe-hinweis" role="status"><strong>Freigegeben</strong> am '+esc(pdfDe(String(k.freigegeben_am).slice(0,10)))+' '+esc(String(k.freigegeben_am).slice(11,16))
+    +(k.freigegeben_von_name?' von '+esc(k.freigegeben_von_name):'')+' — die Meldung ist gesperrt. '
+    +'<button type="button" class="i-btn i-btn-g i-btn-sm" id="meld-freigabe-zurueck">Freigabe zurückziehen</button></div>';
+}
+$(document).on('click','#meld-freigabe-zurueck',function(){
+  if(!Meld.kopf) return;
+  if(!confirm('Freigabe zurückziehen?\n\nDie Meldung lässt sich dann wieder ändern. Der Empfänger bekommt eine Benachrichtigung. Danach erneut freigeben.')) return;
+  var $b=$(this).beschaeftigt('…');
+  ajax('lsv07i_meld_freigabe_zurueck',{id:Meld.kopf.id}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); $b.frei('Freigabe zurückziehen'); return; }
+    toast(r.data.message); meldExportZu(); Meld.kopf.freigegeben_am=null; meldLaden();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); $b.frei('Freigabe zurückziehen'); });
+});
+
 function meldLaden(vorgabe){
   if(!Meld.kopf) return;
   meldSchritt('tab');
   $('#meld-tab-titel').text(meldTitel());
-  $('#meld-tab-speichern').toggle(!!(Meld.basis&&Meld.basis.darf_edit));
+  $('#meld-tab-speichern').toggle(meldDarfEdit());
   $('#meld-tab-export').toggle(!!(Meld.basis&&Meld.basis.darf_export));
   skel($('#meld-tab-inhalt'),'rows',6);
   var mann=parseInt(Meld.kopf.mannschaft_id,10)||0;
@@ -7523,6 +7544,9 @@ function meldLaden(vorgabe){
     Meld.liste=(rg.data&&rg.data.wettkampfliste)||[];
     Meld.darfListe=!!(rg.data&&rg.data.darf_liste);
     Meld.bahn=(rg.data&&rg.data.bahn)||'';
+    // 9.39.0: Freigabe-Stand immer frisch vom Server
+    if(rg.data&&rg.data.kopf){ Meld.kopf.freigegeben_am=rg.data.kopf.freigegeben_am||null; Meld.kopf.freigegeben_von_name=rg.data.kopf.freigegeben_von_name||''; }
+    $('#meld-tab-speichern').toggle(meldDarfEdit());
     Meld.ohne=$.isArray(rg.data&&rg.data.kopf&&rg.data.kopf.ohne_wk)?rg.data.kopf.ohne_wk:[];
     Meld.aus={};
     $.each((rg.data&&rg.data.kopf&&rg.data.kopf.abschnitte_aus)||{},function(sid,l){ if($.isArray(l)&&l.length) Meld.aus[String(sid)]=$.map(l,String); });
@@ -7748,7 +7772,7 @@ function meldWklHtml(){
   var n=(Meld.liste||[]).length, h='<div class="meld-wkl">';
   h+='<div class="meld-wkl-kopf"><strong>Wettkampfliste</strong> <span class="i-muted">'
     +(n?n+(n===1?' Wettkampf':' Wettkämpfe'):'noch leer')+' · gilt für alle Mannschaften dieses Wettkampfs</span>';
-  var darfEdit=!!(Meld.basis&&Meld.basis.darf_edit);
+  var darfEdit=meldDarfEdit();
   if((Meld.darfListe||(darfEdit&&n))&&!Meld.wklOffen) h+=' <button type="button" class="i-btn i-btn-g i-btn-sm" id="meld-wkl-bearbeiten">'+(!n?'Anlegen':Meld.darfListe?'Bearbeiten':'Wettkämpfe wählen')+'</button>';
   var aus=meldOhneSet(), nAus=$.grep(Meld.liste||[],function(e){ return aus[meldNrNorm(e.nr)]; }).length;
   if(n&&!Meld.wklOffen) h+='<div class="i-lbl-hint">'+(nAus?'Diese Mannschaft startet in '+(n-nAus)+' von '+n+' Wettkämpfen.':'Diese Mannschaft startet in allen Wettkämpfen der Liste.')+'</div>';
@@ -7818,7 +7842,7 @@ function meldTabelle(schonGelesen){
   if(Meld.wklOffen&&Meld.wklEntwurf&&!schonGelesen) meldWklEntwurfLesen();
   meldSchritt('tab');
   $('#meld-tab-titel').text(meldTitel());
-  var darfEdit=!!(Meld.basis&&Meld.basis.darf_edit);
+  var darfEdit=meldDarfEdit();
   var strecken=(Meld.basis&&Meld.basis.strecken)||{};
   var stichtag=meldStichtag();
   var f=Meld.filter=Meld.filter||{abschnitt:'',suche:''};
@@ -7835,7 +7859,7 @@ function meldTabelle(schonGelesen){
   var einzel=$.grep(sichtbar,function(i){ return !spalten[i].ist_staffel; });
   var staffel=$.grep(sichtbar,function(i){ return spalten[i].ist_staffel; });
 
-  var h=meldMeldeschlussHtml()+meldWklHtml()+meldHinweiseHtml()+meldGeschlechtHinweis(darfEdit);
+  var h=meldFreigabeHinweis()+meldMeldeschlussHtml()+meldWklHtml()+meldHinweiseHtml()+meldGeschlechtHinweis(darfEdit);
   if(!spalten.length){ $('#meld-tab-inhalt').html(h); $('#meld-tab-inhalt .meld-wkl-nurwahl .meld-wkl-f').not('.meld-wkl-wir-cb').prop('disabled',true); meldSumme(); return; }
 
   h+='<div class="meld-filter">';
@@ -7885,6 +7909,8 @@ function meldTabelle(schonGelesen){
       +(s.geschlecht==='W'?' · w':s.geschlecht==='M'?' · m':s.geschlecht==='D'?' · d':'')
       +(s.extern?' · nicht mehr in der Mannschaft':'')
       +(s.dsv_id_fehlt?' · <span class="meld-r-warn" title="Ohne DSV-ID nimmt der Ausrichter die Meldung meist nicht an.">ohne DSV-ID</span>':'')+'</div>'
+      +(s.dsv_id_fehlt&&!s.extern&&darfEdit?'<div class="meld-r-dsv"><input type="text" class="i-ctl meld-dsv" data-sid="'+s.id+'" inputmode="numeric" maxlength="6" placeholder="DSV-ID" aria-label="DSV-ID von '+esc(s.name||'')+' eintragen" data-no-save>'
+        +'<button type="button" class="i-btn i-btn-g i-btn-sm meld-dsv-ok" data-sid="'+s.id+'">OK</button></div>':'')
       +(absListe.length&&!s.extern?'<div class="meld-r-abs" role="group" aria-label="Abschnitte, in denen '+esc(s.name||'')+' startet">'+$.map(absListe,function(a){
           var an=meldStartetIn(s.id,a);
           return '<button type="button" class="meld-abs'+(an?' an':'')+'" data-sid="'+s.id+'" data-a="'+esc(a)+'" aria-pressed="'+(an?'true':'false')+'"'
@@ -7964,6 +7990,16 @@ $(document).on('change','.meld-g',function(){
     else { $s.prop('disabled',false).val(''); toast((r&&r.data&&r.data.message)||'Fehler.','err'); }
   }).fail(function(){ $s.prop('disabled',false).val(''); toast('Verbindung fehlgeschlagen.','err'); });
 });
+$(document).on('click','.meld-dsv-ok',function(){
+  var sid=parseInt($(this).data('sid'),10)||0, $i=$('.meld-dsv[data-sid="'+sid+'"]'), v=$.trim($i.val()||'').replace(/\s+/g,'');
+  if(!/^[1-9]\d{5}$/.test(v)){ feldFehler('Die DSV-ID hat sechs Ziffern (z. B. 123456).',$i); return; }
+  var s=meldSchwimmer(sid), $b=$(this).beschaeftigt('…');
+  ajax('lsv07i_meld_dsv_id',{mannschaft_id:parseInt(Meld.kopf.mannschaft_id,10)||0, schwimmer_id:sid, dsv_id:v}).done(function(r){
+    if(r&&r.success){ if(s){ s.dsv_id_fehlt=false; s.dsv_id=r.data.dsv_id; } toast('DSV-ID gespeichert.'); meldTabelle(); }
+    else { $b.frei('OK'); toast((r&&r.data&&r.data.message)||'Fehler.','err'); }
+  }).fail(function(xhr){ $b.frei('OK'); toast(errMsg(xhr),'err'); });
+});
+$(document).on('keydown','.meld-dsv',function(e){ if(e.key==='Enter'){ e.preventDefault(); $('.meld-dsv-ok[data-sid="'+$(this).data('sid')+'"]').trigger('click'); } });
 $(document).on('click','#meld-g-auffordern',function(){
   var $b=$(this);
   if(!window.confirm('Die Trainer dieser Mannschaft bekommen eine Benachrichtigung mit den Namen der Schwimmer ohne Geschlecht. Senden?')) return;
@@ -8001,7 +8037,7 @@ $(document).on('change','.meld-hk',function(){
   }
   var $td=$(this).closest('td');
   var person=s||{id:sid,name:'',jahrgang:'',extern:true};
-  $td.replaceWith(meldZelleHtml(person,sp,c,!!(Meld.basis&&Meld.basis.darf_edit)));
+  $td.replaceWith(meldZelleHtml(person,sp,c,meldDarfEdit()));
   if(this.checked) $('#meld-tab-inhalt .meld-zeit[data-sid="'+sid+'"][data-c="'+c+'"]').trigger('focus');
   else $('#meld-tab-inhalt .meld-hk[data-sid="'+sid+'"][data-c="'+c+'"]').trigger('focus');
   meldSumme();
@@ -8283,8 +8319,12 @@ function meldStandKey(){
 function meldExportZu(){ $('#meld-export-popup').remove(); }
 var MELD_NUR_TABELLE={pdf:1,xlsx:1,csv:1};   // entstehen im Browser aus der offenen Tabelle
 
+/* 9.39.0: Das Export-Fenster öffnet aus der Meldetabelle (quelle 'tabelle')
+   oder aus der Freigaben-Ansicht des Empfängers (quelle 'empfang'). */
+var MeldExp={id:0,titel:'',quelle:'tabelle'};
 $('#meld-tab-export').on('click',function(){
   if(!Meld.kopf) return;
+  MeldExp={id:Meld.kopf.id,titel:meldTitel(),quelle:'tabelle'};
   if(!Meld.zeilen.length){ toast('Die Tabelle ist leer.','err'); return; }
   if(Meld.stand!==meldStandKey()){
     if(!(Meld.basis&&Meld.basis.darf_edit)){ toast('Die Tabelle wurde geändert, aber nicht gespeichert. Bitte neu laden.','err'); return; }
@@ -8313,15 +8353,15 @@ function meldExportPopup(){
   var $wurzel=$('#lsv07i-root'); if(!$wurzel.length) $wurzel=$('body');
   $wurzel.append('<div id="meld-export-popup" class="i-ov open" style="z-index:100000"><div class="i-modal" style="max-width:520px">'
     +'<div style="padding:16px"><div style="font-weight:600;margin-bottom:4px">Exportieren</div>'
-    +'<div class="i-muted" style="font-size:12px;margin-bottom:10px">'+esc(meldTitel())+'</div>'
+    +'<div class="i-muted" style="font-size:12px;margin-bottom:10px">'+esc(MeldExp.titel)+'</div>'
     +'<div id="meld-export-inhalt"></div>'
     +'<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="i-btn i-btn-g" id="meld-export-zu">Schließen</button></div>'
     +'</div></div></div>');
-  Meld.exportUmfang='eine'; meldExportInhalt('eine');
+  Meld.exportUmfang=MeldExp.umfang||'eine'; meldExportInhalt(Meld.exportUmfang);
 }
 function meldExportInhalt(umfang){
   skel($('#meld-export-inhalt'),'rows',4);
-  ajax('lsv07i_meld_export_info',{id:Meld.kopf.id,umfang:umfang}).done(function(r){
+  ajax('lsv07i_meld_export_info',{id:MeldExp.id,umfang:umfang}).done(function(r){
     if(!r||!r.success){
       if(umfang==='alle'){ Meld.exportUmfang='eine'; meldExportInhalt('eine'); toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
       $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>'); return;
@@ -8331,14 +8371,16 @@ function meldExportInhalt(umfang){
     if(a.moeglich){
       h+='<div class="meld-export-umfang" role="radiogroup" aria-label="Umfang">'
         +'<label><input type="radio" name="meld-export-umfang" value="eine"'+(r.data.umfang==='eine'?' checked':'')+'> Diese Mannschaft</label>'
-        +'<label><input type="radio" name="meld-export-umfang" value="alle"'+(r.data.umfang==='alle'?' checked':'')+'> Alle gemeldeten Mannschaften ('+(a.mannschaften||[]).length+')</label>'
-        +(r.data.umfang==='alle'?'<div class="i-muted" style="font-size:12px">'+esc((a.mannschaften||[]).join(', '))+' — zusammen '+a.anzahl+' Starts</div>':'')
+        +'<label><input type="radio" name="meld-export-umfang" value="alle"'+(r.data.umfang==='alle'?' checked':'')+'> Alle freigegebenen Mannschaften ('+(a.mannschaften||[]).length+')</label>'
+        +(r.data.umfang==='alle'?'<div class="i-muted" style="font-size:12px">'+esc((a.mannschaften||[]).join(', '))+' — zusammen '+a.anzahl+' Starts'
+          +((a.fehlen||[]).length?'<br><span style="color:#b45309">Noch nicht freigegeben: '+esc(a.fehlen.join(', '))+'</span>':'')+'</div>':'')
         +'</div>';
     }
     h+='<div class="meld-export-liste">';
     $.each(MELD_FORMATE,function(i,x){
       var info=f[x.k]||{ok:true,gruende:[]};
       if(r.data.umfang==='alle'&&MELD_NUR_TABELLE[x.k]) info={ok:false,gruende:['Nur für die offene Mannschaft — für alle Mannschaften DSV, Lenex oder Formular nehmen.']};
+      else if(MeldExp.quelle==='empfang'&&MELD_NUR_TABELLE[x.k]) info={ok:false,gruende:['Entsteht aus der Meldetabelle der Mannschaft — hier DSV, Lenex oder Formular nehmen.']};
       h+='<div class="meld-export-z'+(info.ok?'':' aus')+'">'
         +'<button type="button" class="i-btn '+(info.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="'+x.k+'"'+(info.ok?'':' disabled')+'>'+esc(x.t)+'</button>'
         +'<div class="meld-export-txt"><div>'+esc(x.u)+'</div>'
@@ -8346,11 +8388,20 @@ function meldExportInhalt(umfang){
         +(info.ok&&info.hinweis?'<div class="meld-export-hinweis">'+esc(info.hinweis)+'</div>':'')
         +'</div></div>';
     });
-    var mail=f.mail||{ok:false,gruende:[]};
-    h+='<div class="meld-export-z'+(mail.ok?'':' aus')+'">'
-      +'<button type="button" class="i-btn '+(mail.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="mail"'+(mail.ok?'':' disabled')+'>'+esc(mail.ok?'Mail an '+mail.name:'Mail an …')+'</button>'
-      +'<div class="meld-export-txt"><div>Hinweis mit Link in den internen Bereich — ohne Anhänge</div>'
-      +(mail.ok?'':'<div class="meld-export-grund">'+$.map(mail.gruende||[],esc).join('<br>')+'</div>')+'</div></div>';
+    var mail=f.mail||{ok:false,gruende:[]}, fg=r.data.freigabe||{};
+    if(MeldExp.quelle==='tabelle'&&r.data.umfang!=='alle'){
+      if(fg.am){
+        h+='<div class="meld-export-z"><button type="button" class="i-btn i-btn-g meld-export-los" data-f="zurueck"'+(fg.darf_zurueck?'':' disabled')+'>Freigabe zurückziehen</button>'
+          +'<div class="meld-export-txt"><div><strong>Freigegeben</strong> am '+esc(pdfDe(String(fg.am).slice(0,10)))+' '+esc(String(fg.am).slice(11,16))+(fg.von?' von '+esc(fg.von):'')+(fg.empfaenger?' an '+esc(fg.empfaenger):'')+'</div>'
+          +'<div class="meld-export-hinweis">Die Meldung ist gesperrt. Zurückziehen, ändern, dann erneut freigeben.</div></div></div>';
+      } else {
+        h+='<div class="meld-export-z'+(mail.ok?'':' aus')+'">'
+          +'<button type="button" class="i-btn '+(mail.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="mail"'+(mail.ok?'':' disabled')+'>'+esc(mail.ok?'Freigeben & Mail an '+mail.name:'Freigeben & Mail an …')+'</button>'
+          +'<div class="meld-export-txt"><div>Gibt die Meldung frei (danach gesperrt) und schickt einen Hinweis mit Link — ohne Anhänge</div>'
+          +(mail.ok?'':'<div class="meld-export-grund">'+$.map(mail.gruende||[],esc).join('<br>')+'</div>')
+          +(mail.ok&&mail.hinweis?'<div class="meld-export-hinweis">'+esc(mail.hinweis)+'</div>':'')+'</div></div>';
+      }
+    }
     h+='</div>';
     if((f.hinweise||[]).length) h+='<div class="i-notice" style="margin-top:10px;font-size:12px">'+$.map(f.hinweise,esc).join('<br>')+'</div>';
     h+=meldExportDiagnose(r.data);
@@ -8406,17 +8457,22 @@ $(document).on('click','.meld-export-los',function(){
   if(f==='pdf'){ meldExportZu(); $('#meld-tab-pdf').trigger('click'); return; }
   if(f==='xlsx'){ meldExportZu(); $('#meld-tab-excel').trigger('click'); return; }
   if(f==='csv'){ meldExportZu(); meldCsv(); return; }
+  if(f==='zurueck'){ $('#meld-freigabe-zurueck').length?$('#meld-freigabe-zurueck').trigger('click'):(function(){
+      if(!confirm('Freigabe zurückziehen?')) return;
+      ajax('lsv07i_meld_freigabe_zurueck',{id:MeldExp.id}).done(function(r){ toast((r&&r.data&&r.data.message)||'Fehler.',r&&r.success?'':'err'); if(r&&r.success){ meldExportZu(); if(Meld.kopf){ Meld.kopf.freigegeben_am=null; meldLaden(); } } });
+    })(); return; }
   if(f==='mail'){
-    if(!confirm(text+'?\n\nEs geht nur ein Hinweis mit Link in den internen Bereich, keine Dateien.')) return;
+    if(!confirm(text+'?\n\nDie Meldung wird freigegeben und ist danach gesperrt (Ändern erst nach „Freigabe zurückziehen“). Der Empfänger bekommt eine Benachrichtigung und eine Mail mit Link — keine Dateien.')) return;
     $b.beschaeftigt('…');
-    ajax('lsv07i_meld_export_mail',{id:Meld.kopf.id,umfang:Meld.exportUmfang||'eine',seite:location.href.split('#')[0]}).done(function(r){
+    ajax('lsv07i_meld_export_mail',{id:MeldExp.id,seite:location.href.split('#')[0]}).done(function(r){
       if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
-      toast(r.data.message); meldExportZu();
+      toast(r.data.message,r.data.warnung?'err':''); meldExportZu();
+      if(Meld.kopf&&parseInt(Meld.kopf.id,10)===parseInt(MeldExp.id,10)) meldLaden();
     }).fail(function(xhr){ toast(errMsg(xhr),'err'); }).always(function(){ $b.frei(text); });
     return;
   }
   $b.beschaeftigt('…');
-  ajax('lsv07i_meld_export',{id:Meld.kopf.id,format:f,umfang:Meld.exportUmfang||'eine'}).done(function(r){
+  ajax('lsv07i_meld_export',{id:MeldExp.id,format:f,umfang:Meld.exportUmfang||'eine'}).done(function(r){
     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
     var bin=atob(r.data.daten), bytes=new Uint8Array(bin.length);
     for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
@@ -8446,6 +8502,60 @@ function meldCsv(){
   setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); },1000);
   toast('Meldeliste als CSV exportiert ('+Meld.zeilen.length+' Starts).');
 }
+
+/* ── 9.39.0: Freigaben (Ansicht des Meldungs-Empfängers) ─────────── */
+var MEmpf={sprung:0,ziel:0};
+function mempfLaden(){
+  var $b=$('#mempf-liste'); if(!$b.length) return;
+  skel($b,'rows',4);
+  ajax('lsv07i_meld_empfang_liste',{}).done(function(r){
+    if(!r||!r.success){ $b.html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>'); return; }
+    var l=r.data.wettkaempfe||[];
+    if(!l.length){ $b.html('<div class="i-hint">Noch keine freigegebenen Meldungen.</div>'); return; }
+    var h='';
+    $.each(l,function(_,w){
+      var erste=$.grep(w.mannschaften,function(m){ return m.meldung_id&&m.freigegeben_am; })[0];
+      h+='<div class="i-card mempf-wk" id="mempf-wk-'+w.id+'" style="margin-bottom:12px"><div class="i-card-hd"><span>'+esc(w.name)
+        +' <span class="i-muted" style="font-size:12px;font-weight:400">'+esc(w.ort||'')+' · '+esc(pdfDe(w.datum_von))+(w.datum_bis&&w.datum_bis!==w.datum_von?' – '+esc(pdfDe(w.datum_bis)):'')
+        +(w.meldeschluss?' · Meldeschluss '+esc(pdfDe(String(w.meldeschluss).slice(0,10))):'')+'</span></span>'
+        +(erste?'<button type="button" class="i-btn i-btn-p i-btn-sm mempf-export" data-id="'+erste.meldung_id+'" data-umfang="alle" data-titel="'+esc(w.name+' – alle freigegebenen Mannschaften')+'">Dateien für alle freigegebenen ('+w.freigegeben+')</button>':'')
+        +'</div><div class="i-card-bd"><div class="i-twrap"><table class="i-tbl"><thead><tr><th>Mannschaft</th><th>Stand</th><th>Starts</th><th></th></tr></thead><tbody>';
+      $.each(w.mannschaften,function(_,m){
+        var frei=!!m.freigegeben_am;
+        h+='<tr'+(frei?'':' class="mempf-offen"')+'><td>'+esc(m.name)+'</td><td>'
+          +(frei?'✓ freigegeben '+esc(pdfDe(String(m.freigegeben_am).slice(0,10)))+' '+esc(String(m.freigegeben_am).slice(11,16))+(m.von?' · '+esc(m.von):''):'<span class="i-muted">noch nicht freigegeben</span>')
+          +'</td><td>'+m.starts+'</td><td>'+(m.meldung_id&&frei?'<button type="button" class="i-btn i-btn-g i-btn-sm mempf-export" data-id="'+m.meldung_id+'" data-umfang="eine" data-titel="'+esc(w.name+' – '+m.name)+'">Dateien</button>':'')+'</td></tr>';
+      });
+      h+='</tbody></table></div></div></div>';
+    });
+    $b.html(h);
+    // Ziel aus dem Mail-Link bleibt markiert (auch wenn die Liste neu lädt); gescrollt wird einmal
+    if(MEmpf.ziel) $('#mempf-wk-'+MEmpf.ziel).addClass('mempf-ziel');
+    if(MEmpf.sprung){
+      var $z=$('#mempf-wk-'+MEmpf.sprung); MEmpf.sprung=0;
+      if($z.length) $z[0].scrollIntoView({block:'start',behavior:'smooth'});
+    }
+  }).fail(function(xhr){ $b.html('<div class="i-notice i-notice-r">'+esc(errMsg(xhr))+'</div>'); });
+}
+$(document).on('click','#mempf-neu',mempfLaden);
+$(document).on('click','.mempf-export',function(){
+  MeldExp={id:parseInt($(this).data('id'),10)||0,titel:String($(this).data('titel')||''),quelle:'empfang',umfang:$(this).data('umfang')==='alle'?'alle':'eine'};
+  meldExportPopup();
+});
+/* Link aus der Mail (ab 9.39.0): #meldeempfang-WETTKAMPF öffnet die Freigaben */
+$(function(){
+  var h=/^#meldeempfang-(\d+)$/.exec(location.hash||'');
+  if(!h) return;
+  MEmpf.sprung=MEmpf.ziel=parseInt(h[1],10);
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  setTimeout(function(){
+    var $tab=$('.i-tab[data-panel="i-p-meld-empf"]').first();
+    if(!$tab.length){ MEmpf.sprung=0; toast('Die Freigaben sieht nur der Meldungs-Empfänger.','err'); return; }
+    var sec=($tab.closest('.i-sec').attr('id')||'').replace(/^i-sec-/,'');
+    if(sec) lsvBereichZeigen(sec);
+    setTimeout(function(){ $tab.trigger('click'); },400);
+  },900);
+});
 
 /* Link aus der Mail: #meldung-ID öffnet die Meldung nach dem Laden */
 $(function(){

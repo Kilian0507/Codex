@@ -4934,3 +4934,10 @@ body.lsv-support-an #lsv07i-body{padding-bottom:72px}
 #lsv07i-root .mwke-dsv7-gesp{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-top:6px;font-size:12px}
 #lsv07i-root .meld-export-diag ul{margin:6px 0 4px 0;padding-left:4px;list-style:none}
 #lsv07i-root .meld-export-diag li{margin:2px 0}
+/* 9.39.0 Freigaben, DSV-ID in der Meldetabelle */
+#lsv07i-root .mempf-offen td{opacity:.6}
+#lsv07i-root .mempf-ziel{outline:2px solid #2563eb;outline-offset:2px}
+#lsv07i-root .mempf-wk .i-card-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#lsv07i-root .meld-r-dsv{display:flex;gap:4px;margin-top:4px}
+#lsv07i-root .meld-r-dsv input{width:84px;font-size:12px;padding:2px 6px;min-height:0;border-color:#d97706}
+#lsv07i-root .meld-freigabe-hinweis .i-btn{margin-left:8px}

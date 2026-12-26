@@ -635,6 +635,9 @@ class LSV07I_Ajax_Wettkampf {
            DSV-Arten der vorhandenen Liste werden nachgetragen. */
         $mit_liste = ( $_POST['liste'] ?? '1' ) !== '0';
         $n = 0;
+        if ( $mit_liste && LSV07I_Ajax_Meldung::wettkampf_hat_freigabe( $wettkampf_id ) ) {
+            wp_send_json_error( [ 'message' => 'Für diesen Wettkampf sind schon Meldungen freigegeben — die Wettkampfliste wird deshalb nicht ersetzt. Ohne das Häkchen „Wettkampfliste“ einlesen (nur die Ausschreibung speichern) oder die Freigaben zurückziehen lassen.' ] );
+        }
         if ( $mit_liste ) {
             $n = LSV07I_Ajax_Meldung::wkl_aus_dsv7( $wettkampf_id, $r['daten']['wettkaempfe'] );
             if ( $n === false ) wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die Wettkampfliste konnte nicht gespeichert werden.' ) ] );

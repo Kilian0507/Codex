@@ -42,6 +42,7 @@ class LSV07I_Ajax_Meldung {
             'lsv07i_meld_auswahl_save'=> 'auswahl_save',
             'lsv07i_meld_geschlecht'  => 'geschlecht_setzen',
             'lsv07i_meld_geschlecht_aufforderung' => 'geschlecht_aufforderung',
+            'lsv07i_meld_dsv_id'      => 'dsv_id_setzen',
         ];
         foreach ( $map as $action => $methode ) {
             add_action( 'wp_ajax_' . $action, [ __CLASS__, $methode ] );
@@ -67,6 +68,10 @@ class LSV07I_Ajax_Meldung {
         self::wkl_tabelle( $p );
         if ( class_exists( 'LSV07I_Ajax_Wettkampf' ) ) LSV07I_Ajax_Wettkampf::meldeschluss_spalte_sicherstellen();
         if ( $wpdb->get_var( "SHOW TABLES LIKE '{$p}lsv07i_meldung'" ) ) {
+            // 9.39.0: Freigabe an den Meldungs-Empfänger
+            if ( ! $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_meldung LIKE 'freigegeben_am'" ) ) {
+                $wpdb->query( "ALTER TABLE {$p}lsv07i_meldung ADD COLUMN freigegeben_am DATETIME NULL, ADD COLUMN freigegeben_von BIGINT UNSIGNED NOT NULL DEFAULT 0" );
+            }
             // Tabellen da — nur noch die in 7.65.0 ergänzte Spalte prüfen
             $att = $wpdb->get_results( "SHOW COLUMNS FROM {$p}lsv07i_meldung_start LIKE 'attest_bis'" );
             if ( empty( $att ) ) {
@@ -279,9 +284,10 @@ class LSV07I_Ajax_Meldung {
 
     /** Meldung inkl. Wettkampf- und Mannschaftsname laden (oder null). */
     private static function kopf_laden( $meldung_id ) {
+        self::tabellen_sicherstellen();
         global $wpdb;
         $p = $wpdb->prefix;
-        return $wpdb->get_row( $wpdb->prepare(
+        $k = $wpdb->get_row( $wpdb->prepare(
             "SELECT m.*, w.name AS wettkampf_name, w.ort, w.datum_von, w.datum_bis, w.meldeschluss,
                     g.name AS mannschaft_name
                FROM {$p}lsv07i_meldung m
@@ -290,6 +296,36 @@ class LSV07I_Ajax_Meldung {
               WHERE m.id = %d",
             absint( $meldung_id )
         ), ARRAY_A );
+        if ( $k ) {
+            $u = ! empty( $k['freigegeben_von'] ) ? get_userdata( (int) $k['freigegeben_von'] ) : null;
+            $k['freigegeben_von_name'] = $u ? ( $u->display_name ?: $u->user_login ) : '';
+        }
+        return $k;
+    }
+
+    /**
+     * 9.39.0: Kopf ohne Mannschaftsprüfung — NUR für den Meldungs-Empfänger
+     * und den Admin, und nur, wenn die Meldung freigegeben ist (Admin: immer).
+     */
+    public static function kopf_fuer_empfang( $meldung_id ) {
+        if ( ! LSV07I_Meldung_Export::darf_alle() ) return null;
+        $k = self::kopf_laden( $meldung_id );
+        if ( ! $k ) return null;
+        if ( empty( $k['freigegeben_am'] ) && ! LSV07I_Access::is_admin() ) return null;
+        return $k;
+    }
+
+    /** Freigegebene Meldungen sind gesperrt, bis die Freigabe zurückgezogen ist. */
+    private static function gesperrt_pruefen( $kopf ) {
+        if ( empty( $kopf['freigegeben_am'] ) ) return;
+        wp_send_json_error( [ 'message' => 'Die Meldung ist freigegeben (' . mysql2date( 'd.m.Y H:i', $kopf['freigegeben_am'] )
+            . ( $kopf['freigegeben_von_name'] ? ', ' . $kopf['freigegeben_von_name'] : '' ) . ') und deshalb gesperrt. Zum Ändern zuerst „Freigabe zurückziehen“.', 'gesperrt' => true ] );
+    }
+    /** Hat der Wettkampf freigegebene Meldungen? Dann bleibt die gemeinsame Wettkampfliste, wie sie ist. */
+    public static function wettkampf_hat_freigabe( $wettkampf_id ) {
+        self::tabellen_sicherstellen();
+        global $wpdb;
+        return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}lsv07i_meldung WHERE wettkampf_id = %d AND freigegeben_am IS NOT NULL", (int) $wettkampf_id ) ) > 0;
     }
 
     /**
@@ -477,6 +513,7 @@ class LSV07I_Ajax_Meldung {
         if ( ! self::darf_mannschaft( $kopf['mannschaft_id'] ) ) {
             wp_send_json_error( [ 'message' => 'Für diese Mannschaft fehlt die Berechtigung.' ] );
         }
+        self::gesperrt_pruefen( $kopf );
         $roh = json_decode( (string) wp_unslash( $_POST['ohne'] ?? '' ), true );
         if ( ! is_array( $roh ) ) wp_send_json_error( [ 'message' => 'Die Auswahl ist nicht lesbar.' ] );
         if ( count( $roh ) > self::WKL_MAX ) wp_send_json_error( [ 'message' => 'Die Auswahl ist zu lang.' ] );
@@ -595,6 +632,7 @@ class LSV07I_Ajax_Meldung {
         if ( ! self::darf_mannschaft( $kopf['mannschaft_id'] ) ) {
             wp_send_json_error( [ 'message' => 'Für diese Mannschaft fehlt die Berechtigung.' ] );
         }
+        self::gesperrt_pruefen( $kopf );
 
         $roh = wp_unslash( $_POST['starts'] ?? '[]' );
         $liste = json_decode( (string) $roh, true );
@@ -794,6 +832,7 @@ class LSV07I_Ajax_Meldung {
         if ( ! self::darf_mannschaft( $kopf['mannschaft_id'] ) ) {
             wp_send_json_error( [ 'message' => 'Für diese Mannschaft fehlt die Berechtigung.' ] );
         }
+        self::gesperrt_pruefen( $kopf );
 
         $wpdb->query( $wpdb->prepare(
             "DELETE FROM {$p}lsv07i_meldung_start WHERE meldung_id = %d", $id ) );
@@ -829,6 +868,10 @@ class LSV07I_Ajax_Meldung {
         global $wpdb;
         $mit_id = $ids ? array_map( 'intval', (array) $wpdb->get_col(
             "SELECT id FROM {$wpdb->prefix}mv_swimmers WHERE TRIM(dsv_id) <> '' AND id IN (" . implode( ',', $ids ) . ")" ) ) : [];
+        if ( $ids && $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'lsv07i_personen' ) ) ) ) {
+            $mit_id = array_merge( $mit_id, array_map( 'intval', (array) $wpdb->get_col(
+                "SELECT legacy_swimmer_id FROM {$wpdb->prefix}lsv07i_personen WHERE TRIM(COALESCE(dsv_id,'')) <> '' AND legacy_swimmer_id IN (" . implode( ',', $ids ) . ")" ) ) );
+        }
         $out = [];
         foreach ( $kader as $s ) {
             $out[] = [
@@ -1080,6 +1123,41 @@ class LSV07I_Ajax_Meldung {
     }
 
     /**
+     * 9.39.0: Fehlende DSV-ID direkt in der Meldetabelle eintragen. Nur
+     * eintragen, nicht ändern (das bleibt der Personenverwaltung). Eine
+     * DSV-ID gehört genau einer Person — schon vergebene werden abgelehnt,
+     * ohne zu verraten, wem sie gehört.
+     */
+    public static function dsv_id_setzen() {
+        LSV07I_Access::check( 'sw_meld_edit' );
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $mid = absint( $_POST['mannschaft_id'] ?? 0 );
+        $sid = absint( $_POST['schwimmer_id'] ?? 0 );
+        $dsv = preg_replace( '/\s+/', '', (string) wp_unslash( $_POST['dsv_id'] ?? '' ) );
+        if ( ! preg_match( '/^[1-9]\d{5}$/', $dsv ) ) wp_send_json_error( [ 'message' => 'Die DSV-ID hat sechs Ziffern (z. B. 123456).' ] );
+        if ( ! $mid || ! self::darf_mannschaft( $mid ) ) wp_send_json_error( [ 'message' => 'Für diese Mannschaft fehlt die Berechtigung.' ], 403 );
+        $kader = array_map( fn( $s ) => (int) $s['id'], (array) LSV07I_DB::get_schwimmer( $mid ) );
+        if ( ! in_array( $sid, $kader, true ) ) wp_send_json_error( [ 'message' => 'Dieser Schwimmer gehört nicht zur Mannschaft.' ], 403 );
+        $sw = $wpdb->get_row( $wpdb->prepare( "SELECT id, first_name, last_name, dsv_id FROM {$p}mv_swimmers WHERE id = %d", $sid ), ARRAY_A );
+        if ( ! $sw ) wp_send_json_error( [ 'message' => 'Schwimmer nicht gefunden.' ] );
+        $hat_pers = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $p . 'lsv07i_personen' ) ) );
+        $pers_dsv = $hat_pers ? (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_id FROM {$p}lsv07i_personen WHERE legacy_swimmer_id = %d LIMIT 1", $sid ) ) : '';
+        if ( trim( (string) $sw['dsv_id'] ) !== '' || trim( $pers_dsv ) !== '' ) wp_send_json_error( [ 'message' => 'Die DSV-ID ist schon hinterlegt. Ändern geht in der Personenverwaltung.' ] );
+        $vergeben = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$p}mv_swimmers WHERE TRIM(dsv_id) = %s AND id <> %d", $dsv, $sid ) )
+                  + ( $hat_pers ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$p}lsv07i_personen WHERE TRIM(COALESCE(dsv_id,'')) = %s AND ( legacy_swimmer_id IS NULL OR legacy_swimmer_id <> %d )", $dsv, $sid ) ) : 0 );
+        if ( $vergeben ) wp_send_json_error( [ 'message' => 'Diese DSV-ID ist schon bei einer anderen Person eingetragen. Bitte die Nummer prüfen.' ] );
+        $wpdb->update( $p . 'mv_swimmers', [ 'dsv_id' => $dsv ], [ 'id' => $sid ] );
+        if ( $hat_pers ) $wpdb->query( $wpdb->prepare( "UPDATE {$p}lsv07i_personen SET dsv_id = %s WHERE legacy_swimmer_id = %d AND TRIM(COALESCE(dsv_id,'')) = ''", $dsv, $sid ) );
+        if ( trim( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_id FROM {$p}mv_swimmers WHERE id = %d", $sid ) ) ) !== $dsv ) {
+            wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Die DSV-ID konnte nicht gespeichert werden.' ) ] );
+        }
+        LSV07I_Log::write( 'person.dsv_id', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'schwimmer', 'ziel_id' => $sid,
+            'ziel_name' => trim( $sw['first_name'] . ' ' . $sw['last_name'] ), 'details' => 'DSV-ID aus der Meldetabelle eingetragen' ] );
+        wp_send_json_success( [ 'dsv_id' => $dsv, 'message' => 'DSV-ID gespeichert.' ] );
+    }
+
+    /**
      * 9.38.0: Trainer auffordern, fehlende Geschlechter einzutragen — als
      * Benachrichtigung nur an die Trainer der jeweiligen Mannschaft (sie
      * sehen nur die Namen ihrer eigenen Schwimmer). Mit mannschaft_id für
@@ -1175,6 +1253,7 @@ Bitte eintragen: Schwimmen → Wettkämpfe → Meldungen → Meldung öffnen →
         $wk_row = $wk ? $wpdb->get_row( $wpdb->prepare( "SELECT id, name FROM {$p}lsv07i_wettkampf WHERE id = %d", $wk ), ARRAY_A ) : null;
         if ( ! $wk_row ) wp_send_json_error( [ 'message' => 'Wettkampf nicht gefunden.' ] );
         if ( ! self::darf_wettkampf( $wk ) ) wp_send_json_error( [ 'message' => 'Für diesen Wettkampf fehlt die Berechtigung.' ] );
+        if ( self::wettkampf_hat_freigabe( $wk ) ) wp_send_json_error( [ 'message' => 'Für diesen Wettkampf sind schon Meldungen freigegeben — die gemeinsame Wettkampfliste bleibt deshalb, wie sie ist. Zum Ändern müssen die Mannschaften ihre Freigabe zurückziehen.' ] );
 
         $liste = json_decode( (string) wp_unslash( $_POST['eintraege'] ?? '' ), true );
         if ( ! is_array( $liste ) ) wp_send_json_error( [ 'message' => 'Die Liste ist nicht lesbar.' ] );

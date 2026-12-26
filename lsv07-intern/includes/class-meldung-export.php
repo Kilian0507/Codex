@@ -42,7 +42,9 @@ class LSV07I_Meldung_Export {
         $map = [
             'lsv07i_meld_export_info'     => 'info',
             'lsv07i_meld_export'          => 'herunterladen',
-            'lsv07i_meld_export_mail'     => 'mail',
+            'lsv07i_meld_export_mail'     => 'mail',              // 9.39.0: Freigeben + Mail
+            'lsv07i_meld_freigabe_zurueck'=> 'freigabe_zurueck',
+            'lsv07i_meld_empfang_liste'   => 'empfang_liste',
             'lsv07i_meld_export_cfg_get'  => 'cfg_get',
             'lsv07i_meld_export_cfg_save' => 'cfg_save',
         ];
@@ -57,15 +59,40 @@ class LSV07I_Meldung_Export {
         $d = [
             'verein' => '', 'kennzahl' => '', 'lsv' => '', 'lsv_kennziffer' => '', 'nation' => 'GER',
             'ap_name' => '', 'ap_email' => '', 'ap_telefon' => '', 'ap_mobil' => '', 'ap_strasse' => '', 'ap_plz' => '', 'ap_ort' => '',
-            'mail_name' => '', 'mail_email' => '',
+            'mail_name' => '', 'mail_email' => '', 'empfaenger_user' => 0,
         ];
         $o = get_option( self::OPTION, [] );
-        return array_merge( $d, is_array( $o ) ? array_intersect_key( $o, $d ) : [] );
+        $c = array_merge( $d, is_array( $o ) ? array_intersect_key( $o, $d ) : [] );
+        /* 9.39.0: Der Empfänger ist ein Konto im internen Bereich. Name und
+           Adresse kommen immer aus dem Konto (nicht mehr frei eingetippt). */
+        $c['empfaenger_user'] = (int) $c['empfaenger_user'];
+        $u = $c['empfaenger_user'] ? get_userdata( $c['empfaenger_user'] ) : null;
+        if ( $u && is_email( $u->user_email ) ) {
+            $c['mail_name'] = $u->display_name ?: $u->user_login; $c['mail_email'] = $u->user_email;
+        } else {
+            $c['empfaenger_user'] = 0; $c['mail_name'] = ''; $c['mail_email'] = '';
+        }
+        return $c;
+    }
+
+    /** 9.39.0: Ist der angemeldete Nutzer der Meldungs-Empfänger? */
+    public static function ist_empfaenger() {
+        $uid = get_current_user_id();
+        return $uid > 0 && $uid === self::cfg()['empfaenger_user'];
+    }
+    /** Nur Empfänger und Admin: Dateien für alle Mannschaften, DSV Form 101, Empfangsansicht. */
+    public static function darf_alle() {
+        return LSV07I_Access::is_admin() || self::ist_empfaenger();
     }
 
     public static function cfg_get() {
         LSV07I_Access::check( 'admin' );
-        wp_send_json_success( [ 'cfg' => self::cfg() ] );
+        $nutzer = [];
+        foreach ( get_users( [ 'orderby' => 'display_name', 'number' => 500, 'fields' => [ 'ID', 'display_name', 'user_login', 'user_email' ] ] ) as $u ) {
+            if ( ! is_email( $u->user_email ) ) continue;
+            $nutzer[] = [ 'id' => (int) $u->ID, 'name' => $u->display_name ?: $u->user_login, 'email' => $u->user_email ];
+        }
+        wp_send_json_success( [ 'cfg' => self::cfg(), 'nutzer' => $nutzer ] );
     }
 
     public static function cfg_save() {
@@ -77,15 +104,18 @@ class LSV07I_Meldung_Export {
             'ap_name' => $in( 'ap_name' ), 'ap_email' => sanitize_email( wp_unslash( $_POST['ap_email'] ?? '' ) ),
             'ap_telefon' => $in( 'ap_telefon', 40 ), 'ap_mobil' => $in( 'ap_mobil', 40 ), 'ap_strasse' => $in( 'ap_strasse' ),
             'ap_plz' => $in( 'ap_plz', 10 ), 'ap_ort' => $in( 'ap_ort' ),
-            'mail_name' => $in( 'mail_name' ), 'mail_email' => sanitize_email( wp_unslash( $_POST['mail_email'] ?? '' ) ),
+            'empfaenger_user' => absint( $_POST['empfaenger_user'] ?? 0 ),
         ];
         $f = function ( $t, $feld ) { wp_send_json_error( [ 'message' => $t, 'feld' => $feld ] ); };
         if ( $c['kennzahl'] !== '' && ! preg_match( '/^\d{1,4}$/', $c['kennzahl'] ) ) $f( 'Die Vereins-ID (Vereinskennzahl des DSV) hat höchstens vier Ziffern.', 'kennzahl' );
         if ( $c['lsv'] !== '' && ( ! preg_match( '/^\d{1,2}$/', $c['lsv'] ) || ( (int) $c['lsv'] > 18 && (int) $c['lsv'] !== 99 ) ) ) $f( 'Die Kennzahl des Landesschwimmverbands ist 1 bis 18 (0 = Ausland, 99 = Auswahl).', 'lsv' );
         if ( ! preg_match( '/^[A-Z]{3}$/', $c['nation'] ) ) $f( 'Nationenkürzel: drei Buchstaben, z. B. GER.', 'nation' );
         if ( ! empty( $_POST['ap_email'] ) && ! is_email( $c['ap_email'] ) ) $f( 'Die E-Mail der Ansprechperson ist ungültig.', 'ap_email' );
-        if ( ! empty( $_POST['mail_email'] ) && ! is_email( $c['mail_email'] ) ) $f( 'Die E-Mail für „Mail an …“ ist ungültig.', 'mail_email' );
-        if ( ( $c['mail_email'] === '' ) !== ( $c['mail_name'] === '' ) ) $f( 'Für „Mail an …“ bitte Name und E-Mail angeben (oder beides leer lassen).', $c['mail_name'] === '' ? 'mail_name' : 'mail_email' );
+        if ( $c['empfaenger_user'] ) {
+            $u = get_userdata( $c['empfaenger_user'] );
+            if ( ! $u ) $f( 'Dieses Konto gibt es nicht.', 'empfaenger_user' );
+            if ( ! is_email( $u->user_email ) ) $f( 'Das gewählte Konto hat keine gültige E-Mail-Adresse.', 'empfaenger_user' );
+        }
         update_option( self::OPTION, $c, false );
         LSV07I_Log::write( 'meldung.export.einstellungen', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'einstellung', 'ziel_name' => 'Meldungs-Export' ] );
         wp_send_json_success( [ 'message' => 'Gespeichert.', 'cfg' => self::cfg() ] );
@@ -254,8 +284,10 @@ class LSV07I_Meldung_Export {
      * @return array|null
      */
     public static function modell( $meldung_id, $alle = false ) {
-        $kopf = LSV07I_Ajax_Meldung::export_kopf( $meldung_id );
+        $kopf = self::kopf_fuer_export( $meldung_id );
         if ( ! $kopf ) return null;
+        if ( $alle && ! self::darf_alle() ) return null;
+        $fehlen = [];
         self::meta_spalte();
         global $wpdb;
         $p = $wpdb->prefix;
@@ -265,15 +297,16 @@ class LSV07I_Meldung_Export {
         }
         $meld_ids = [ (int) $kopf['id'] ]; $mannschaften = [ (string) $kopf['mannschaft_name'] ];
         if ( $alle ) {
+            // 9.39.0: nur freigegebene Meldungen (Empfänger/Admin); die übrigen werden als „fehlen“ genannt
             $meld_ids = []; $mannschaften = [];
             foreach ( (array) $wpdb->get_results( $wpdb->prepare(
-                "SELECT m.id, g.name FROM {$p}lsv07i_meldung m LEFT JOIN {$p}lsv07_gruppen g ON g.id = m.mannschaft_id
+                "SELECT m.id, g.name, m.freigegeben_am FROM {$p}lsv07i_meldung m LEFT JOIN {$p}lsv07_gruppen g ON g.id = m.mannschaft_id
                   WHERE m.wettkampf_id = %d ORDER BY g.sort_order ASC, g.name ASC, m.id ASC", (int) $kopf['wettkampf_id'] ), ARRAY_A ) as $mr ) {
-                if ( ! LSV07I_Ajax_Meldung::export_kopf( (int) $mr['id'] ) ) return null;   // eine Mannschaft nicht sichtbar → nicht „alle“
+                if ( empty( $mr['freigegeben_am'] ) ) { $fehlen[] = (string) $mr['name']; continue; }
                 $meld_ids[] = (int) $mr['id']; $mannschaften[] = (string) $mr['name'];
             }
         }
-        $in_m = implode( ',', $meld_ids );
+        $in_m = $meld_ids ? implode( ',', $meld_ids ) : '0';
         $starts = $wpdb->get_results(
             "SELECT meldung_id, schwimmer_id, ist_staffel, schwimmer_name, jahrgang, abschnitt, wettkampf_nr, strecke, meldezeit
                FROM {$p}lsv07i_meldung_start WHERE meldung_id IN ($in_m) ORDER BY FIELD(meldung_id, $in_m), sortierung ASC, id ASC", ARRAY_A ) ?: [];
@@ -349,12 +382,12 @@ class LSV07I_Meldung_Export {
             }
             $schwimmer[ $sid ]['starts'][] = $start;
         }
-        if ( $alle ) $kopf['mannschaft_name'] = count( $mannschaften ) === 1 ? $mannschaften[0] : 'alle gemeldeten Mannschaften (' . count( $mannschaften ) . ')';
+        if ( $alle ) $kopf['mannschaft_name'] = count( $mannschaften ) === 1 ? $mannschaften[0] : 'alle freigegebenen Mannschaften (' . count( $mannschaften ) . ')';
         $jahr = is_array( $meta ) && ! empty( $meta['abschnitte'] ) ? (int) substr( min( array_column( $meta['abschnitte'], 'datum' ) ), 0, 4 ) : (int) substr( (string) $kopf['datum_von'], 0, 4 );
         $namen = [];
         foreach ( $schwimmer as $sw ) $namen[ $sw['id'] ] = $sw;
         return [ 'kopf' => $kopf, 'meta' => is_array( $meta ) ? $meta : null, 'schwimmer' => array_values( $schwimmer ), 'staffeln' => $staffeln,
-                 'anzahl' => count( $starts ), 'cfg' => self::cfg(), 'jahr' => $jahr, 'alle' => (bool) $alle, 'mannschaften' => $mannschaften,
+                 'anzahl' => count( $starts ), 'cfg' => self::cfg(), 'jahr' => $jahr, 'alle' => (bool) $alle, 'mannschaften' => $mannschaften, 'fehlen' => $fehlen,
                  'aus_bz' => $aus_bz, 'doppelt' => array_map( fn( $d ) => self::name( $namen[ $d[0] ] ) . ' (Wettkampf ' . $d[1] . ')', $doppelt ) ];
     }
 
@@ -442,19 +475,22 @@ class LSV07I_Meldung_Export {
             'dsv7'    => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $f8 ) ) + [ 'hinweis' => $f7_hinweis ?? '' ],
             'dsv8z'   => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $ohne_zip ) ),
             'lenex'   => $ok( array_merge( $dsv_verein, $gemeinsam, $daten, $lenex, $ohne_zip ) ),
-            'form101' => $ok( array_merge( $verein, $gemeinsam, $dok ) ),
+            'form101' => $ok( array_merge( self::darf_alle() ? [] : [ 'DSV Form 101 erstellt nur ' . ( $c['mail_name'] !== '' ? $c['mail_name'] . ' (Meldungs-Empfänger)' : 'der Meldungs-Empfänger' ) . ' oder der Admin.' ], $verein, $gemeinsam, $dok ) ),
             'form102' => $ok( array_merge( $verein, $gemeinsam, $dok ) ),
-            'mail'    => self::mail_bereit( $c ),
+            'mail'    => self::mail_bereit( $c, $m ),
             'hinweise' => $hinweise,
         ];
     }
 
     /** 9.38.1: Kann „Mail an …“ gehen? Gründe stehen vorher im Fenster, nicht erst nach dem Klick. */
-    private static function mail_bereit( array $c ) {
+    private static function mail_bereit( array $c, array $m = null ) {
         $g = [];
-        if ( $c['mail_email'] === '' || ! is_email( $c['mail_email'] ) ) $g[] = 'Kein Empfänger hinterlegt (Admin → Mails → Meldungs-Export).';
-        if ( (string) LSV07I_DB::get_config( 'mail_deaktiviert', '0' ) === '1' ) $g[] = 'Alle Mails sind abgeschaltet (Admin → Konfiguration → „Alle Mails komplett deaktivieren“).';
-        return [ 'ok' => ! $g, 'gruende' => $g, 'name' => $c['mail_name'] ];
+        if ( ! $c['empfaenger_user'] ) $g[] = 'Kein Empfänger-Konto gewählt (Admin → Mails → Meldungs-Export).';
+        if ( $m && $m['alle'] ) $g[] = 'Freigeben geht je Mannschaft (Umschalter „Diese Mannschaft“).';
+        elseif ( $m && ! empty( $m['kopf']['freigegeben_am'] ) ) $g[] = 'Schon freigegeben am ' . mysql2date( 'd.m.Y H:i', $m['kopf']['freigegeben_am'] ) . '.';
+        $aus = (string) LSV07I_DB::get_config( 'mail_deaktiviert', '0' ) === '1';
+        return [ 'ok' => ! $g, 'gruende' => $g, 'name' => $c['mail_name'],
+                 'hinweis' => $aus ? 'Alle Mails sind abgeschaltet (Admin → Konfiguration) — der Empfänger bekommt nur die Benachrichtigung im internen Bereich.' : '' ];
     }
 
     private static function alle_starts( array $m ) {
@@ -487,19 +523,41 @@ class LSV07I_Meldung_Export {
     //  Endpunkte
     // ═══════════════════════════════════════════════════════════════════
 
+    /** Darf der Nutzer die Meldungen seiner Mannschaften exportieren (Recht „Exportieren“)? */
+    private static function darf_team_export() {
+        return LSV07I_Access::is_admin() || ( class_exists( 'LSV07I_Permissions' ) && LSV07I_Permissions::can_current( LSV07I_Permissions::SCHWIMMEN_MELDUNG_EXPORT ) );
+    }
+    /**
+     * 9.39.0: Kopf einer Meldung für den Export. Wer exportieren darf, bekommt
+     * die Meldungen seiner Mannschaften; Empfänger und Admin zusätzlich jede
+     * freigegebene (Admin: jede).
+     */
+    private static function kopf_fuer_export( $meldung_id ) {
+        $k = self::darf_team_export() ? LSV07I_Ajax_Meldung::export_kopf( $meldung_id ) : null;
+        return $k ?: LSV07I_Ajax_Meldung::kopf_fuer_empfang( $meldung_id );
+    }
     private static function laden() {
-        LSV07I_Access::check( 'sw_meld_export' );
+        LSV07I_Access::check( self::darf_alle() ? 'meld_empfang' : 'sw_meld_export' );
         $alle = sanitize_key( wp_unslash( $_POST['umfang'] ?? '' ) ) === 'alle';
+        if ( $alle && ! self::darf_alle() ) {
+            $c = self::cfg();
+            wp_send_json_error( [ 'message' => 'Dateien für alle Mannschaften erstellt nur ' . ( $c['mail_name'] !== '' ? $c['mail_name'] . ' (Meldungs-Empfänger)' : 'der Meldungs-Empfänger' ) . ' oder der Admin.' ], 403 );
+        }
         $m = self::modell( absint( $_POST['id'] ?? 0 ), $alle );
-        if ( ! $m ) wp_send_json_error( [ 'message' => $alle ? 'Nicht alle gemeldeten Mannschaften sind für dich sichtbar — „alle Mannschaften“ geht nur mit Zugriff auf jede.' : 'Meldung nicht gefunden oder keine Berechtigung.' ], 403 );
+        if ( ! $m ) wp_send_json_error( [ 'message' => 'Meldung nicht gefunden oder keine Berechtigung.' ], 403 );
         return $m;
     }
 
     public static function info() {
         $m = self::laden();
-        $a = $m['alle'] ? $m : self::modell( absint( $_POST['id'] ?? 0 ), true );
+        $a = self::darf_alle() ? ( $m['alle'] ? $m : self::modell( absint( $_POST['id'] ?? 0 ), true ) ) : null;
+        $k = $m['kopf'];
         wp_send_json_success( [ 'formate' => self::pruefen( $m ), 'anzahl' => $m['anzahl'], 'umfang' => $m['alle'] ? 'alle' : 'eine',
-            'alle' => [ 'moeglich' => (bool) $a && count( $a['mannschaften'] ) > 1, 'mannschaften' => $a ? $a['mannschaften'] : [], 'anzahl' => $a ? $a['anzahl'] : 0 ],
+            'alle' => [ 'moeglich' => (bool) $a && count( $a['mannschaften'] ) > 0, 'mannschaften' => $a ? $a['mannschaften'] : [], 'anzahl' => $a ? $a['anzahl'] : 0,
+                        'fehlen' => $a ? $a['fehlen'] : [] ],
+            'freigabe' => [ 'am' => $k['freigegeben_am'] ?? null, 'von' => $k['freigegeben_von_name'] ?? '', 'empfaenger' => self::cfg()['mail_name'],
+                            'darf_zurueck' => ! empty( $k['freigegeben_am'] ) && self::darf_team_export() && LSV07I_Ajax_Meldung::export_kopf( (int) $k['id'] ) !== null ],
+            'darf_alle' => self::darf_alle(),
             'ausschreibung' => $m['meta'] ? [ 'format' => $m['meta']['format'], 'eingelesen' => $m['meta']['eingelesen'] ?? '' ] : null,
             'diagnose' => self::diagnose( (int) $m['kopf']['wettkampf_id'] ) ] );
     }
@@ -527,23 +585,53 @@ class LSV07I_Meldung_Export {
     }
 
     /** Hinweis mit Link — keine Meldedaten in der Mail. */
+    /**
+     * 9.39.0: „Freigeben und Mail an …“. Die Meldung wird freigegeben (und
+     * damit gesperrt), der Empfänger bekommt eine Benachrichtigung im
+     * internen Bereich und — wenn Mails an sind — eine Mail mit Link in seine
+     * Ansicht. Keine Anhänge, keine Namen in der Mail.
+     */
     public static function mail() {
         $m = self::laden();
         $c = $m['cfg'];
-        $bereit = self::mail_bereit( $c );
+        $bereit = self::mail_bereit( $c, $m );
         if ( ! $bereit['ok'] ) wp_send_json_error( [ 'message' => implode( ' ', $bereit['gruende'] ) ] );
         if ( $m['anzahl'] === 0 ) wp_send_json_error( [ 'message' => 'Die Meldung hat noch keine gespeicherten Starts.' ] );
+        // Freigeben geht nur aus der eigenen Mannschaft heraus (Recht „Exportieren“)
+        if ( ! self::darf_team_export() || ! LSV07I_Ajax_Meldung::export_kopf( (int) $m['kopf']['id'] ) ) wp_send_json_error( [ 'message' => 'Freigeben kann nur, wer für diese Mannschaft exportieren darf.' ], 403 );
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $jetzt = current_time( 'mysql' );
+        $n = $wpdb->query( $wpdb->prepare( "UPDATE {$p}lsv07i_meldung SET freigegeben_am = %s, freigegeben_von = %d WHERE id = %d AND freigegeben_am IS NULL",
+            $jetzt, get_current_user_id(), (int) $m['kopf']['id'] ) );
+        if ( ! $n ) wp_send_json_error( [ 'message' => 'Die Meldung ist schon freigegeben oder ließ sich nicht freigeben.' ] );
+        $wk = $m['kopf']['wettkampf_name'] . ' — ' . $m['kopf']['mannschaft_name'];
+        LSV07I_Log::write( 'meldung.freigabe', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'meldung', 'ziel_id' => (int) $m['kopf']['id'],
+            'ziel_name' => $wk, 'details' => $m['anzahl'] . ' Starts, an ' . $c['mail_name'] ] );
+
         $seite = esc_url_raw( wp_unslash( $_POST['seite'] ?? '' ) );
         $host = wp_parse_url( home_url(), PHP_URL_HOST );
         if ( ! $seite || wp_parse_url( $seite, PHP_URL_HOST ) !== $host || ! in_array( wp_parse_url( $seite, PHP_URL_SCHEME ), [ 'http', 'https' ], true ) ) $seite = home_url( '/' );
-        $seite = strtok( $seite, '#' ) . '#meldung-' . (int) $m['kopf']['id'];
+        $seite = strtok( $seite, '#' ) . '#meldeempfang-' . (int) $m['kopf']['wettkampf_id'];
         $u = wp_get_current_user();
+        $wer = $u && $u->display_name ? $u->display_name : 'Jemand';
+        // Benachrichtigung (Glocke) — kommt auch an, wenn der Server keine Mails verschickt
+        if ( class_exists( 'LSV07I_Ajax_Benachrichtigung' ) ) {
+            LSV07I_Ajax_Benachrichtigung::anlegen( 'Meldung freigegeben: ' . $wk,
+                $wer . " hat die Meldung freigegeben.\n\nVeranstaltung: " . $m['kopf']['wettkampf_name'] . "\nMannschaft: " . $m['kopf']['mannschaft_name']
+                . "\nStarts: " . $m['anzahl'] . "\n\nZu finden unter Schwimmen → Wettkämpfe → Freigaben.",
+                [ (int) $c['empfaenger_user'] ], 'Meldungs-Empfänger ' . $c['mail_name'] );
+        }
+        $antwort = 'Freigegeben — ' . $c['mail_name'] . ' sieht die Meldung jetzt in seiner Ansicht. Ändern geht erst wieder nach „Freigabe zurückziehen“.';
+        if ( (string) LSV07I_DB::get_config( 'mail_deaktiviert', '0' ) === '1' ) {
+            wp_send_json_success( [ 'message' => $antwort . ' (Mails sind abgeschaltet — nur Benachrichtigung im internen Bereich.)' ] );
+        }
         $text = 'Hallo ' . $c['mail_name'] . ",\n\n"
-            . ( $u && $u->display_name ? $u->display_name : 'Jemand' ) . ' hat die Meldung bereitgestellt:' . "\n\n"
+            . $wer . ' hat eine Meldung freigegeben:' . "\n\n"
             . 'Veranstaltung: ' . $m['kopf']['wettkampf_name'] . "\n"
-            . ( $m['alle'] ? 'Mannschaften: ' . implode( ', ', $m['mannschaften'] ) : 'Mannschaft: ' . $m['kopf']['mannschaft_name'] ) . "\n"
+            . 'Mannschaft: ' . $m['kopf']['mannschaft_name'] . "\n"
             . 'Starts: ' . $m['anzahl'] . "\n\n"
-            . "Im internen Bereich öffnen und dort exportieren (PDF, Excel, CSV, DSV7, DSV8z, DSV-Form 101/102, Lenex):\n"
+            . "In deiner Ansicht im internen Bereich öffnen (dort die Dateien erstellen, auch für alle freigegebenen Mannschaften):\n"
             . $seite . "\n\n"
             . "Aus Datenschutzgründen hängen keine Dateien an dieser Mail. Zum Öffnen ist eine Anmeldung im internen Bereich nötig.\n";
         /* 9.38.1: Warum wp_mail scheitert, sagt WordPress nur über
@@ -552,20 +640,71 @@ class LSV07I_Meldung_Export {
         $grund = '';
         $fang = function ( $e ) use ( &$grund ) { if ( is_wp_error( $e ) ) $grund = $e->get_error_message(); };
         add_action( 'wp_mail_failed', $fang );
-        $ok = LSV07I_Mail::send( $c['mail_email'], 'Meldung: ' . $m['kopf']['wettkampf_name'] . ' — ' . $m['kopf']['mannschaft_name'], $text );
+        $ok = LSV07I_Mail::send( $c['mail_email'], 'Meldung freigegeben: ' . $wk, $text );
         remove_action( 'wp_mail_failed', $fang );
         if ( ! $ok ) {
             $grund = rtrim( self::zk( wp_strip_all_tags( $grund ), 300 ), ' .' );
             LSV07I_Log::write( 'meldung.export.mail_fehler', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'meldung', 'ziel_id' => (int) $m['kopf']['id'],
-                'ziel_name' => $m['kopf']['wettkampf_name'], 'details' => $grund !== '' ? $grund : 'wp_mail gab false zurück' ] );
+                'ziel_name' => $m['kopf']['wettkampf_name'], 'erfolg' => 0, 'details' => $grund !== '' ? $grund : 'wp_mail gab false zurück' ] );
             $admin = LSV07I_Access::is_admin();
-            wp_send_json_error( [ 'message' => 'Der Server konnte die Mail nicht verschicken'
-                . ( $admin && $grund !== '' ? ': ' . $grund : '' ) . '. '
+            wp_send_json_success( [ 'warnung' => true, 'message' => $antwort . ' Aber: Der Server konnte die Mail nicht verschicken'
+                . ( $admin && $grund !== '' ? ': ' . $grund : '' ) . '. Die Benachrichtigung im internen Bereich ist angekommen. '
                 . ( $admin ? 'Prüfen: Admin → Mails → „Testmail“. Kommt auch die nicht an, ist auf dem Server kein Mailversand eingerichtet (z. B. SMTP-Plugin).' : 'Bitte den Admin informieren.' ) ] );
         }
-        LSV07I_Log::write( 'meldung.export.mail', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'meldung', 'ziel_id' => (int) $m['kopf']['id'],
-            'ziel_name' => $m['kopf']['wettkampf_name'] . ' — ' . $m['kopf']['mannschaft_name'], 'details' => 'Hinweis an ' . $c['mail_name'] ] );
-        wp_send_json_success( [ 'message' => 'Hinweis an ' . $c['mail_name'] . ' gesendet.' ] );
+        wp_send_json_success( [ 'message' => $antwort . ' Mail an ' . $c['mail_name'] . ' ist raus.' ] );
+    }
+
+    /** 9.39.0: Freigabe zurückziehen — die Mannschaft kann wieder ändern. */
+    public static function freigabe_zurueck() {
+        LSV07I_Access::check( 'sw_meld_export' );
+        $id = absint( $_POST['id'] ?? 0 );
+        $k = LSV07I_Ajax_Meldung::export_kopf( $id );
+        if ( ! $k ) wp_send_json_error( [ 'message' => 'Meldung nicht gefunden oder keine Berechtigung.' ], 403 );
+        if ( empty( $k['freigegeben_am'] ) ) wp_send_json_error( [ 'message' => 'Die Meldung ist nicht freigegeben.' ] );
+        global $wpdb;
+        $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}lsv07i_meldung SET freigegeben_am = NULL, freigegeben_von = 0 WHERE id = %d", $id ) );
+        $wk = $k['wettkampf_name'] . ' — ' . $k['mannschaft_name'];
+        LSV07I_Log::write( 'meldung.freigabe_zurueck', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'meldung', 'ziel_id' => $id, 'ziel_name' => $wk ] );
+        $c = self::cfg();
+        if ( $c['empfaenger_user'] && class_exists( 'LSV07I_Ajax_Benachrichtigung' ) ) {
+            $u = wp_get_current_user();
+            LSV07I_Ajax_Benachrichtigung::anlegen( 'Freigabe zurückgezogen: ' . $wk,
+                ( $u && $u->display_name ? $u->display_name : 'Jemand' ) . " hat die Freigabe zurückgezogen und ändert die Meldung noch.\n\nVeranstaltung: " . $k['wettkampf_name'] . "\nMannschaft: " . $k['mannschaft_name'],
+                [ (int) $c['empfaenger_user'] ], 'Meldungs-Empfänger ' . $c['mail_name'] );
+        }
+        wp_send_json_success( [ 'message' => 'Freigabe zurückgezogen — die Meldung lässt sich wieder ändern. Danach erneut freigeben.' ] );
+    }
+
+    /**
+     * 9.39.0: Ansicht des Empfängers — Wettkämpfe mit freigegebenen
+     * Meldungen, je Mannschaft Stand der Freigabe. Nur Empfänger und Admin.
+     */
+    public static function empfang_liste() {
+        LSV07I_Access::check( 'meld_empfang' );
+        global $wpdb;
+        $p = $wpdb->prefix;
+        LSV07I_Ajax_Meldung::kopf_fuer_empfang( 0 );   // legt fehlende Spalten an
+        $rows = (array) $wpdb->get_results(
+            "SELECT m.id, m.wettkampf_id, m.freigegeben_am, m.freigegeben_von, g.name AS mannschaft,
+                    w.name AS wettkampf, w.ort, w.datum_von, w.datum_bis, w.meldeschluss,
+                    ( SELECT COUNT(*) FROM {$p}lsv07i_meldung_start s WHERE s.meldung_id = m.id ) AS starts
+               FROM {$p}lsv07i_meldung m
+               JOIN {$p}lsv07i_wettkampf w ON w.id = m.wettkampf_id
+          LEFT JOIN {$p}lsv07_gruppen g ON g.id = m.mannschaft_id
+              WHERE m.wettkampf_id IN ( SELECT wettkampf_id FROM {$p}lsv07i_meldung WHERE freigegeben_am IS NOT NULL )
+           ORDER BY w.datum_von DESC, w.id DESC, g.sort_order ASC, g.name ASC LIMIT 2000", ARRAY_A );
+        $wk = [];
+        foreach ( $rows as $r ) {
+            $w = (int) $r['wettkampf_id'];
+            if ( ! isset( $wk[ $w ] ) ) $wk[ $w ] = [ 'id' => $w, 'name' => $r['wettkampf'], 'ort' => $r['ort'], 'datum_von' => $r['datum_von'], 'datum_bis' => $r['datum_bis'],
+                                                      'meldeschluss' => $r['meldeschluss'], 'mannschaften' => [], 'freigegeben' => 0, 'offen' => 0 ];
+            $u = $r['freigegeben_von'] ? get_userdata( (int) $r['freigegeben_von'] ) : null;
+            $frei = ! empty( $r['freigegeben_am'] );
+            $wk[ $w ]['mannschaften'][] = [ 'meldung_id' => $frei || LSV07I_Access::is_admin() ? (int) $r['id'] : 0, 'name' => (string) $r['mannschaft'],
+                'freigegeben_am' => $r['freigegeben_am'], 'von' => $u ? ( $u->display_name ?: $u->user_login ) : '', 'starts' => (int) $r['starts'] ];
+            $wk[ $w ][ $frei ? 'freigegeben' : 'offen' ]++;
+        }
+        wp_send_json_success( [ 'wettkaempfe' => array_values( array_slice( $wk, 0, 60, true ) ), 'empfaenger' => self::cfg()['mail_name'] ] );
     }
 
     // ═══════════════════════════════════════════════════════════════════

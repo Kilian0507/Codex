@@ -504,7 +504,7 @@ window.lsv07iIsolate();
    $_swMb   = $T('sw_mb') || $T('sw_mann') || $T('sw_spr');
    $_swSw   = $T('sw_akte') || $T('sw_bz') || $T('sw_attest') || $T('sw_abz') || $T('sw_refl');
    $_swWkAnw= $T('sw_mb') && ( $T('sw_wk') || $T('sw_anw') );
-   $_swWk   = $T('sw_wk') || $T('sw_meld') || $_swWkAnw; ?>
+   $_swWk   = $T('sw_wk') || $T('sw_meld') || $T('sw_meld_empf') || $_swWkAnw; ?>
  <div class="i-tabs i-navgrid i-grpnav">
   <?php if($_swMb):  lsv07i_grpicon('mb', 'Mannschaftsbuch','buch');      endif;?>
   <?php if($_swSw):  lsv07i_grpicon('sw', 'Schwimmer','schwimmer');       endif;?>
@@ -523,6 +523,7 @@ window.lsv07iIsolate();
   <?php if($T('sw_refl')):    lsv07i_subtab('sw',  'i-p-refl',       'Reflexion');      endif;?>
   <?php if($T('sw_wk')):      lsv07i_subtab('wk',  'i-p-wk',         'Termine');        endif;?>
   <?php if($T('sw_meld')):    lsv07i_subtab('wk',  'i-p-meld',       'Meldungen');      endif;?>
+  <?php if($T('sw_meld_empf')):lsv07i_subtab('wk', 'i-p-meld-empf',  'Freigaben');      endif;?>
   <?php if($_swWkAnw):        lsv07i_subtab('wk',  'i-p-wk-anw',     'Anwesenheit');    endif;?>
   <?php if($T('sw_wk')):      lsv07i_subtab('wk',  'i-p-wk-stat',    'Statistik');      endif;?>
   <?php if($T('sw_tp')):      lsv07i_subtab('tp',  'i-p-tp',         'Trainingspläne'); endif;?>
@@ -1066,6 +1067,18 @@ window.lsv07iIsolate();
       Zwei Schritte in einem Panel: Kopf → Raster (Schwimmer × Wettkampf).
       Immer nur ein Schritt sichtbar, damit es auf dem Handy nicht
       unübersichtlich wird.                                            -->
+ <?php if($T('sw_meld_empf')):?>
+ <!-- 9.39.0: Ansicht des Meldungs-Empfängers -->
+ <div id="i-p-meld-empf" class="i-panel" style="display:none">
+  <div class="i-card">
+   <div class="i-card-hd">Freigegebene Meldungen <button type="button" class="i-btn i-btn-g i-btn-sm" id="mempf-neu">Aktualisieren</button></div>
+   <div class="i-card-bd">
+    <div class="i-hint" style="margin-bottom:10px">Hier stehen alle Meldungen, die eine Mannschaft mit „Freigeben &amp; Mail an …“ freigegeben hat. Die Dateien für alle Mannschaften und DSV Form 101 entstehen nur hier (und beim Admin). Noch nicht freigegebene Mannschaften stehen grau dabei.</div>
+    <div id="mempf-liste"><div class="i-laedt i-spin">Wird geladen…</div></div>
+   </div>
+  </div>
+ </div>
+ <?php endif;?>
  <?php if($T('sw_meld')):?>
  <div id="i-p-meld" class="i-panel" style="display:none">
 
@@ -2209,11 +2222,10 @@ if($cT||$cV):
       <label class="mexp-feld"><span>PLZ</span><input type="text" id="mexp-ap_plz" class="i-ctl" placeholder=""></label>
       <label class="mexp-feld"><span>Ort</span><input type="text" id="mexp-ap_ort" class="i-ctl" placeholder=""></label>
      </div>
-     <div style="font-size:12px;font-weight:700;margin:10px 0 6px">„Mail an …“ im Export-Fenster</div>
-     <div class="i-muted" style="font-size:12px;margin-bottom:6px">Empfänger bekommt nur einen Hinweis mit Link in den internen Bereich (keine Dateien, kein Anhang). Zum Öffnen braucht er dort ein Konto mit Rechten für Meldungen.</div>
+     <div style="font-size:12px;font-weight:700;margin:10px 0 6px">Meldungs-Empfänger („Freigeben &amp; Mail an …“)</div>
+     <div class="i-muted" style="font-size:12px;margin-bottom:6px">Die Mannschaften geben ihre Meldung frei; der Empfänger bekommt eine Benachrichtigung und eine Mail mit Link (keine Dateien). Er sieht unter Schwimmen → Wettkämpfe → <strong>Freigaben</strong> alle freigegebenen Meldungen und erstellt dort die Dateien für alle Mannschaften. <strong>Nur er und der Admin</strong> können „alle Mannschaften“ und DSV Form 101 erstellen. Name und Adresse kommen aus seinem Konto.</div>
      <div class="mexp-raster">
-      <label class="mexp-feld"><span>Name (erscheint auf dem Knopf)</span><input type="text" id="mexp-mail_name" class="i-ctl" placeholder=""></label>
-      <label class="mexp-feld"><span>E-Mail</span><input type="email" id="mexp-mail_email" class="i-ctl" placeholder=""></label>
+      <label class="mexp-feld" style="grid-column:1/-1"><span>Empfänger-Konto</span><select id="mexp-empfaenger_user" class="i-ctl"><option value="0">— kein Empfänger —</option></select></label>
      </div>
      <button type="button" id="mexp-speichern" class="i-btn i-btn-p" style="margin-top:10px">Meldungs-Export speichern</button>
     </div>
