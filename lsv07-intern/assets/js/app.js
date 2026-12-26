@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.40.1';
+const LSV07I_APP='9.40.2';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -2677,13 +2677,18 @@ function pfStart(filter){
       +'<p class="i-lbl-hint" style="margin-top:0">Die <strong>bleibende</strong> Person übernimmt alles von der zweiten: Anwesenheiten, Meldungen, Bestzeiten, Dateien, Mannschaften, Rollen … Danach gibt es die zweite nicht mehr. '
       +'Das lässt sich <strong>30 Tage lang rückgängig</strong> machen.</p>'
       +'<p class="i-lbl-hint"><strong>Nur bei exakt gleichem Vornamen und Nachnamen und gleichem Geburtsdatum</strong> — oder wenn das Geburtsdatum genau <strong>einen Tag</strong> abweicht (dann in der Vorschau das richtige wählen). Sonst lehnt das Programm ab. Weicht etwas anderes ab (Tippfehler, fehlendes Geburtsdatum), zuerst die Person in der Tabelle korrigieren.</p>';
+    if(PF.sammelInfo&&PF.sammelInfo.length){ h+='<div class="i-notice i-notice-a"><strong>Übersprungen:</strong><br>'+$.map(PF.sammelInfo,esc).join('<br>')+'</div>'; PF.sammelInfo=null; }
     h+='<h4 class="pf-h">Vorschläge</h4>';
     if(vs===null) h+='<div class="i-notice i-notice-r">Vorschläge konnten nicht geladen werden.</div>';
     else if(!vs.length) h+='<p class="i-muted">Keine möglichen Doppelungen gefunden.</p>';
     else{
+      // 9.40.2: mehrere Vorschläge auf einmal zusammenführen
+      h+='<div class="pf-sammel"><label class="pf-radio"><input type="checkbox" id="pf-alle"> Alle markieren</label>'
+        +'<button type="button" class="i-btn i-btn-p i-btn-sm" id="pf-sammel-los" disabled>Markierte zusammenführen (0)</button>'
+        +'<span class="i-muted" style="font-size:12px">Es bleibt jeweils die ältere Person, von jedem Feld der vorhandene Wert, beim Geburtsdatum das spätere. Danach ist die Person aktiv.</span></div>';
       h+='<div class="pf-liste">';
       $.each(vs,function(i,pp){
-        h+='<div class="pf-paar"><span>'+esc(pp.a.name)+(pp.a.geburtsdatum?' <span class="i-muted">('+de(pp.a.geburtsdatum)+')</span>':'')+' ↔ '+esc(pp.b.name)+(pp.b.geburtsdatum?' <span class="i-muted">('+de(pp.b.geburtsdatum)+')</span>':'')
+        h+='<div class="pf-paar"><label class="pf-wahl-cb"><input type="checkbox" class="pf-cb" data-a="'+pp.a.id+'" data-b="'+pp.b.id+'" aria-label="Zum Zusammenführen markieren"></label><span>'+esc(pp.a.name)+(pp.a.geburtsdatum?' <span class="i-muted">('+de(pp.a.geburtsdatum)+')</span>':'')+' ↔ '+esc(pp.b.name)+(pp.b.geburtsdatum?' <span class="i-muted">('+de(pp.b.geburtsdatum)+')</span>':'')
           +'<br><span class="i-muted" style="font-size:12px">'+esc(pp.gruende.join(', '))+'</span>'
           +'<span class="pf-hk-zeile"><strong>#'+pp.a.id+':</strong> '+pfHerkunft(pp.a.herkunft,true)+'</span>'
           +'<span class="pf-hk-zeile"><strong>#'+pp.b.id+':</strong> '+pfHerkunft(pp.b.herkunft,true)+'</span></span>'
@@ -2716,6 +2721,25 @@ function pfStart(filter){
 $(document).on('click','#pers-fusion',function(){
   if(PT.an&&ptDirtyAnzahl()){ toast('Bitte zuerst die Änderungen in der Tabelle speichern oder verwerfen.','err'); return; }
   pfStart(null);
+});
+function pfSammelZaehlen(){
+  var n=$('#pf-inhalt .pf-cb:checked').length;
+  $('#pf-sammel-los').prop('disabled',!n).text('Markierte zusammenführen ('+n+')');
+  $('#pf-alle').prop('checked',n>0&&n===$('#pf-inhalt .pf-cb').length);
+}
+$(document).on('change','#pf-alle',function(){ $('#pf-inhalt .pf-cb').prop('checked',this.checked); pfSammelZaehlen(); });
+$(document).on('change','#pf-inhalt .pf-cb',pfSammelZaehlen);
+$(document).on('click','#pf-sammel-los',function(){
+  var paare=$('#pf-inhalt .pf-cb:checked').map(function(){ return {a:parseInt($(this).data('a'),10),b:parseInt($(this).data('b'),10)}; }).get();
+  if(!paare.length) return;
+  if(!confirm(paare.length+' Paar(e) zusammenführen?\n\nEs bleibt jeweils die ältere Person; von jedem Feld der vorhandene Wert, beim Geburtsdatum das spätere. Die Person ist danach aktiv. Jede Zusammenführung lässt sich 30 Tage lang einzeln rückgängig machen.')) return;
+  var $b=$(this).beschaeftigt('Führt zusammen…');
+  ajax('lsv07i_fusion_sammel',{paare:JSON.stringify(paare)}).done(function(r){
+    if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); $b.frei('Markierte zusammenführen'); return; }
+    toast(r.data.message,(r.data.uebersprungen||[]).length?'err':'');
+    PF.sammelInfo=r.data.uebersprungen||[];
+    pfStart();
+  }).fail(function(xhr){ toast(errMsg(xhr),'err'); $b.frei('Markierte zusammenführen'); });
 });
 $(document).on('click','#pf-inhalt .pf-pruefen',function(){ pfVorschau(parseInt($(this).data('a'),10),parseInt($(this).data('b'),10)); });
 $(document).on('click','#pf-wahl-los',function(){

@@ -114,7 +114,7 @@ class LSV07I_Personen_Fusion {
                      'fs' => [ 'legacy_fit_sportler_id', 'lsv07i_fit_sportler', 'Fitness' ], 'ft' => [ 'legacy_fit_trainer_id', 'lsv07i_fit_trainer', 'Fitness-Trainer' ] ];
 
     public static function init() {
-        foreach ( [ 'vorschlaege', 'vorschau', 'ausfuehren', 'liste', 'zurueck' ] as $a ) add_action( 'wp_ajax_lsv07i_fusion_' . $a, [ __CLASS__, $a ] );
+        foreach ( [ 'vorschlaege', 'vorschau', 'ausfuehren', 'liste', 'zurueck', 'sammel' ] as $a ) add_action( 'wp_ajax_lsv07i_fusion_' . $a, [ __CLASS__, $a ] );
         add_action( 'lsv07i_fusion_aufraeumen', [ __CLASS__, 'aufraeumen' ] );
         if ( ! wp_next_scheduled( 'lsv07i_fusion_aufraeumen' ) ) wp_schedule_event( strtotime( 'tomorrow 3:17' ), 'daily', 'lsv07i_fusion_aufraeumen' );
     }
@@ -586,6 +586,7 @@ class LSV07I_Personen_Fusion {
         // Name ist bei beiden gleich — er bleibt. Geburtsdatum: eins der beiden (bei einem Tag Abweichung wählt der Admin)
         foreach ( [ 'vorname', 'nachname' ] as $k ) $werte[ $k ] = self::pruefen( $k, $lage['A'][ $k ] ) ?? $werte[ $k ];
         if ( ! in_array( $werte['geburtsdatum'], [ (string) $lage['A']['geburtsdatum'], (string) $lage['B']['geburtsdatum'] ], true ) ) wp_send_json_error( [ 'message' => 'Als Geburtsdatum geht nur eins der beiden vorhandenen.' ] );
+        $werte['aktiv'] = 1;   // 9.40.2: die zusammengeführte Person ist immer aktiv
         $sw_hat = $lage['legacy']['sw']['a'] || $lage['legacy']['sw']['b'];
         if ( $sw_hat && $werte['geburtsdatum'] === '' ) wp_send_json_error( [ 'message' => 'Schwimmer brauchen ein Geburtsdatum.' ] );
         $konto = absint( $_POST['wp_user_id'] ?? 0 );
@@ -595,6 +596,63 @@ class LSV07I_Personen_Fusion {
             wp_send_json_error( [ 'message' => 'Der Tresor kann gerade nicht verschlüsseln — ohne sichere Rückgängig-Sicherung wird nicht zusammengeführt.' ] );
         }
 
+        $e = self::durchfuehren( $lage, $a, $b, $werte, $konto );
+        if ( ! $e['ok'] ) wp_send_json_error( [ 'message' => $e['message'] ] );
+        wp_send_json_success( [ 'fusion_id' => $e['fusion_id'], 'schritte' => $e['schritte'],
+            'message' => 'Zusammengeführt. Rückgängig ist ' . self::TAGE . ' Tage lang möglich.' ] );
+    }
+
+    /**
+     * 9.40.2: Mehrere Vorschläge auf einmal zusammenführen. Je Paar bleibt
+     * die ältere Person (kleinere Nummer); von jedem Feld bleibt der
+     * vorhandene Wert (bei beiden: der der bleibenden), beim Geburtsdatum
+     * (ein Tag Abweichung) das spätere. Die Person ist danach aktiv.
+     * Paare, bei denen beide ein eigenes WordPress-Konto haben oder etwas
+     * sperrt, werden übersprungen — mit Grund. Jede Zusammenführung ist
+     * einzeln 30 Tage rückgängig zu machen.
+     */
+    public static function sammel() {
+        self::require_admin();
+        $roh = json_decode( wp_unslash( (string) ( $_POST['paare'] ?? '' ) ), true );
+        if ( ! is_array( $roh ) || ! $roh ) wp_send_json_error( [ 'message' => 'Keine Paare gewählt.' ] );
+        if ( count( $roh ) > 100 ) wp_send_json_error( [ 'message' => 'Höchstens 100 Paare auf einmal.' ] );
+        if ( ! class_exists( 'LSV07I_Tresor' ) || LSV07I_Tresor::verschluesseln( 'probe', 'probe' ) === null ) {
+            wp_send_json_error( [ 'message' => 'Der Tresor kann gerade nicht verschlüsseln — ohne sichere Rückgängig-Sicherung wird nicht zusammengeführt.' ] );
+        }
+        $wohin = [];   // weggefallene Person → in welche sie aufging
+        $ziel = function ( $id ) use ( &$wohin ) { $n = 0; while ( isset( $wohin[ $id ] ) && $n++ < 200 ) $id = $wohin[ $id ]; return $id; };
+        $ok = 0; $ueber = [];
+        foreach ( $roh as $pp ) {
+            $x = $ziel( absint( $pp['a'] ?? 0 ) ); $y = $ziel( absint( $pp['b'] ?? 0 ) );
+            if ( ! $x || ! $y || $x === $y ) continue;   // schon in derselben Person
+            [ $a, $b ] = [ min( $x, $y ), max( $x, $y ) ];
+            $lage = self::lage( $a, $b );
+            $name = $lage ? trim( $lage['A']['vorname'] . ' ' . $lage['A']['nachname'] ) : '#' . $a;
+            if ( ! $lage ) { $ueber[] = $name . ': gibt es nicht (mehr).'; continue; }
+            if ( ! self::exakt_gleich( $lage['A'], $lage['B'] ) ) { $ueber[] = $name . ': ' . self::NUR_EXAKT; continue; }
+            if ( $lage['sperren'] ) { $ueber[] = $name . ': ' . implode( ' ', $lage['sperren'] ); continue; }
+            $ka = (int) $lage['A']['wp_user_id']; $kb = (int) $lage['B']['wp_user_id'];
+            if ( $ka && $kb && $ka !== $kb ) { $ueber[] = $name . ': beide haben ein WordPress-Konto — bitte einzeln zusammenführen und das Konto wählen.'; continue; }
+            $werte = [];
+            foreach ( self::FELDER as $k => $label ) {
+                $va = self::anzeige( $k, $lage['A'][ $k ] ); $vb = self::anzeige( $k, $lage['B'][ $k ] );
+                $werte[ $k ] = self::pruefen( $k, $va !== '' ? $va : $vb ) ?? '';
+            }
+            $ga = (string) $lage['A']['geburtsdatum']; $gb = (string) $lage['B']['geburtsdatum'];
+            $werte['geburtsdatum'] = $gb > $ga ? $gb : $ga;   // ein Tag versetzt: das spätere
+            $werte['aktiv'] = 1;
+            $e = self::durchfuehren( $lage, $a, $b, $werte, $ka ?: $kb );
+            if ( ! $e['ok'] ) { $ueber[] = $name . ': ' . $e['message']; continue; }
+            $wohin[ $b ] = $a; $ok++;
+        }
+        wp_send_json_success( [ 'zusammengefuehrt' => $ok, 'uebersprungen' => $ueber,
+            'message' => $ok . ' Paar(e) zusammengeführt' . ( $ueber ? ', ' . count( $ueber ) . ' übersprungen' : '' ) . '. Jede Zusammenführung ist ' . self::TAGE . ' Tage lang einzeln rückgängig zu machen.' ] );
+    }
+
+    /** Eine Zusammenführung in einer Transaktion mit verschlüsseltem Journal. */
+    private static function durchfuehren( array $lage, $a, $b, array $werte, $konto ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
         self::tabelle();   // vor der Transaktion: CREATE beendet sonst die Transaktion
         self::$journal = []; self::$ok = true;
         $A = $lage['A']; $B = $lage['B'];
@@ -646,7 +704,7 @@ class LSV07I_Personen_Fusion {
 
         if ( ! self::$ok ) {
             $wpdb->query( 'ROLLBACK' );
-            wp_send_json_error( [ 'message' => LSV07I_Meldung::datenbank( 'Nicht zusammengeführt — es wurde nichts geändert.' ) ] );
+            return [ 'ok' => false, 'message' => LSV07I_Meldung::datenbank( 'Nicht zusammengeführt — es wurde nichts geändert.' ) ];
         }
         // 5. Journal verschlüsselt ablegen
         $jetzt = current_time( 'mysql' );
@@ -657,13 +715,12 @@ class LSV07I_Personen_Fusion {
         $geheim = $fid ? LSV07I_Tresor::verschluesseln( wp_json_encode( self::$journal ), 'lsv07i_fusion:' . $fid ) : null;
         if ( $geheim === null || $wpdb->update( "{$p}lsv07i_fusion", [ 'journal' => base64_encode( $geheim ) ], [ 'id' => $fid ] ) === false ) {
             $wpdb->query( 'ROLLBACK' );
-            wp_send_json_error( [ 'message' => 'Die Rückgängig-Sicherung liess sich nicht sicher ablegen — nicht zusammengeführt, nichts geändert.' ] );
+            return [ 'ok' => false, 'message' => 'Die Rückgängig-Sicherung liess sich nicht sicher ablegen — nicht zusammengeführt, nichts geändert.' ];
         }
         $wpdb->query( 'COMMIT' );
         LSV07I_Log::write( 'personen.fusion', [ 'bereich' => 'Admin', 'ziel_typ' => 'person', 'ziel_id' => $a, 'ziel_name' => trim( $werte['vorname'] . ' ' . $werte['nachname'] ),
             'details' => 'Zusammengeführt mit Person #' . $b . ' (' . count( self::$journal ) . ' Schritte, rückgängig bis ' . self::TAGE . ' Tage)' ] );
-        wp_send_json_success( [ 'fusion_id' => $fid, 'schritte' => count( self::$journal ),
-            'message' => 'Zusammengeführt. Rückgängig ist ' . self::TAGE . ' Tage lang möglich.' ] );
+        return [ 'ok' => true, 'fusion_id' => $fid, 'schritte' => count( self::$journal ) ];
     }
 
     /**
