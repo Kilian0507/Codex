@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.41.0';
+const LSV07I_APP='9.41.1';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -5013,6 +5013,7 @@ $('#tr-laden').on('click',function(){
     S.abr=r.data;
     if(r.data.config)S_config=r.data.config;
     if(r.data.mannschaften)S.mann=r.data.mannschaften;
+    S.abrMann=r.data.abr_mannschaften||null;
     renderTrAbr(r.data);
   }).fail(function(xhr){toast(errMsg(xhr),'err');}).always(function(){$b.frei('Laden / Erstellen');});
 });
@@ -5256,12 +5257,27 @@ $(document).on('click','.tr-del',function(){
   var $b=$(this).prop('disabled',true);
   ajax('lsv07i_abr_delete_trainingstag',{id:$(this).data('id')}).done(function(r){if(r.success){S.abr=r.data;renderTrAbr(r.data);toast('Gelöscht.');}else toast(r.data.message,'err');}).always(function(){$b.prop('disabled',false);});
 });
+/* 9.41.1: Mannschaft beim manuellen Training — Schwimmen, Fitness,
+   Triathlon, nach Sparte gruppiert. Ein Name, den es nicht mehr gibt
+   (Gruppe umbenannt), bleibt beim Bearbeiten erhalten. */
+function matMannFuellen(aktuell){
+  var $s=$('#mat-mann'),liste=S.abrMann||$.map(S.mann||[],function(m){return {sparte:'Schwimmen',name:m.name};});
+  var h='<option value="">Wählen…</option>',grp={},reihe=[],da=false;
+  $.each(liste,function(i,m){if(!grp[m.sparte]){grp[m.sparte]=[];reihe.push(m.sparte);}grp[m.sparte].push(m.name);if(m.name===aktuell)da=true;});
+  if(aktuell&&!da)h+='<option value="'+esc(aktuell)+'">'+esc(aktuell)+'</option>';
+  $.each(reihe,function(i,sp){
+    h+='<optgroup label="'+esc(sp)+'">';
+    $.each(grp[sp],function(j,n){h+='<option value="'+esc(n)+'">'+esc(n)+'</option>';});
+    h+='</optgroup>';
+  });
+  $s.html(h).val(aktuell||'');
+}
 $(document).on('click','.tr-edit',function(){
   var tid=$(this).data('id');var t=null;
   $.each(S.abr&&S.abr.trainingstage||[],function(i,tt){if(tt.id==tid)t=tt;});
   if(!t)return;
   $('#mat-id').val(t.id);$('#mat-abr-id').val(S.abr.id);$('#mat-datum').val(t.datum);$('#mat-std').val(t.stunden);$('#mat-begr').val(t.begruendung||'');
-  fillSel($('#mat-mann'),S.mann,'name','name','Wählen…');$('#mat-mann').val(t.mannschaft_name);
+  matMannFuellen(t.mannschaft_name||'');
   $('#mat-ttl').text('Training bearbeiten');
   // Begründung ist beim Bearbeiten optional
   $('#mat-begr-lbl').html('Begründung <span style="color:#6b6e85;font-weight:400;font-size:11px">(optional)</span>');
@@ -5270,7 +5286,7 @@ $(document).on('click','.tr-edit',function(){
 $('#tr-add-tag').on('click',function(){
   if(!S.abr){toast('Bitte erst Abrechnung laden.','err');return;}
   $('#mat-id').val('');$('#mat-datum').val('');$('#mat-begr').val('');$('#mat-std').val('1.5');$('#mat-abr-id').val(S.abr.id);
-  fillSel($('#mat-mann'),S.mann,'name','name','Wählen…');
+  matMannFuellen('');
   $('#mat-ttl').text('Training manuell hinzufügen');
   $('#mat-begr-lbl').html('Begründung * <span style="color:#6b6e85;font-weight:400;font-size:11px">(Pflicht für manuelle Einträge)</span>');
   openModal('m-tag');

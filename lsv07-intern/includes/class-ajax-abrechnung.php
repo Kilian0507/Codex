@@ -480,6 +480,10 @@ class LSV07I_Ajax_Abrechnung {
             'wk_pauschale' => (float) LSV07I_DB::get_config( 'wk_pauschale', 25 ),
         ];
         $abr['mannschaften'] = LSV07I_DB::get_mannschaften();
+        // 9.41.1: für „Training manuell hinzufügen" auch Fitness und Triathlon
+        $abr['abr_mannschaften'] = class_exists( 'LSV07I_Sparte_Abrechnung' )
+            ? LSV07I_Sparte_Abrechnung::mannschaften_fuer_abrechnung()
+            : array_map( fn( $m ) => [ 'sparte' => 'Schwimmen', 'name' => $m['name'] ], LSV07I_DB::get_mannschaften() );
 
         wp_send_json_success( $abr );
     }

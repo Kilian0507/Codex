@@ -164,6 +164,27 @@ class LSV07I_Sparte_Abrechnung {
         }
     }
 
+    /**
+     * 9.41.1: Auswahl „Mannschaft" beim manuellen Training — Schwimmen,
+     * Fitness und Triathlon. Die Namen der Sparten tragen denselben Vorsatz
+     * wie die per „Abrechnen" eingetragenen Tage („Fitness: Rücken").
+     */
+    public static function mannschaften_fuer_abrechnung() {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $out = [];
+        foreach ( (array) LSV07I_DB::get_mannschaften() as $m ) {
+            $out[] = [ 'sparte' => 'Schwimmen', 'name' => (string) $m['name'] ];
+        }
+        foreach ( self::SPARTEN as $sp => $d ) {
+            if ( ! self::spalte_da( "lsv07i_{$sp}_gruppen", 'aktiv' ) ) continue;
+            foreach ( (array) $wpdb->get_col( "SELECT name FROM {$p}lsv07i_{$sp}_gruppen WHERE aktiv = 1 ORDER BY sort_order ASC, name ASC" ) as $n ) {
+                $out[] = [ 'sparte' => $d['name'], 'name' => mb_substr( $d['name'] . ': ' . $n, 0, 100 ) ];
+            }
+        }
+        return $out;
+    }
+
     /** Alle aktiven Trainer der Gruppe der Session, mit Stand der Abrechnung. */
     public static function trainer_liste( $sparte, array $session ) {
         global $wpdb;
