@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.40.3';
+const LSV07I_APP='9.41.0';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -10006,6 +10006,53 @@ $(document).on('click','.mb-trainer-abr',function(){
   });
 });
 
+/* ── 9.41.0: Fitness/Triathlon — Abrechnen je Trainer ─────────────────
+   Wie im Mannschaftsbuch Schwimmen: Jeder Trainer der Gruppe hat einen
+   Knopf. „Abrechnen" trägt den Tag in seine Quartalsabrechnung ein,
+   „Abgerechnet" nimmt ihn wieder heraus. Nichts geschieht mehr
+   automatisch beim Speichern der Anwesenheit.                        */
+var SP_ABR={fit:{sess:null},tri:{sess:null}};
+function spTrainerRendern(sp,liste,sess){
+  SP_ABR[sp].sess=sess;
+  var $c=$('#'+sp+'-anw-trainer-card');
+  if(!sess){$c.hide();return;}
+  $c.show();
+  var aus=parseInt(sess.ausgefallen,10)===1;
+  if(!liste.length){
+    $('#'+sp+'-anw-trainer').html('<span class="i-muted">Für diese Gruppe ist niemand als Trainer hinterlegt.</span>');
+    $('#'+sp+'-anw-trainer-summe').text('');
+    return;
+  }
+  var h='<div class="mb-trainer-liste">',zahl=0;
+  $.each(liste,function(i,t){
+    var an=parseInt(t.abgerechnet,10)===1, gs=parseInt(t.gesperrt,10)===1;
+    if(an)zahl++;
+    var zu=gs||(!an&&(aus||t.hinweis));
+    var titel=gs?'Abrechnung schon eingereicht':(!an&&aus)?'Training ausgefallen':(!an&&t.hinweis)?t.hinweis:(an?'Trainingstag aus der Abrechnung entfernen':'Trainingstag in die Abrechnung eintragen');
+    h+='<div class="mb-trainer-zeile" data-id="'+(parseInt(t.id,10)||0)+'">'
+      +'<div class="mb-trainer-name">'+esc(t.name)
+      +(gs?' <span class="i-bdg i-bdg-a">eingereicht</span>':'')
+      +(t.hinweis?'<div class="i-muted" style="font-size:12px;font-weight:400">'+esc(t.hinweis)+'</div>':'')
+      +'</div>'
+      +'<button type="button" class="i-btn i-btn-sm sp-trainer-abr '+(an?'i-btn-ok':'i-btn-g')+'" data-sp="'+sp+'"'
+      +' data-id="'+(parseInt(t.id,10)||0)+'" data-an="'+(an?0:1)+'"'+(zu?' disabled':'')+' title="'+esc(titel)+'">'
+      +(an?'Abgerechnet':'Abrechnen')+'</button></div>';
+  });
+  $('#'+sp+'-anw-trainer').html(h+'</div>');
+  $('#'+sp+'-anw-trainer-summe').text('· '+zahl+' von '+liste.length+' abgerechnet');
+}
+$(document).on('click','.sp-trainer-abr',function(){
+  var $b=$(this),sp=String($b.data('sp'));
+  if(!SP_ABR[sp]||!SP_ABR[sp].sess)return;
+  var vorher=$b.text();
+  $b.prop('disabled',true).text('…');
+  ajax('lsv07i_'+sp+'_anw_trainer',{anwesenheit_id:SP_ABR[sp].sess.id,trainer_id:$b.data('id'),abrechnen:$b.data('an')}).done(function(r){
+    if(!r||!r.success){toast((r&&r.data&&r.data.message)||'Fehler.','err');$b.prop('disabled',false).text(vorher);return;}
+    spTrainerRendern(sp,r.data.trainer||[],SP_ABR[sp].sess);
+    toast(r.data.message||'Gespeichert.');
+  }).fail(function(xhr){toast(errMsg(xhr),'err');$b.prop('disabled',false).text(vorher);});
+});
+
 /* ── Anwesenheit ──────────────────────────────────────────────────── */
 
 function mbAnwRendern(){
@@ -11950,11 +11997,12 @@ $('#tri-anw-laden').on('click',function(){
   var slot=$('#tri-anw-slot').val(),datum=$('#tri-anw-datum').val();
   if(!slot||!datum){feldFehler('Bitte Trainingszeit und Datum wählen.','#tri-anw-slot','#tri-anw-datum');return;}
   var $b=$(this).beschaeftigt('Laden…');
-  $('#tri-anw-form-card').css('display','none');
+  $('#tri-anw-form-card').css('display','none');$('#tri-anw-trainer-card').hide();
   ajax('lsv07i_tri_anw_get_or_create',{slot_id:slot,datum:datum}).done(function(r){
     if(!r.success){toast(r.data&&r.data.message?r.data.message:'Fehler.','err');return;}
     triCurAnwId=r.data.session.id;
     renderTriAnwForm(r.data);
+    spTrainerRendern('tri',r.data.trainer||[],r.data.session);
     $('#tri-anw-form-card').css('display','block');
     document.getElementById('tri-anw-form-card').scrollIntoView({behavior:'smooth'});
   }).fail(function(xhr){toast(errMsg(xhr),'err');}).always(function(){$b.frei('Laden');});
@@ -12008,7 +12056,6 @@ $('#tri-anw-save').on('click',function(){
   $.when.apply($,reqs).done(function(){
     toast('Anwesenheit gespeichert.');
     // Trainer-Abrechnung automatisch befüllen (falls Nutzer Tri-Trainer ist)
-    ajax('lsv07i_tri_anw_trainer_abr',{anwesenheit_id:triCurAnwId});
   }).fail(function(xhr){toast(errMsg(xhr),'err');}).always(function(){$b.frei('Alle speichern');});
 });;
 
@@ -12372,11 +12419,12 @@ $('#fit-anw-laden').on('click',function(){
   var slot=$('#fit-anw-slot').val(),datum=$('#fit-anw-datum').val();
   if(!slot||!datum){feldFehler('Bitte Trainingszeit und Datum wählen.','#fit-anw-slot','#fit-anw-datum');return;}
   var $b=$(this).beschaeftigt('Laden…');
-  $('#fit-anw-form-card').css('display','none');
+  $('#fit-anw-form-card').css('display','none');$('#fit-anw-trainer-card').hide();
   ajax('lsv07i_fit_anw_get_or_create',{slot_id:slot,datum:datum}).done(function(r){
     if(!r.success){toast(r.data&&r.data.message?r.data.message:'Fehler.','err');return;}
     fitCurAnwId=r.data.session.id;
     renderFitAnwForm(r.data);
+    spTrainerRendern('fit',r.data.trainer||[],r.data.session);
     $('#fit-anw-form-card').css('display','block');
     document.getElementById('fit-anw-form-card').scrollIntoView({behavior:'smooth'});
   }).fail(function(xhr){toast(errMsg(xhr),'err');}).always(function(){$b.frei('Laden');});
@@ -12430,7 +12478,6 @@ $('#fit-anw-save').on('click',function(){
   $.when.apply($,reqs).done(function(){
     toast('Anwesenheit gespeichert.');
     // Trainer-Abrechnung automatisch befüllen (falls Nutzer Tri-Trainer ist)
-    ajax('lsv07i_fit_anw_trainer_abr',{anwesenheit_id:fitCurAnwId});
   }).fail(function(xhr){toast(errMsg(xhr),'err');}).always(function(){$b.frei('Alle speichern');});
 });;
 

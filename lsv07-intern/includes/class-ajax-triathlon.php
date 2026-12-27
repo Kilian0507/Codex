@@ -11,7 +11,7 @@ class LSV07I_Ajax_Triathlon {
             'lsv07i_tri_delete_slot',
             'lsv07i_tri_anw_get_or_create',
             'lsv07i_tri_anw_save_eintrag',
-            'lsv07i_tri_anw_trainer_abr',
+            'lsv07i_tri_anw_trainer',
             'lsv07i_tri_anw_mark_ausfall',
             'lsv07i_tri_anw_get_sessions',
             'lsv07i_tri_save_gruppe',
@@ -544,6 +544,8 @@ class LSV07I_Ajax_Triathlon {
             'session'  => $session,
             'eintraege'=> $eintraege,
             'sportler' => $sportler,
+            // 9.41.0: Trainer der Gruppe mit Knopf „Abrechnen" (wie Schwimmen)
+            'trainer'  => LSV07I_Sparte_Abrechnung::trainer_liste( self::SPARTE, $session ),
         ] );
     }
 
@@ -583,104 +585,25 @@ class LSV07I_Ajax_Triathlon {
     }
 
     /**
-     * Triathlon-Trainer-Abrechnung automatisch befüllen wenn Anwesenheit gespeichert wird.
-     * Wird vom JS nach dem Speichern aller Einträge aufgerufen.
-     *
-     * Eingetragen wird nur für die aufrufende Person selbst und nur, wenn sie
-     * Trainer DIESER Gruppe ist. Vorher genügte irgendeine Triathlon-Session:
-     * Jeder Trainer konnte sich fremde Trainings abrechnen — und die
-     * Triathlon-Trainer-ID landete in der Spalte für das allgemeine
-     * Trainerprofil, also in der Abrechnung eines beliebigen anderen
-     * Trainers mit derselben Nummer.
+     * 9.41.0: „Abrechnen" je Trainer der Gruppe — wie im Mannschaftsbuch
+     * Schwimmen. Wer die Anwesenheit dieser Gruppe schreiben darf, darf
+     * für jeden Trainer der Gruppe abrechnen. Vorher trug das Speichern
+     * der Anwesenheit nur die speichernde Person automatisch ein, und das
+     * in eine eigene Abrechnung, die im Bereich „Abrechnung" nicht zu
+     * sehen war.
      */
-    public static function anw_trainer_abr() {
+    public static function anw_trainer() {
         LSV07I_Access::check( 'tri_intern' );
-        global $wpdb;
-        $p              = $wpdb->prefix;
-        $anwesenheit_id = absint( $_POST['anwesenheit_id'] ?? 0 );
-        if ( ! $anwesenheit_id ) wp_send_json_error( [ 'message' => 'Fehlende ID.' ] );
-
-        $session = self::session_pruefen( $anwesenheit_id );
-
-        // Kein Trainer dieser Gruppe (z. B. der Wart erfasst vertretungsweise)
-        // → kein Eintrag. Kein Fehler: das JS ruft dies nach jedem Speichern auf.
-        $tri_trainer_id = LSV07I_Access::get_tri_trainer_id();
-        if ( ! $tri_trainer_id || ! self::trainer_in_gruppe( $tri_trainer_id, (int) $session['gruppe_id'] ) ) {
-            wp_send_json_success( [ 'skipped' => true ] );
-        }
-        if ( ! empty( $session['ausgefallen'] ) ) {
-            wp_send_json_success( [ 'skipped' => true ] );
-        }
-
-        /* lsv07i_abrechnung.trainer_id ist das allgemeine Trainerprofil
-           (lsv07i_trainer) — für alle Sparten. Welches Profil das der Person
-           ist, beantwortet die Abrechnung selbst; dieselbe Stelle legt es
-           bei Bedarf an, wie beim Öffnen der eigenen Abrechnung. */
-        $abr_trainer_id = class_exists( 'LSV07I_Ajax_Abrechnung' )
-            ? (int) LSV07I_Ajax_Abrechnung::get_or_create_trainer_id() : 0;
-        if ( ! $abr_trainer_id ) {
-            wp_send_json_success( [ 'skipped' => true ] );
-        }
-
-        $ts      = strtotime( $session['training_datum'] );
-        $monat   = (int) date( 'n', $ts );
-        $jahr    = (int) date( 'Y', $ts );
-        $quartal = 'Q' . ceil( $monat / 3 );
-
-        // Triathlon-Abrechnung holen oder anlegen (bereich = 'triathlon')
-        $abr = $wpdb->get_row( $wpdb->prepare(
-            "SELECT id, abr_status FROM {$p}lsv07i_abrechnung
-              WHERE trainer_id = %d AND bereich = 'triathlon' AND quartal = %s AND jahr = %d LIMIT 1",
-            $abr_trainer_id, $quartal, $jahr
-        ), ARRAY_A );
-
-        if ( ! $abr ) {
-            $wpdb->insert( $p . 'lsv07i_abrechnung', [
-                'trainer_id' => $abr_trainer_id,
-                'bereich'    => 'triathlon',
-                'quartal'    => $quartal,
-                'jahr'       => $jahr,
-                'abr_status' => 'entwurf',
-            ], [ '%d', '%s', '%s', '%d', '%s' ] );
-            $abr_id = (int) $wpdb->insert_id;
-        } else {
-            // Eingereichte oder genehmigte Abrechnungen ändert kein Automatismus.
-            if ( ! in_array( $abr['abr_status'], [ 'entwurf', 'zurueck' ], true ) ) {
-                wp_send_json_success( [ 'skipped' => true ] );
-            }
-            $abr_id = (int) $abr['id'];
-        }
-        if ( ! $abr_id ) wp_send_json_error( [ 'message' => 'Abrechnung konnte nicht angelegt werden.' ] );
-
-        /* Je Session ein Eintrag (über anwesenheit_id) — zwei Gruppen am
-           selben Tag sind zwei Trainings. Alte Einträge ohne anwesenheit_id
-           zählen weiter je Datum, damit nichts doppelt erscheint. Auch ein
-           manuell gelöschter Eintrag zählt: der Trainer hat ihn bewusst
-           entfernt. */
-        $exists = $wpdb->get_var( $wpdb->prepare(
-            "SELECT id FROM {$p}lsv07i_abr_trainingstage
-              WHERE abrechnung_id = %d AND quelle = 'triathlon'
-                AND ( anwesenheit_id = %d OR ( anwesenheit_id IS NULL AND datum = %s ) )
-              LIMIT 1",
-            $abr_id, (int) $session['id'], $session['training_datum']
-        ) );
-
-        if ( ! $exists ) {
-            $stunden = self::stunden_der_trainingszeit( (int) $session['slot_id'] );
-            $wpdb->insert( $p . 'lsv07i_abr_trainingstage', [
-                'abrechnung_id'    => $abr_id,
-                'datum'            => $session['training_datum'],
-                'mannschaft_name'  => $session['gruppe_name'],
-                'stunden'          => $stunden,
-                'stunden_plan'     => $stunden,
-                'quelle'           => 'triathlon',
-                'anwesenheit_id'   => (int) $session['id'],
-                'begruendung'      => 'Triathlon-Training (automatisch)',
-                'manuell_geloescht'=> 0,
-            ], [ '%d', '%s', '%s', '%f', '%f', '%s', '%d', '%s', '%d' ] );
-        }
-
-        wp_send_json_success( [ 'abr_id' => $abr_id ] );
+        self::recht_pruefen( LSV07I_Permissions::TRIATHLON_ANW_UPDATE );
+        $session    = self::session_pruefen( absint( $_POST['anwesenheit_id'] ?? 0 ) );
+        $trainer_id = absint( $_POST['trainer_id'] ?? 0 );
+        if ( ! $trainer_id ) wp_send_json_error( [ 'message' => 'Kein Trainer angegeben.' ] );
+        $msg = LSV07I_Sparte_Abrechnung::abrechnen( self::SPARTE, $session, $trainer_id,
+            ! empty( $_POST['abrechnen'] ), self::stunden_der_trainingszeit( (int) $session['slot_id'] ) );
+        wp_send_json_success( [
+            'message' => $msg,
+            'trainer' => LSV07I_Sparte_Abrechnung::trainer_liste( self::SPARTE, $session ),
+        ] );
     }
 
     /**

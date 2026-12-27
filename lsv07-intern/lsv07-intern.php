@@ -2,14 +2,14 @@
 /**
  * Plugin Name: LSV07 Interner Bereich
  * Description: Interner Bereich fuer den LSV07 Schwimmverein.
- * Version:     9.40.3
+ * Version:     9.41.0
  * Author:      LSV07
  * License:     GPL-2.0+
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LSV07I_VERSION',  '9.40.3' );
+define( 'LSV07I_VERSION',  '9.41.0' );
 define( 'LSV07I_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'LSV07I_URL',      plugin_dir_url( __FILE__ ) );
 
@@ -115,6 +115,7 @@ require_once LSV07I_DIR . 'includes/class-kassenapp-format.php';
 require_once LSV07I_DIR . 'includes/class-kassenapp.php';
 require_once LSV07I_DIR . 'includes/class-ajax-triathlon.php';
 require_once LSV07I_DIR . 'includes/class-ajax-fitness.php';
+require_once LSV07I_DIR . 'includes/class-sparte-abrechnung.php';
 require_once LSV07I_DIR . 'includes/class-ajax-import.php';
 require_once LSV07I_DIR . 'includes/class-shortcode.php';
 require_once LSV07I_DIR . 'includes/class-cron.php';

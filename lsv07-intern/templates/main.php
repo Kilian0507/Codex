@@ -2477,6 +2477,11 @@ if($cT||$cV):
       <button id="tri-anw-save" class="i-btn i-btn-p" style="width:100%;margin-top:12px">Alle speichern</button>
      </div>
     </div>
+    <?php /* 9.41.0: Abrechnen je Trainer — wie im Mannschaftsbuch Schwimmen */ ?>
+    <div class="i-card" id="tri-anw-trainer-card" style="display:none;margin-top:12px">
+     <div class="i-card-hd">Trainer <span class="i-muted" id="tri-anw-trainer-summe" style="font-weight:400"></span></div>
+     <div class="i-card-bd" id="tri-anw-trainer"></div>
+    </div>
    </div>
   </div>
  </div>
@@ -2558,6 +2563,11 @@ if($cT||$cV):
       <div id="fit-anw-eintraege"></div>
       <button id="fit-anw-save" class="i-btn i-btn-p" style="width:100%;margin-top:12px">Alle speichern</button>
      </div>
+    </div>
+    <?php /* 9.41.0: Abrechnen je Trainer — wie im Mannschaftsbuch Schwimmen */ ?>
+    <div class="i-card" id="fit-anw-trainer-card" style="display:none;margin-top:12px">
+     <div class="i-card-hd">Trainer <span class="i-muted" id="fit-anw-trainer-summe" style="font-weight:400"></span></div>
+     <div class="i-card-bd" id="fit-anw-trainer"></div>
     </div>
    </div>
   </div>

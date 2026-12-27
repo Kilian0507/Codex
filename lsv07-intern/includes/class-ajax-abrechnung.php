@@ -464,6 +464,10 @@ class LSV07I_Ajax_Abrechnung {
         $status = $wpdb->get_var( $wpdb->prepare(
             "SELECT abr_status FROM {$p}lsv07i_abrechnung WHERE id = %d", $id ) );
         if ( self::ist_bearbeitbar( $status ) ) {
+            // 9.41.0: eine Abrechnung je Quartal für alle Sparten
+            if ( $bereich === 'schwimmen' && class_exists( 'LSV07I_Sparte_Abrechnung' ) ) {
+                LSV07I_Sparte_Abrechnung::alte_uebernehmen( $trainer_id, $quartal, $jahr, (int) $id );
+            }
             self::prefill_trainingstage( $id, $trainer_id, $quartal, $jahr );
             self::prefill_wettkampf( $id, $trainer_id, $quartal, $jahr );
         }
@@ -506,7 +510,8 @@ class LSV07I_Ajax_Abrechnung {
                     AND ae.teilnehmer_typ = 'trainer' AND ae.teilnehmer_id = %d AND ae.status = 'anwesend'
               WHERE a.training_datum BETWEEN %s AND %s AND a.ausgefallen = 0
                 AND NOT EXISTS (SELECT 1 FROM {$p}lsv07i_abr_trainingstage t2
-                                 WHERE t2.abrechnung_id = %d AND t2.anwesenheit_id = a.id)",
+                                 WHERE t2.abrechnung_id = %d AND t2.anwesenheit_id = a.id
+                                   AND t2.quelle NOT IN ( 'fitness', 'triathlon' ))",
             $trainer_id, $trainer_id, $datum_von, $datum_bis, $abr_id
         ), ARRAY_A );
 
