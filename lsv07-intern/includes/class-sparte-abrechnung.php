@@ -168,6 +168,7 @@ class LSV07I_Sparte_Abrechnung {
      * 9.41.1: Auswahl „Mannschaft" beim manuellen Training — Schwimmen,
      * Fitness und Triathlon. Die Namen der Sparten tragen denselben Vorsatz
      * wie die per „Abrechnen" eingetragenen Tage („Fitness: Rücken").
+     * Doppelte Namen erscheinen nur einmal.
      */
     public static function mannschaften_fuer_abrechnung() {
         global $wpdb;
@@ -177,9 +178,13 @@ class LSV07I_Sparte_Abrechnung {
             $out[] = [ 'sparte' => 'Schwimmen', 'name' => (string) $m['name'] ];
         }
         foreach ( self::SPARTEN as $sp => $d ) {
-            if ( ! self::spalte_da( "lsv07i_{$sp}_gruppen", 'aktiv' ) ) continue;
-            foreach ( (array) $wpdb->get_col( "SELECT name FROM {$p}lsv07i_{$sp}_gruppen WHERE aktiv = 1 ORDER BY sort_order ASC, name ASC" ) as $n ) {
-                $out[] = [ 'sparte' => $d['name'], 'name' => mb_substr( $d['name'] . ': ' . $n, 0, 100 ) ];
+            /* 9.41.2: alle Gruppen, wie sie unter Triathlon/Fitness → Gruppen
+               stehen. Die Sparten selbst werten „aktiv" bei Gruppen nirgends
+               aus; der Filter darauf liess dort sichtbare Gruppen fehlen. */
+            if ( ! self::spalte_da( "lsv07i_{$sp}_gruppen", 'name' ) ) continue;
+            foreach ( (array) $wpdb->get_col( "SELECT name FROM {$p}lsv07i_{$sp}_gruppen WHERE name <> '' ORDER BY sort_order ASC, name ASC" ) as $n ) {
+                $name = mb_substr( $d['name'] . ': ' . $n, 0, 100 );
+                if ( ! in_array( $name, array_column( $out, 'name' ), true ) ) $out[] = [ 'sparte' => $d['name'], 'name' => $name ];
             }
         }
         return $out;
