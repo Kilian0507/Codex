@@ -556,7 +556,7 @@ class LSV07I_Meldung_Export {
             'lenex'   => $ok( array_merge( $nur, $dsv_verein, $gemeinsam, $daten, $lenex, $ohne_zip ) ),
             'form101' => $ok( array_merge( $nur, $verein, $gemeinsam, $dok ) ),
             'form102' => $ok( array_merge( $nur, $verein, $gemeinsam, $dok ) ),
-            'easyclub'=> $ok( array_merge( $nur, $gemeinsam, $zip ? [] : $ohne_zip,
+            'easyclub'=> $ok( array_merge( $nur, $gemeinsam, $zip ? [] : $ohne_zip, self::easyclub_luecken( $m ),
                              array_sum( array_map( fn( $s ) => count( $s['starts'] ), $m['schwimmer'] ) ) || $leer ? [] : [ 'Die Meldung hat nur Staffeln — die EasyClub-Tabelle enthält nur Einzelstarts.' ] ) ),
             'mail'    => self::mail_bereit( $c, $m ),
             'hinweise' => $hinweise,
@@ -1130,26 +1130,49 @@ class LSV07I_Meldung_Export {
     }
     /** ZIP im Speicher bauen (Zwischendatei wird sofort gelöscht). */
     /**
-     * 9.40.0: Excel-Tabelle zum Einlesen in EasyClub. Feste Spalten (in
-     * EasyClub die Nummer der Spalte eintragen, „Startrecht“ = 0):
-     *  1 Nachname · 2 Vorname · 3 Geburtstag · 4 Jahrgang · 5 Geschlecht ·
-     *  6 DSV-Id · 7 Merker Staffel · 8 Wk-Nummer · 9 Meldezeit
-     * (9.40.1: „Vor- und Nachname“ entfällt; keine AK)
-     * Zeile 1 = Überschrift. Nur Einzelstarts (Merker Staffel immer 0).
-     * Meldezeit im DSV-Format, ohne Zeit 00:00:00,00.
+     * Excel-Tabelle zum Einlesen in EasyClub (Veranstaltung → Bearbeiten →
+     * Import). Spalten (in EasyClub die Nummer eintragen; Jahrgang,
+     * „Vor- und Nachname“ und Startrecht = 0; Tabellenname „Meldung“;
+     * Daten beginnen in Zeile 2; Aufhören, wenn Spalte 1 leer ist):
+     *  1 Nachname · 2 Vorname · 3 Geburtstag · 4 Geschlecht · 5 DSV-Id ·
+     *  6 Merker Staffel · 7 Wk-Nummer · 8 Meldezeit
+     * Nur Einzelstarts (Merker Staffel N). Meldezeit im DSV-Format, ohne
+     * Zeit 00:00:00,00.
      */
-    const EASYCLUB_SPALTEN = [ 'Nachname', 'Vorname', 'Geburtstag', 'Jahrgang', 'Geschlecht', 'DSV-Id', 'Merker Staffel', 'Wk-Nummer', 'Meldezeit' ];
+    /* 9.42.3: nach der EasyClub-Hilfe (Meldungen importieren): Pflicht sind
+       Nachname, Vorname, Jahrgang (hier aus dem Geburtstag), Wettkampfnummer
+       und Meldezeit; Geschlecht m/w; Merker Staffel = J nur bei Staffeln.
+       Die Spalte Jahrgang entfällt (in EasyClub „Jahrgang“ = 0), der
+       Geburtstag steht als Text TT.MM.JJJJ wie im DSV-Standard. Alle Zellen
+       sind Text, damit kein Leseweg Zahlen oder Datumswerte umdeutet. */
+    const EASYCLUB_SPALTEN = [ 'Nachname', 'Vorname', 'Geburtstag', 'Geschlecht', 'DSV-Id', 'Merker Staffel', 'Wk-Nummer', 'Meldezeit' ];
     public static function easyclub_zeilen( array $m ) {
+        $t = fn( $v ) => [ 'text' => (string) $v ];
         $z = [ self::EASYCLUB_SPALTEN ];
         foreach ( $m['schwimmer'] as $s ) {
             $nn = $s['nachname'] !== '' ? $s['nachname'] : $s['name_roh'];
             foreach ( $s['starts'] as $st ) {
-                // 9.42.1: Geburtstag als echtes Excel-Datum (Text „TT.MM.JJJJ“ las EasyClub nicht)
-                $z[] = [ $nn, $s['vorname'], $s['geburtsdatum'] !== '' ? [ 'datum' => $s['geburtsdatum'] ] : '', $s['jahrgang'] ?: '',
-                         $s['geschlecht'] === 'D' ? 'D' : $s['geschlecht'], $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', 0, $st['nr'], self::zeit_dsv( $st['zeit'] ) ];
+                $z[] = [ $t( $nn ), $t( $s['vorname'] ), $t( self::datum_de( $s['geburtsdatum'] ) ), $t( $s['geschlecht'] ),
+                         $t( $s['dsv_id'] !== '' ? $s['dsv_id'] : '0' ), $t( 'N' ), $t( $st['nr'] ), $t( self::zeit_dsv( $st['zeit'] ) ) ];
             }
         }
         return $z;
+    }
+    /** 9.42.3: Was EasyClub sonst ablehnt (und den ganzen Import zurücknimmt). */
+    private static function easyclub_luecken( array $m ) {
+        $ohne_geb = []; $ohne_vn = []; $divers = [];
+        foreach ( $m['schwimmer'] as $s ) {
+            if ( ! $s['starts'] ) continue;
+            $n = self::name( $s );
+            if ( $s['geburtsdatum'] === '' ) $ohne_geb[] = $n;
+            if ( trim( $s['vorname'] ) === '' || trim( $s['nachname'] ) === '' ) $ohne_vn[] = $n;
+            if ( $s['geschlecht'] === 'D' ) $divers[] = $n;
+        }
+        $g = [];
+        if ( $ohne_geb ) $g[] = 'Geburtsdatum fehlt (Admin → Personen) — EasyClub braucht es für den Jahrgang: ' . implode( ', ', $ohne_geb ) . '.';
+        if ( $ohne_vn ) $g[] = 'Vor- und Nachname getrennt eintragen (Admin → Personen): ' . implode( ', ', $ohne_vn ) . '.';
+        if ( $divers ) $g[] = 'EasyClub kennt beim Schwimmer nur m/w: ' . implode( ', ', $divers ) . '.';
+        return $g;
     }
     public static function easyclub( array $m ) {
         return self::xlsx( self::easyclub_zeilen( $m ), 'Meldung' );
@@ -1172,6 +1195,13 @@ class LSV07I_Meldung_Export {
                 if ( is_array( $v ) && isset( $v['datum'] ) && preg_match( '/^(\d{4})-(\d\d)-(\d\d)$/', (string) $v['datum'], $dm ) && checkdate( (int) $dm[2], (int) $dm[3], (int) $dm[1] ) ) {
                     $serie = intdiv( gmmktime( 0, 0, 0, (int) $dm[2], (int) $dm[3], (int) $dm[1] ), 86400 ) + 25569;
                     $rows .= '<c r="' . $ref . '" s="2"><v>' . $serie . '</v></c>';
+                    continue;
+                }
+                // 9.42.3: erzwungener Text (auch reine Ziffern bleiben Text)
+                if ( is_array( $v ) && array_key_exists( 'text', $v ) ) {
+                    $t = (string) $v['text'];
+                    if ( preg_match( '/^[=+\-@]/', $t ) ) $t = "'" . $t;
+                    $rows .= '<c r="' . $ref . '" t="inlineStr"' . ( $r === 0 ? ' s="1"' : '' ) . '><is><t xml:space="preserve">' . $x( $t ) . '</t></is></c>';
                     continue;
                 }
                 if ( is_array( $v ) ) $v = '';
