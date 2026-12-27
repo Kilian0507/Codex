@@ -195,6 +195,17 @@ class LSV07I_Ajax_Personen_Admin {
         }
         $person_id = (int) $res;
 
+        /* 9.42.2: Die DSV-ID gehört auch in den verknüpften Schwimmer
+           (Kader) — sonst stand dort die alte, und Meldetabelle und
+           Kader zeigten etwas anderes als die Personendaten. */
+        if ( isset( $_POST['dsv_id'] ) ) {
+            global $wpdb;
+            $sw_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT legacy_swimmer_id FROM {$wpdb->prefix}lsv07i_personen WHERE id = %d", $person_id ) );
+            if ( $sw_id ) {
+                $wpdb->update( $wpdb->prefix . 'mv_swimmers', [ 'dsv_id' => sanitize_text_field( wp_unslash( $_POST['dsv_id'] ) ) ], [ 'id' => $sw_id ], [ '%s' ], [ '%d' ] );
+            }
+        }
+
         // Sparten/Rollen-Liste verarbeiten (kommt als JSON)
         $sr_json = wp_unslash( $_POST['sparten_rollen_json'] ?? '[]' );
         $sr      = json_decode( $sr_json, true );

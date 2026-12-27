@@ -353,17 +353,33 @@ class LSV07I_Meldung_Export {
         /* Stammdaten: Kader (mv_swimmers: Name, Geburtsdatum, DSV-ID), dazu
            die Personenverwaltung (Geschlecht; DSV-ID/Geburtsdatum, wo der
            Kader keine hat). */
-        $pers = [];
+        $pers = []; $dsv_abw = [];
         if ( $ids ) {
             $in = implode( ',', $ids );
             foreach ( (array) $wpdb->get_results( "SELECT id, first_name AS vorname, last_name AS nachname, birth_date AS geburtsdatum, dsv_id
                   FROM {$p}mv_swimmers WHERE id IN ($in)", ARRAY_A ) as $r ) $pers[ (int) $r['id'] ] = $r + [ 'geschlecht' => '' ];
             if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $p . 'lsv07i_personen' ) ) ) ) {
+                /* 9.42.2: DSV-ID und Geburtsdatum aus den Personendaten haben
+                   Vorrang vor dem Kader. Admin → Personen und der Personen-
+                   Import ändern nur die Personendaten; der Kader behielt die
+                   alte Angabe, und die landete in DSV7, Lenex und EasyClub.
+                   Bei doppelten Personen zählt die erste gültige Angabe
+                   (aktive zuerst). */
+                $dsv_ok = function ( $v ) { $v = preg_replace( '/\D/', '', (string) $v ); return preg_match( '/^[1-9]\d{5}$/', $v ) ? $v : ''; };
+                $geb_ok = fn( $v ) => preg_match( '/^\d{4}-\d\d-\d\d$/', (string) $v ) && $v !== '0000-00-00' ? (string) $v : '';
+                $von_pd = [];
                 foreach ( (array) $wpdb->get_results( "SELECT legacy_swimmer_id AS id, vorname, nachname, geburtsdatum, geschlecht, dsv_id
-                      FROM {$p}lsv07i_personen WHERE legacy_swimmer_id IN ($in)", ARRAY_A ) as $r ) {
+                      FROM {$p}lsv07i_personen WHERE legacy_swimmer_id IN ($in) ORDER BY aktiv DESC, id ASC", ARRAY_A ) as $r ) {
                     $id = (int) $r['id']; $k = $pers[ $id ] ?? [ 'vorname' => '', 'nachname' => '', 'geburtsdatum' => '', 'dsv_id' => '', 'geschlecht' => '' ];
-                    foreach ( [ 'vorname', 'nachname', 'geburtsdatum', 'dsv_id' ] as $f ) if ( trim( (string) $k[ $f ] ) === '' || $k[ $f ] === '0000-00-00' ) $k[ $f ] = $r[ $f ];
-                    $k['geschlecht'] = $r['geschlecht'];
+                    foreach ( [ 'vorname', 'nachname' ] as $f ) if ( trim( (string) $k[ $f ] ) === '' ) $k[ $f ] = $r[ $f ];
+                    foreach ( [ 'dsv_id' => $dsv_ok, 'geburtsdatum' => $geb_ok ] as $f => $ok ) {
+                        $neu = $ok( $r[ $f ] );
+                        if ( $neu === '' || isset( $von_pd[ $id ][ $f ] ) ) continue;
+                        $alt = $ok( $k[ $f ] );
+                        if ( $f === 'dsv_id' && $alt !== '' && $alt !== $neu ) $dsv_abw[] = trim( $r['vorname'] . ' ' . $r['nachname'] ) . ' (Kader ' . $alt . ', Personendaten ' . $neu . ')';
+                        $k[ $f ] = $neu; $von_pd[ $id ][ $f ] = true;
+                    }
+                    if ( ( ! isset( $von_pd[ $id ]['g'] ) ) && in_array( strtoupper( (string) $r['geschlecht'] ), [ 'M', 'W', 'D' ], true ) ) { $k['geschlecht'] = $r['geschlecht']; $von_pd[ $id ]['g'] = true; }
                     $pers[ $id ] = $k;
                 }
             }
@@ -441,7 +457,7 @@ class LSV07I_Meldung_Export {
         foreach ( $schwimmer as $sw ) $namen[ $sw['id'] ] = $sw;
         return [ 'kopf' => $kopf, 'meta' => is_array( $meta ) ? $meta : null, 'schwimmer' => array_values( $schwimmer ), 'staffeln' => $staffeln,
                  'anzahl' => count( $starts ), 'cfg' => self::cfg(), 'jahr' => $jahr, 'alle' => (bool) $alle, 'mannschaften' => $mannschaften, 'fehlen' => $fehlen,
-                 'reihen' => $reihen,
+                 'reihen' => $reihen, 'dsv_abweichung' => $dsv_abw,
                  'aus_bz' => $aus_bz, 'doppelt' => array_map( fn( $d ) => self::name( $namen[ $d[0] ] ) . ' (Wettkampf ' . $d[1] . ')', $doppelt ) ];
     }
 
@@ -514,6 +530,7 @@ class LSV07I_Meldung_Export {
         if ( $ohne_jg ) $daten[] = 'Jahrgang fehlt: ' . implode( ', ', $ohne_jg ) . '.';
         if ( $ohne_geb ) $lenex[] = 'Geburtsdatum fehlt (Personenverwaltung), Lenex verlangt es: ' . implode( ', ', $ohne_geb ) . '.';
         if ( $divers ) $lenex[] = 'Lenex 3.0 kennt beim Schwimmer nur männlich/weiblich: ' . implode( ', ', $divers ) . '.';
+        if ( ! empty( $m['dsv_abweichung'] ) ) $hinweise[] = 'DSV-ID aus den Personendaten genommen, im Kader stand eine andere: ' . implode( ', ', $m['dsv_abweichung'] ) . '.';
         if ( $ohne_dsv ) $hinweise[] = 'Ohne DSV-ID (wird nach Norm als 0 gemeldet; viele Ausrichter brauchen sie): ' . implode( ', ', $ohne_dsv ) . '.';
         foreach ( $m['staffeln'] as $st ) {
             if ( empty( $st['wk']['dsv'] ) ) continue;
