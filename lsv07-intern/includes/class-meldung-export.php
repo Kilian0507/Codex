@@ -1127,7 +1127,8 @@ class LSV07I_Meldung_Export {
         foreach ( $m['schwimmer'] as $s ) {
             $nn = $s['nachname'] !== '' ? $s['nachname'] : $s['name_roh'];
             foreach ( $s['starts'] as $st ) {
-                $z[] = [ $nn, $s['vorname'], self::datum_de( $s['geburtsdatum'] ), $s['jahrgang'] ?: '',
+                // 9.42.1: Geburtstag als echtes Excel-Datum (Text „TT.MM.JJJJ“ las EasyClub nicht)
+                $z[] = [ $nn, $s['vorname'], $s['geburtsdatum'] !== '' ? [ 'datum' => $s['geburtsdatum'] ] : '', $s['jahrgang'] ?: '',
                          $s['geschlecht'] === 'D' ? 'D' : $s['geschlecht'], $s['dsv_id'] !== '' ? $s['dsv_id'] : '0', 0, $st['nr'], self::zeit_dsv( $st['zeit'] ) ];
             }
         }
@@ -1150,6 +1151,13 @@ class LSV07I_Meldung_Export {
             $rows .= '<row r="' . ( $r + 1 ) . '">';
             foreach ( array_values( $zeile ) as $c => $v ) {
                 $ref = $spalte( $c ) . ( $r + 1 );
+                // 9.42.1: Datum als Excel-Seriennummer (Tage seit 30.12.1899) mit Datumsformat
+                if ( is_array( $v ) && isset( $v['datum'] ) && preg_match( '/^(\d{4})-(\d\d)-(\d\d)$/', (string) $v['datum'], $dm ) && checkdate( (int) $dm[2], (int) $dm[3], (int) $dm[1] ) ) {
+                    $serie = intdiv( gmmktime( 0, 0, 0, (int) $dm[2], (int) $dm[3], (int) $dm[1] ), 86400 ) + 25569;
+                    $rows .= '<c r="' . $ref . '" s="2"><v>' . $serie . '</v></c>';
+                    continue;
+                }
+                if ( is_array( $v ) ) $v = '';
                 if ( is_int( $v ) || ( is_string( $v ) && preg_match( '/^(0|[1-9]\d{0,8})$/', $v ) ) ) {
                     $rows .= '<c r="' . $ref . '"><v>' . (int) $v . '</v></c>';
                 } else {
@@ -1175,7 +1183,10 @@ class LSV07I_Meldung_Export {
                 . '<Relationship Id="rId1" Type="' . $nr . '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' . $nr . '/styles" Target="styles.xml"/></Relationships>',
             'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="' . $ns . '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
                 . '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders>'
-                . '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>',
+                // 9.42.1: vollständige Standard-Formatvorlage; Datum = eingebautes Format 14 (zeigt in deutschem Excel TT.MM.JJJJ, jedes Leseprogramm kennt es als Datum)
+                . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+                . '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+                . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
             'xl/worksheets/sheet1.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="' . $ns . '"><sheetData>' . $rows . '</sheetData></worksheet>',
         ] );
     }
