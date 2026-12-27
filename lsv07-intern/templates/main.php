@@ -2227,6 +2227,8 @@ if($cT||$cV):
      <div class="mexp-raster">
       <label class="mexp-feld" style="grid-column:1/-1"><span>Empfänger-Konto</span><select id="mexp-empfaenger_user" class="i-ctl"><option value="0">— kein Empfänger —</option></select></label>
      </div>
+     <div style="font-size:12px;font-weight:700;margin:10px 0 6px">Download-Knöpfe des Meldungs-Empfängers</div>
+     <div id="mexp-formate" class="mexp-knoepfe"></div>
      <button type="button" id="mexp-speichern" class="i-btn i-btn-p" style="margin-top:10px">Meldungs-Export speichern</button>
     </div>
    </div>

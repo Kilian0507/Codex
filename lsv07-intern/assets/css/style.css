@@ -4920,6 +4920,10 @@ body.lsv-support-an #lsv07i-body{padding-bottom:72px}
 .meld-export-z.aus .meld-export-txt{color:#6b6e85}
 .meld-export-grund{font-size:12px;color:#b42318;margin-top:3px}
 .meld-export-hinweis{font-size:12px;color:#9a4a00;margin-top:3px}
+.meld-export-knoepfe{display:flex;flex-wrap:wrap;gap:8px}
+.meld-export-knoepfe .i-btn{min-width:96px;justify-content:center}
+.mexp-knoepfe{display:flex;flex-wrap:wrap;gap:6px 16px}
+.mexp-knopf{display:inline-flex;align-items:center;gap:6px;font-size:13px;min-height:var(--tap,40px)}
 .mexp-raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 12px}
 .mexp-feld{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}
 .mexp-feld small{font-weight:400}

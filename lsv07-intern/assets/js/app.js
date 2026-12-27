@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.41.2';
+const LSV07I_APP='9.42.0';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -5637,11 +5637,18 @@ function loadMeldExportCfg(){
     var $s=$('#mexp-empfaenger_user').empty().append('<option value="0">— kein Empfänger —</option>');
     $.each(r.data.nutzer||[],function(i,u){ $s.append($('<option>').val(u.id).text(u.name+' ('+u.email+')')); });
     $.each(MEXP_FELDER,function(i,k){ $('#mexp-'+k).val((r.data.cfg||{})[k]||(k==='empfaenger_user'?'0':'')); });
+    // 9.42.0: Knöpfe, die der Meldungs-Empfänger sieht
+    var an=(r.data.cfg||{}).empf_formate||[], h='';
+    $.each(r.data.formate||{},function(k,t){
+      h+='<label class="mexp-knopf"><input type="checkbox" class="mexp-format" value="'+esc(k)+'"'+($.inArray(k,an)>=0?' checked':'')+'> '+esc(t)+'</label>';
+    });
+    $('#mexp-formate').html(h);
   });
 }
 $(document).on('click','#mexp-speichern',function(){
   var d={}, $b=$(this).beschaeftigt('Speichern…');
   $.each(MEXP_FELDER,function(i,k){ d[k]=$.trim($('#mexp-'+k).val()||''); });
+  d.empf_formate=$('.mexp-format:checked').map(function(){ return this.value; }).get().join(',');
   ajax('lsv07i_meld_export_cfg_save',d).done(function(r){
     if(!r||!r.success){ var m=(r&&r.data&&r.data.message)||'Fehler.'; if(r&&r.data&&r.data.feld) feldFehler(m,'#mexp-'+r.data.feld); else toast(m,'err'); return; }
     toast(r.data.message||'Gespeichert.');
@@ -8439,17 +8446,17 @@ $('#meld-tab-export').on('click',function(){
   meldExportPopup();
 });
 
+/* 9.42.0: ohne Beschreibungen — nur Knöpfe. Welche der Meldungs-Empfänger
+   sieht, stellt der Admin ein (Admin → Meldungs-Export). */
 var MELD_FORMATE=[
-  {k:'pdf',     t:'PDF',          u:'Meldeliste zum Ausdrucken'},
-  {k:'xlsx',    t:'Excel',        u:'Tabelle (.xlsx)'},
-  {k:'csv',     t:'CSV',          u:'Tabelle, Semikolon, UTF-8'},
-  {k:'dsv7',    t:'DSV7',         u:'Vereinsmeldeliste DSV-Standard Format 7'},
-  {k:'dsv8z',   t:'DSV8z',        u:'Vereinsmeldeliste DSV-Standard Format 8, gepackt'},
-  {k:'form101', t:'DSV Form 101', u:'Meldebogen (Word, DSV-Original)'},
-  {k:'form102', t:'DSV Form 102', u:'Meldeliste (Word, DSV-Original)'},
-  {k:'lenex',   t:'Lenex',        u:'Lenex 3.0 (.lxf) für Meldeprogramme'},
-  {k:'easyclub',t:'Excel EasyClub',u:'Tabelle (.xlsx) zum Einlesen in EasyClub — Spalten: 1 Nachname, 2 Vorname, 3 Geburtstag, 4 Jahrgang, 5 Geschlecht, 6 DSV-Id, 7 Merker Staffel, 8 Wk-Nummer, 9 Meldezeit (Vor- und Nachname = 0, Startrecht = 0). Nur Einzelstarts.'}
+  {k:'pdf',t:'PDF'},{k:'xlsx',t:'Excel'},{k:'csv',t:'CSV'},
+  {k:'dsv7',t:'DSV7'},{k:'dsv8z',t:'DSV8z'},
+  {k:'form101',t:'DSV Form 101'},{k:'form102',t:'DSV Form 102'},
+  {k:'lenex',t:'Lenex'},{k:'easyclub',t:'Excel EasyClub'}
 ];
+/* PDF, Excel und CSV: aus der offenen Tabelle (Mannschaft) — oder vom
+   Server aus den gespeicherten Meldungen (Empfänger, „alle Mannschaften“). */
+function meldVomServer(){ return MeldExp.quelle==='empfang'||Meld.exportUmfang==='alle'; }
 
 function meldExportPopup(){
   meldExportZu();
@@ -8479,37 +8486,33 @@ function meldExportInhalt(umfang){
           +((a.fehlen||[]).length?'<br><span style="color:#b45309">Noch nicht freigegeben: '+esc(a.fehlen.join(', '))+'</span>':'')+'</div>':'')
         +'</div>';
     }
-    h+='<div class="meld-export-liste">';
     // 9.40.0: Die Mannschaft (Trainer) exportiert nur PDF und gibt frei; alle Dateiformate macht der Meldungs-Empfänger
-    var nurPdf=!r.data.darf_alle;
+    // 9.42.0: nur Knöpfe, keine Beschreibungen; ausgeblendete Formate fehlen ganz. Gründe stehen nur bei gesperrten Knöpfen.
+    var nurPdf=!r.data.darf_alle, knoepfe='', gruende=[];
     $.each(MELD_FORMATE,function(i,x){
       if(nurPdf&&x.k!=='pdf') return;
       var info=f[x.k]||{ok:true,gruende:[]};
-      if(r.data.umfang==='alle'&&MELD_NUR_TABELLE[x.k]) info={ok:false,gruende:['Nur für die offene Mannschaft — für alle Mannschaften DSV, Lenex oder Formular nehmen.']};
-      else if(MeldExp.quelle==='empfang'&&MELD_NUR_TABELLE[x.k]) info={ok:false,gruende:['Entsteht aus der Meldetabelle der Mannschaft — hier DSV, Lenex oder Formular nehmen.']};
-      h+='<div class="meld-export-z'+(info.ok?'':' aus')+'">'
-        +'<button type="button" class="i-btn '+(info.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="'+x.k+'"'+(info.ok?'':' disabled')+'>'+esc(x.t)+'</button>'
-        +'<div class="meld-export-txt"><div>'+esc(x.u)+'</div>'
-        +(info.ok?'':'<div class="meld-export-grund">'+$.map(info.gruende||[],esc).join('<br>')+'</div>')
-        +(info.ok&&info.hinweis?'<div class="meld-export-hinweis">'+esc(info.hinweis)+'</div>':'')
-        +'</div></div>';
+      if(info.versteckt) return;
+      knoepfe+='<button type="button" class="i-btn '+(info.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="'+x.k+'"'+(info.ok?'':' disabled')
+        +' title="'+esc(info.ok?(info.hinweis||''):(info.gruende||[]).join(' '))+'">'+esc(x.t)+'</button>';
+      if(!info.ok) gruende.push('<strong>'+esc(x.t)+':</strong> '+$.map(info.gruende||[],esc).join(' '));
     });
+    h+='<div class="meld-export-knoepfe">'+(knoepfe||'<span class="i-muted">Keine Formate freigeschaltet.</span>')+'</div>';
+    if(gruende.length) h+='<div class="meld-export-grund" style="margin-top:6px">'+gruende.join('<br>')+'</div>';
+    h+='<div class="meld-export-liste" style="margin-top:10px">';
     var mail=f.mail||{ok:false,gruende:[]}, fg=r.data.freigabe||{};
     if(MeldExp.quelle==='tabelle'&&r.data.umfang!=='alle'){
       if(fg.am){
         h+='<div class="meld-export-z"><button type="button" class="i-btn i-btn-g meld-export-los" data-f="zurueck"'+(fg.darf_zurueck?'':' disabled')+'>Freigabe zurückziehen</button>'
-          +'<div class="meld-export-txt"><div><strong>Freigegeben</strong> am '+esc(pdfDe(String(fg.am).slice(0,10)))+' '+esc(String(fg.am).slice(11,16))+(fg.von?' von '+esc(fg.von):'')+(fg.empfaenger?' an '+esc(fg.empfaenger):'')+'</div>'
-          +'<div class="meld-export-hinweis">Die Meldung ist gesperrt. Zurückziehen, ändern, dann erneut freigeben.</div></div></div>';
+          +'<div class="meld-export-txt"><div><strong>Freigegeben</strong> am '+esc(pdfDe(String(fg.am).slice(0,10)))+' '+esc(String(fg.am).slice(11,16))+(fg.von?' von '+esc(fg.von):'')+(fg.empfaenger?' an '+esc(fg.empfaenger):'')+'</div></div></div>';
       } else {
         h+='<div class="meld-export-z'+(mail.ok?'':' aus')+'">'
           +'<button type="button" class="i-btn '+(mail.ok?'i-btn-p':'i-btn-g')+' meld-export-los" data-f="mail"'+(mail.ok?'':' disabled')+'>'+esc(mail.ok?'Freigeben & Mail an '+mail.name:'Freigeben & Mail an …')+'</button>'
-          +'<div class="meld-export-txt"><div>Gibt die Meldung frei (danach gesperrt) und schickt einen Hinweis mit Link — ohne Anhänge</div>'
-          +(mail.ok?'':'<div class="meld-export-grund">'+$.map(mail.gruende||[],esc).join('<br>')+'</div>')
-          +(mail.ok&&mail.hinweis?'<div class="meld-export-hinweis">'+esc(mail.hinweis)+'</div>':'')+'</div></div>';
+          +(mail.ok?'':'<div class="meld-export-txt"><div class="meld-export-grund">'+$.map(mail.gruende||[],esc).join('<br>')+'</div></div>')
+          +(mail.ok&&mail.hinweis?'<div class="meld-export-txt"><div class="meld-export-hinweis">'+esc(mail.hinweis)+'</div></div>':'')+'</div>';
       }
     }
     h+='</div>';
-    if(nurPdf) h+='<div class="i-hint" style="margin-top:8px;font-size:12px">Excel, CSV, DSV7/DSV8z, Lenex, DSV-Formulare und EasyClub erstellt '+esc(fg.empfaenger||'der Meldungs-Empfänger')+' aus den freigegebenen Meldungen.</div>';
     if((f.hinweise||[]).length) h+='<div class="i-notice" style="margin-top:10px;font-size:12px">'+$.map(f.hinweise,esc).join('<br>')+'</div>';
     if(!nurPdf) h+=meldExportDiagnose(r.data);
     $('#meld-export-inhalt').html(h);
@@ -8561,9 +8564,11 @@ $(document).on('keydown',function(e){ if(e.key==='Escape'&&$('#meld-export-popup
 
 $(document).on('click','.meld-export-los',function(){
   var f=$(this).data('f'), $b=$(this), text=$b.text();
-  if(f==='pdf'){ meldExportZu(); $('#meld-tab-pdf').trigger('click'); return; }
-  if(f==='xlsx'){ meldExportZu(); $('#meld-tab-excel').trigger('click'); return; }
-  if(f==='csv'){ meldExportZu(); meldCsv(); return; }
+  if(MELD_NUR_TABELLE[f]&&!meldVomServer()){
+    if(f==='pdf'){ meldExportZu(); $('#meld-tab-pdf').trigger('click'); return; }
+    if(f==='xlsx'){ meldExportZu(); $('#meld-tab-excel').trigger('click'); return; }
+    if(f==='csv'){ meldExportZu(); meldCsv(); return; }
+  }
   if(f==='zurueck'){ $('#meld-freigabe-zurueck').length?$('#meld-freigabe-zurueck').trigger('click'):(function(){
       if(!confirm('Freigabe zurückziehen?')) return;
       ajax('lsv07i_meld_freigabe_zurueck',{id:MeldExp.id}).done(function(r){ toast((r&&r.data&&r.data.message)||'Fehler.',r&&r.success?'':'err'); if(r&&r.success){ meldExportZu(); if(Meld.kopf){ Meld.kopf.freigegeben_am=null; meldLaden(); } } });
@@ -8581,6 +8586,12 @@ $(document).on('click','.meld-export-los',function(){
   $b.beschaeftigt('…');
   ajax('lsv07i_meld_export',{id:MeldExp.id,format:f,umfang:Meld.exportUmfang||'eine'}).done(function(r){
     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
+    if(f==='pdf'){   // 9.42.0: PDF baut der Browser aus der Tabelle des Servers
+      if(!window.jspdf||!window.jspdf.jsPDF){ toast('PDF-Bibliothek nicht geladen. Bitte Seite neu laden.','err'); return; }
+      var tab=r.data.tabelle||[], titel=r.data.titel||'', name=r.data.dateiname;
+      pdfLogo(function(logo){ meldPdfZeichnen(logo,titel,tab[0]||[],tab.slice(1),name); toast(name+' gespeichert.'); });
+      return;
+    }
     var bin=atob(r.data.daten), bytes=new Uint8Array(bin.length);
     for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
     var url=URL.createObjectURL(new Blob([bytes],{type:r.data.mime||'application/octet-stream'})), a=document.createElement('a');
@@ -8760,29 +8771,41 @@ $('#meld-tab-pdf').on('click',function(){
   pdfLogo(meldPdf);
 });
 function meldPdf(logo){
-
   var strecken=(Meld.basis&&Meld.basis.strecken)||{};
+  // 9.38.0: laufende Nummer je Zeile, jede Zelle gefüllt (–)
+  var lfd=0, staffelNr={}, oder=function(v){ v=v==null?'':String(v); return v===''?'–':v; }, rows=[];
+  $.each(Meld.zeilen,function(i,z){
+    lfd++;
+    var nr=String(z.wettkampf_nr||'');
+    if(z.ist_staffel) staffelNr[nr]=(staffelNr[nr]||0)+1;
+    var zeit=z.ist_staffel?(z.meldezeit||''):(z.meldezeit||meldBestzeit(meldSchwimmer(z.schwimmer_id),z.strecke));
+    var stNamen=z.ist_staffel?$.map(z.aufstellung||[],function(sid){ var s=sid?meldSchwimmer(sid):null; return s?(s.nachname||s.name):null; }).join(', '):'';
+    rows.push([String(lfd),
+         z.ist_staffel?staffelNr[nr]+'. Mannschaft'+(stNamen?' ('+stNamen+')':''):oder(z.name),
+         z.ist_staffel?'–':oder(z.jahrgang),
+         oder(z.abschnitt), oder(z.wettkampf_nr),
+         oder(z.strecke?(strecken[z.strecke]||z.strecke):''),
+         meldZeitDsv(zeit)]);
+  });
+  meldPdfZeichnen(logo,meldTitel(),['Nr.','Schwimmer/in','Jahrgang','Abschnitt','WettkampfNr.','Strecke','Meldezeit'],rows,meldDateiName('pdf'));
+  toast('Meldeliste als PDF exportiert ('+Meld.zeilen.length+' Starts).');
+}
+
+/* Meldeliste als PDF: Kopf mit Logo und Titel, Tabelle mit Rahmen. Spalten
+   wie im Excel-Export, ohne „Attest bis“; mit Spalte „Mannschaft“, wenn
+   mehrere Mannschaften in einer Liste stehen (9.42.0). */
+function meldPdfZeichnen(logo,titel,cols,rows,dateiname){
   var doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
   var pageW=doc.internal.pageSize.getWidth(), pageH=doc.internal.pageSize.getHeight();
   var mL=12, mR=12, y=16;
-  var colBlue=[30,58,95], colHead=[232,238,249], colLine=[150,162,178];
-  var innerW=pageW-mL-mR;
-  var rowH=6;
-
-  // Titel wie in Zeile 1 der Excel-Datei — im Kopf neben dem Seitenlogo
-  y=pdfKopf(doc,logo,pdfText(meldTitel()),'',mL);
-
-  // Spalten wie im Excel-Export, nur ohne "Attest bis".
-  // Breiten im selben Verhaeltnis wie dort (28/10/11/14/22/12).
-  // 9.38.0: laufende Nummer je Zeile, jede Zelle gefüllt (– bzw. NT)
-  var cols=['Nr.','Schwimmer/in','Jahrgang','Abschnitt','WettkampfNr.','Strecke','Meldezeit'];
-  var anteile=[6,28,10,11,14,22,12];
+  var colHead=[232,238,249], colLine=[150,162,178];
+  var innerW=pageW-mL-mR, rowH=6;
+  y=pdfKopf(doc,logo,pdfText(titel),'',mL);
+  var mitM=cols.length===8;
+  var anteile=mitM?[6,18,24,9,10,12,19,12]:[6,28,10,11,14,22,12];
+  var rechts=mitM?[true,false,false,true,true,true,false,true]:[true,false,true,true,true,false,true];
   var summe=0; $.each(anteile,function(i,a){summe+=a;});
   var widths=$.map(anteile,function(a){ return innerW*a/summe; });
-  var rechts=[true,false,true,true,true,false,true];
-
-  // Zellen mit Rahmen zeichnen — wie in der Excel-Liste soll die Tabelle
-  // sichtbare Linien haben, damit die Spalten auf Papier klar getrennt sind.
   function zeile(werte,fett,fuellen){
     var x=mL;
     doc.setDrawColor.apply(doc,colLine);
@@ -8793,7 +8816,7 @@ function meldPdf(logo){
     $.each(werte,function(i,v){
       if(fuellen){ doc.setFillColor.apply(doc,colHead); doc.rect(x,y-4,widths[i],rowH,'FD'); }
       else { doc.rect(x,y-4,widths[i],rowH); }
-      var t=pdfText(v);
+      var t=pdfText(v==null?'':String(v));
       // Zu lange Namen/Strecken kuerzen, damit nichts in die Nachbarspalte laeuft
       while(t&&doc.getTextWidth(t)>widths[i]-4) t=t.slice(0,-1);
       doc.text(t,rechts[i]?x+widths[i]-2:x+2,y,{align:rechts[i]?'right':'left'});
@@ -8801,28 +8824,12 @@ function meldPdf(logo){
     });
     y+=rowH;
   }
-  function kopfzeile(){ zeile(cols,true,true); }
-  kopfzeile();
-
-  var lfd=0, staffelNr={}, oder=function(v){ v=v==null?'':String(v); return v===''?'–':v; };
-  $.each(Meld.zeilen,function(i,z){
-    if(y>pageH-16){ doc.addPage(); y=16; kopfzeile(); }
-    lfd++;
-    var nr=String(z.wettkampf_nr||'');
-    if(z.ist_staffel) staffelNr[nr]=(staffelNr[nr]||0)+1;
-    var zeit=z.ist_staffel?(z.meldezeit||''):(z.meldezeit||meldBestzeit(meldSchwimmer(z.schwimmer_id),z.strecke));
-    var stNamen=z.ist_staffel?$.map(z.aufstellung||[],function(sid){ var s=sid?meldSchwimmer(sid):null; return s?(s.nachname||s.name):null; }).join(', '):'';
-    zeile([String(lfd),
-         z.ist_staffel?staffelNr[nr]+'. Mannschaft'+(stNamen?' ('+stNamen+')':''):oder(z.name),
-         z.ist_staffel?'–':oder(z.jahrgang),
-         oder(z.abschnitt), oder(z.wettkampf_nr),
-         oder(z.strecke?(strecken[z.strecke]||z.strecke):''),
-         meldZeitDsv(zeit)],
-      false,false);
+  zeile(cols,true,true);
+  $.each(rows,function(i,r){
+    if(y>pageH-16){ doc.addPage(); y=16; zeile(cols,true,true); }
+    zeile(r,false,false);
   });
-
-  doc.save(meldDateiName('pdf'));
-  toast('Meldeliste als PDF exportiert ('+Meld.zeilen.length+' Starts).');
+  doc.save(dateiname);
 }
 
 /* ── Meldung hochladen ─────────────────────────────────────────────────

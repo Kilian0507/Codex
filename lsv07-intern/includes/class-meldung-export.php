@@ -55,17 +55,34 @@ class LSV07I_Meldung_Export {
     //  Einstellungen (Admin)
     // ═══════════════════════════════════════════════════════════════════
 
+    /** 9.42.0: alle Formate des Export-Fensters (Reihenfolge = Knöpfe). */
+    const FORMATE = [ 'pdf' => 'PDF', 'xlsx' => 'Excel', 'csv' => 'CSV', 'dsv7' => 'DSV7', 'dsv8z' => 'DSV8z',
+                      'form101' => 'DSV Form 101', 'form102' => 'DSV Form 102', 'lenex' => 'Lenex', 'easyclub' => 'Excel EasyClub' ];
+
+    /**
+     * 9.42.0: Sieht der angemeldete Nutzer diesen Knopf? Der Admin sieht
+     * immer alles; der Meldungs-Empfänger nur, was der Admin für ihn
+     * eingestellt hat. (Trainer: das Fenster zeigt ihnen ohnehin nur PDF.)
+     */
+    public static function sichtbar( $format ) {
+        if ( LSV07I_Access::is_admin() || ! self::ist_empfaenger() ) return true;
+        return in_array( $format, self::cfg()['empf_formate'], true );
+    }
+
     public static function cfg() {
         $d = [
             'verein' => '', 'kennzahl' => '', 'lsv' => '', 'lsv_kennziffer' => '', 'nation' => 'GER',
             'ap_name' => '', 'ap_email' => '', 'ap_telefon' => '', 'ap_mobil' => '', 'ap_strasse' => '', 'ap_plz' => '', 'ap_ort' => '',
             'mail_name' => '', 'mail_email' => '', 'empfaenger_user' => 0,
+            'empf_formate' => array_keys( self::FORMATE ),
         ];
         $o = get_option( self::OPTION, [] );
         $c = array_merge( $d, is_array( $o ) ? array_intersect_key( $o, $d ) : [] );
         /* 9.39.0: Der Empfänger ist ein Konto im internen Bereich. Name und
            Adresse kommen immer aus dem Konto (nicht mehr frei eingetippt). */
         $c['empfaenger_user'] = (int) $c['empfaenger_user'];
+        // 9.42.0: welche Knöpfe der Meldungs-Empfänger sieht (Admin → Meldungs-Export)
+        $c['empf_formate'] = array_values( array_intersect( array_keys( self::FORMATE ), array_map( 'strval', (array) $c['empf_formate'] ) ) );
         $u = $c['empfaenger_user'] ? get_userdata( $c['empfaenger_user'] ) : null;
         if ( $u && is_email( $u->user_email ) ) {
             $c['mail_name'] = $u->display_name ?: $u->user_login; $c['mail_email'] = $u->user_email;
@@ -92,7 +109,7 @@ class LSV07I_Meldung_Export {
             if ( ! is_email( $u->user_email ) ) continue;
             $nutzer[] = [ 'id' => (int) $u->ID, 'name' => $u->display_name ?: $u->user_login, 'email' => $u->user_email ];
         }
-        wp_send_json_success( [ 'cfg' => self::cfg(), 'nutzer' => $nutzer ] );
+        wp_send_json_success( [ 'cfg' => self::cfg(), 'nutzer' => $nutzer, 'formate' => self::FORMATE ] );
     }
 
     public static function cfg_save() {
@@ -105,6 +122,11 @@ class LSV07I_Meldung_Export {
             'ap_telefon' => $in( 'ap_telefon', 40 ), 'ap_mobil' => $in( 'ap_mobil', 40 ), 'ap_strasse' => $in( 'ap_strasse' ),
             'ap_plz' => $in( 'ap_plz', 10 ), 'ap_ort' => $in( 'ap_ort' ),
             'empfaenger_user' => absint( $_POST['empfaenger_user'] ?? 0 ),
+            // Fehlt das Feld (älterer Browser-Stand), bleibt die bisherige Auswahl.
+            'empf_formate' => isset( $_POST['empf_formate'] )
+                ? array_values( array_intersect( array_keys( self::FORMATE ),
+                    array_map( 'sanitize_key', explode( ',', (string) wp_unslash( $_POST['empf_formate'] ) ) ) ) )
+                : self::cfg()['empf_formate'],
         ];
         $f = function ( $t, $feld ) { wp_send_json_error( [ 'message' => $t, 'feld' => $feld ] ); };
         if ( $c['kennzahl'] !== '' && ! preg_match( '/^\d{1,4}$/', $c['kennzahl'] ) ) $f( 'Die Vereins-ID (Vereinskennzahl des DSV) hat höchstens vier Ziffern.', 'kennzahl' );
@@ -296,6 +318,7 @@ class LSV07I_Meldung_Export {
             $meta = json_decode( (string) $wpdb->get_var( $wpdb->prepare( "SELECT dsv_meta FROM {$p}lsv07i_wettkampf WHERE id = %d", (int) $kopf['wettkampf_id'] ) ), true );
         }
         $meld_ids = [ (int) $kopf['id'] ]; $mannschaften = [ (string) $kopf['mannschaft_name'] ];
+        $mname = [ (int) $kopf['id'] => (string) $kopf['mannschaft_name'] ];
         if ( $alle ) {
             // 9.39.0: nur freigegebene Meldungen (Empfänger/Admin); die übrigen werden als „fehlen“ genannt
             $meld_ids = []; $mannschaften = [];
@@ -303,7 +326,7 @@ class LSV07I_Meldung_Export {
                 "SELECT m.id, g.name, m.freigegeben_am FROM {$p}lsv07i_meldung m LEFT JOIN {$p}lsv07_gruppen g ON g.id = m.mannschaft_id
                   WHERE m.wettkampf_id = %d ORDER BY g.sort_order ASC, g.name ASC, m.id ASC", (int) $kopf['wettkampf_id'] ), ARRAY_A ) as $mr ) {
                 if ( empty( $mr['freigegeben_am'] ) ) { $fehlen[] = (string) $mr['name']; continue; }
-                $meld_ids[] = (int) $mr['id']; $mannschaften[] = (string) $mr['name'];
+                $meld_ids[] = (int) $mr['id']; $mannschaften[] = (string) $mr['name']; $mname[ (int) $mr['id'] ] = (string) $mr['name'];
             }
         }
         $in_m = $meld_ids ? implode( ',', $meld_ids ) : '0';
@@ -349,7 +372,7 @@ class LSV07I_Meldung_Export {
            internen Bereich (gleiche Bahnlänge, sonst die schnellste). */
         $bz = LSV07I_Ajax_Meldung::bestzeiten( $ids );
         $bahn = is_array( $meta ) ? (string) ( $meta['bahn'] ?? '' ) : '';
-        $aus_bz = 0; $doppelt = []; $schon = []; $je_wk = [];
+        $aus_bz = 0; $doppelt = []; $schon = []; $je_wk = []; $reihen = [];   // 9.42.0: Reihenfolge wie in der Meldetabelle
         $schwimmer = []; $staffeln = [];
         foreach ( $starts as $s ) {
             $wk = $wkl[ LSV07I_Ajax_Meldung::nr_schluessel( $s['wettkampf_nr'] ) ] ?? null;
@@ -361,6 +384,7 @@ class LSV07I_Meldung_Export {
                 $start['mannschaft_nr'] = $je_wk[ $nr ];     // „1. Mannschaft“, „2. Mannschaft“ … je Wettkampf
                 $start['aufstellung'] = $s['aufstellung'];
                 $staffeln[] = $start;
+                $reihen[] = [ 'mannschaft' => $mname[ (int) $s['meldung_id'] ] ?? '', 'staffel' => true, 'sid' => 0, 'start' => $start ];
                 continue;
             }
             $sid = (int) $s['schwimmer_id'];
@@ -390,6 +414,7 @@ class LSV07I_Meldung_Export {
                 ];
             }
             $schwimmer[ $sid ]['starts'][] = $start;
+            $reihen[] = [ 'mannschaft' => $mname[ (int) $s['meldung_id'] ] ?? '', 'staffel' => false, 'sid' => $sid, 'start' => $start ];
         }
         /* 9.40.3: Wer nur in einer Staffel schwimmt, gehört trotzdem in die
            Personenliste (DSV: PNMELDUNG ohne STARTPN, Lenex: ATHLETE ohne ENTRY). */
@@ -416,6 +441,7 @@ class LSV07I_Meldung_Export {
         foreach ( $schwimmer as $sw ) $namen[ $sw['id'] ] = $sw;
         return [ 'kopf' => $kopf, 'meta' => is_array( $meta ) ? $meta : null, 'schwimmer' => array_values( $schwimmer ), 'staffeln' => $staffeln,
                  'anzahl' => count( $starts ), 'cfg' => self::cfg(), 'jahr' => $jahr, 'alle' => (bool) $alle, 'mannschaften' => $mannschaften, 'fehlen' => $fehlen,
+                 'reihen' => $reihen,
                  'aus_bz' => $aus_bz, 'doppelt' => array_map( fn( $d ) => self::name( $namen[ $d[0] ] ) . ' (Wettkampf ' . $d[1] . ')', $doppelt ) ];
     }
 
@@ -503,7 +529,11 @@ class LSV07I_Meldung_Export {
            nur der Meldungs-Empfänger (und der Admin). Die Mannschaft
            exportiert PDF und gibt frei. */
         $nur = self::darf_alle() ? [] : [ 'Dateiformate erstellt nur ' . ( $c['mail_name'] !== '' ? $c['mail_name'] . ' (Meldungs-Empfänger)' : 'der Meldungs-Empfänger' ) . ' oder der Admin — bitte die Meldung freigeben.' ];
-        return [
+        $res = [
+            // 9.42.0: PDF, Excel und CSV auch für den Empfänger (aus den gespeicherten Meldungen)
+            'pdf'     => $ok( [] ),
+            'xlsx'    => $ok( $nur ),
+            'csv'     => $ok( $nur ),
             'dsv7'    => $ok( array_merge( $nur, $dsv_verein, $gemeinsam, $daten, $f8 ) ) + [ 'hinweis' => $f7_hinweis ?? '' ],
             'dsv8z'   => $ok( array_merge( $nur, $dsv_verein, $gemeinsam, $daten, $ohne_zip ) ),
             'lenex'   => $ok( array_merge( $nur, $dsv_verein, $gemeinsam, $daten, $lenex, $ohne_zip ) ),
@@ -514,6 +544,55 @@ class LSV07I_Meldung_Export {
             'mail'    => self::mail_bereit( $c, $m ),
             'hinweise' => $hinweise,
         ];
+        foreach ( array_keys( self::FORMATE ) as $k ) {
+            if ( ! self::sichtbar( $k ) ) $res[ $k ] = [ 'ok' => false, 'versteckt' => true, 'gruende' => [ 'Vom Admin ausgeblendet.' ] ];
+        }
+        return $res;
+    }
+
+    /**
+     * 9.42.0: Meldeliste als Tabelle (für PDF, Excel, CSV des Empfängers) —
+     * dieselben Spalten wie die Liste der Mannschaft, ohne Attest
+     * (Gesundheitsdaten gehen nicht mit). Bei „alle“ mit Spalte Mannschaft.
+     */
+    public static function tabelle( array $m ) {
+        $str = class_exists( 'LSV07I_Ajax_Bestzeiten' ) ? LSV07I_Ajax_Bestzeiten::STRECKEN : [];
+        $sw = []; foreach ( $m['schwimmer'] as $s ) $sw[ $s['id'] ] = $s;
+        $oder = fn( $v ) => ( $v === '' || $v === null || $v === 0 ) ? '–' : $v;
+        $kopf = [ 'Nr.' ];
+        if ( $m['alle'] ) $kopf[] = 'Mannschaft';
+        $z = [ array_merge( $kopf, [ 'Schwimmer/in', 'Jahrgang', 'Abschnitt', 'WettkampfNr.', 'Strecke', 'Meldezeit' ] ) ];
+        $lfd = 0;
+        foreach ( $m['reihen'] as $r ) {
+            $st = $r['start'];
+            if ( $r['staffel'] ) {
+                $nn = [];
+                foreach ( $st['aufstellung'] as $asid ) if ( $asid && isset( $sw[ $asid ] ) ) $nn[] = $sw[ $asid ]['nachname'] !== '' ? $sw[ $asid ]['nachname'] : $sw[ $asid ]['name_roh'];
+                $name = $st['mannschaft_nr'] . '. Mannschaft' . ( $nn ? ' (' . implode( ', ', $nn ) . ')' : '' );
+                $jg = '–';
+            } else {
+                $s = $sw[ $r['sid'] ] ?? null;
+                $name = $s ? $oder( self::name( $s ) ) : '–';
+                $jg = $s ? $oder( (int) $s['jahrgang'] ) : '–';
+            }
+            $zeile = [ ++$lfd ];
+            if ( $m['alle'] ) $zeile[] = $oder( $r['mannschaft'] );
+            $z[] = array_merge( $zeile, [ $name, $jg, $oder( $st['abschnitt'] ), $oder( $st['nr'] ),
+                $oder( $str[ $st['strecke'] ] ?? self::strecke_kurz( $st ) ), self::zeit_dsv( $st['zeit'] ) ] );
+        }
+        return $z;
+    }
+    public static function titel( array $m ) {
+        return $m['kopf']['wettkampf_name'] . ' – ' . $m['kopf']['mannschaft_name'];
+    }
+    /** CSV wie die der Mannschaft: Semikolon, UTF-8 mit BOM, Formeln entschärft. */
+    public static function csv( array $zeilen ) {
+        $zelle = function ( $v ) {
+            $t = (string) $v;
+            if ( preg_match( '/^[=+\-@\t\r]/', $t ) ) $t = "'" . $t;
+            return preg_match( '/[";\r\n]/', $t ) ? '"' . str_replace( '"', '""', $t ) . '"' : $t;
+        };
+        return "\xEF\xBB\xBF" . implode( "\r\n", array_map( fn( $z ) => implode( ';', array_map( $zelle, $z ) ), $zeilen ) ) . "\r\n";
     }
 
     /** 9.38.1: Kann „Mail an …“ gehen? Gründe stehen vorher im Fenster, nicht erst nach dem Klick. */
@@ -602,8 +681,17 @@ class LSV07I_Meldung_Export {
         $p = self::pruefen( $m );
         if ( ! isset( $p[ $format ] ) || $format === 'mail' ) wp_send_json_error( [ 'message' => 'Unbekanntes Format.' ] );
         if ( ! $p[ $format ]['ok'] ) wp_send_json_error( [ 'message' => implode( ' ', $p[ $format ]['gruende'] ) ] );
+        $tab = null;
+        if ( in_array( $format, [ 'pdf', 'xlsx', 'csv' ], true ) ) {
+            // Die Mannschaft erzeugt diese drei im Browser aus der offenen Tabelle.
+            if ( ! self::darf_alle() ) wp_send_json_error( [ 'message' => 'PDF, Excel und CSV der Mannschaft entstehen in der Meldetabelle.' ], 403 );
+            $tab = self::tabelle( $m );
+        }
         try {
             switch ( $format ) {
+                case 'xlsx':    [ $name, $bytes, $mime ] = [ self::dateistamm( $m ) . '-Meldeliste.xlsx', self::xlsx( array_merge( [ [ self::titel( $m ) ], [] ], $tab ), 'Meldung' ), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ]; break;
+                case 'csv':     [ $name, $bytes, $mime ] = [ self::dateistamm( $m ) . '-Meldeliste.csv', self::csv( $tab ), 'text/csv; charset=utf-8' ]; break;
+                case 'pdf':     [ $name, $bytes, $mime ] = [ self::dateistamm( $m ) . '-Meldeliste.pdf', '', 'application/pdf' ]; break;   // baut der Browser
                 case 'dsv7':    [ $name, $bytes, $mime ] = [ self::dateiname( $m, 7 ), self::dsv( $m, 7 ), 'text/plain; charset=utf-8' ]; break;
                 case 'dsv8z':   $n8 = self::dateiname( $m, 8 ); [ $name, $bytes, $mime ] = [ $n8 . 'z', self::zip( [ $n8 => self::dsv( $m, 8 ) ] ), 'application/zip' ]; break;
                 case 'lenex':   $base = self::dateistamm( $m ); [ $name, $bytes, $mime ] = [ $base . '.lxf', self::zip( [ $base . '.lef' => self::lenex( $m ) ] ), 'application/zip' ]; break;
@@ -616,6 +704,7 @@ class LSV07I_Meldung_Export {
         }
         LSV07I_Log::write( 'meldung.export', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'meldung', 'ziel_id' => (int) $m['kopf']['id'],
             'ziel_name' => $m['kopf']['wettkampf_name'] . ' — ' . $m['kopf']['mannschaft_name'], 'details' => strtoupper( $format ) . ', ' . $m['anzahl'] . ' Starts' ] );
+        if ( $format === 'pdf' ) wp_send_json_success( [ 'dateiname' => $name, 'titel' => self::titel( $m ), 'tabelle' => $tab ] );
         wp_send_json_success( [ 'dateiname' => $name, 'mime' => $mime, 'daten' => base64_encode( $bytes ) ] );
     }
 
