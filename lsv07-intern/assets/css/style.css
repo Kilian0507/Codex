@@ -3510,6 +3510,20 @@ body.lsv07i-fullscreen .site{
 .meld-filter{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .meld-filter .i-ctl{margin:0;flex:1 1 180px;max-width:320px}
 .meld-raster-wrap{overflow:auto;max-height:72vh;border:1px solid var(--c-line);border-radius:var(--r-md);-webkit-overflow-scrolling:touch}
+/* 9.44.0 Fokus: Meldetabelle bildschirmfüllend, ganz sichtbar */
+html.meld-fokus-an,html.meld-fokus-an body{overflow:hidden}
+#meld-karte-tab.meld-fokus{position:fixed;inset:0;z-index:99990;margin:0;border-radius:0;display:flex;flex-direction:column;background:var(--c-white,#fff);overflow:hidden}
+#meld-karte-tab.meld-fokus .i-card-bd{flex:1 1 auto;min-height:0;overflow:hidden;padding-top:8px;padding-bottom:8px}
+#meld-karte-tab.meld-fokus .meld-wkl,#meld-karte-tab.meld-fokus .i-lbl-hint{display:none}
+#meld-karte-tab.meld-fokus>.i-card-hd{padding-top:8px;padding-bottom:8px;gap:8px}
+#meld-karte-tab.meld-fokus>.i-card-hd .i-btn{min-height:34px;padding:6px 12px;font-size:13px}
+#meld-karte-tab.meld-fokus .i-notice{padding:6px 10px;font-size:12px;margin-bottom:6px}
+#meld-karte-tab.meld-fokus .meld-raster-wrap{max-height:none;overflow:auto}
+#meld-karte-tab.meld-fokus .meld-raster-wrap.meld-fokus-voll{overflow:hidden}
+.meld-fokus-zoom{display:none;align-items:center;gap:4px}
+#meld-karte-tab.meld-fokus .meld-fokus-zoom{display:inline-flex}
+.meld-fokus-zoom .i-btn{min-width:40px;justify-content:center}
+.meld-zoom-wert{min-width:48px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--c-muted,#6b6e85)}
 .meld-raster{border-collapse:separate;border-spacing:0;font-size:13px;min-width:100%}
 .meld-raster th,.meld-raster td{border-bottom:1px solid var(--c-line-soft);border-right:1px solid var(--c-line-soft);padding:6px;background:var(--c-white)}
 .meld-raster thead th{position:sticky;top:0;z-index:2;background:var(--c-dark-soft);font-weight:600;vertical-align:bottom}

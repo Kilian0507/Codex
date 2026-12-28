@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.43.0';
+const LSV07I_APP='9.44.0';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -8003,7 +8003,68 @@ function meldTabelle(schonGelesen){
   $box.find('.meld-wkl-nurwahl .meld-wkl-f').not('.meld-wkl-wir-cb').prop('disabled',true);
   $box.find('.meld-raster-wrap').scrollLeft(links);
   meldSumme();
+  if(Meld.fokus) meldFokusPassen();
 }
+
+/* ── 9.44.0: Fokus — die Tabelle bildschirmfüllend und so verkleinert, dass
+   alles ohne Scrollen sichtbar ist. Knopf „Fokus“, Esc oder erneuter Klick
+   beendet. Darunter liegt nichts Neues: dieselbe Tabelle, dieselben Häkchen.
+   Ist die Tabelle so groß, dass sie unter 40 % schrumpfen müsste, bleibt sie
+   lesbar bei 40 % und lässt sich dann im Fokus scrollen. */
+var MELD_FOKUS_MIN=0.4;
+function meldFokus(an){
+  Meld.fokus=!!an;
+  $('#meld-karte-tab').toggleClass('meld-fokus',Meld.fokus);
+  $('html').toggleClass('meld-fokus-an',Meld.fokus);
+  $('#meld-tab-fokus').text(Meld.fokus?'Fokus beenden':'Fokus').attr('aria-pressed',Meld.fokus?'true':'false')
+    .toggleClass('i-btn-p',Meld.fokus).toggleClass('i-btn-g',!Meld.fokus);
+  Meld.fokusZoom=null;   // beim Öffnen: alles zeigen
+  if(Meld.fokus) meldFokusPassen();
+  else { $('#meld-tab-inhalt .meld-raster').css('zoom',''); $('#meld-tab-inhalt .meld-raster-wrap').css('max-height',''); }
+}
+function meldFokusPassen(){
+  var $w=$('#meld-tab-inhalt .meld-raster-wrap'), $t=$w.find('.meld-raster');
+  if(!$w.length||!$t.length) return;
+  $t.css('zoom',1); $w.css('max-height','');
+  var platzB=$w[0].clientWidth, platzH=Math.max(120,window.innerHeight-$w[0].getBoundingClientRect().top-12);
+  $w.css('max-height',platzH+'px');   // nie über den Bildschirm hinaus — sonst scrollt man doch wieder
+  var b=$t[0].scrollWidth, h=$t[0].scrollHeight;
+  var s=Math.min(1,platzB/Math.max(1,b),platzH/Math.max(1,h));
+  s=Math.max(MELD_FOKUS_MIN,Math.floor(s*100)/100);
+  Meld.fokusGanz=s;
+  // Von Hand gezoomt (falls es zu klein wird): dieser Wert gilt, gescrollt wird dann im Fokus
+  if(Meld.fokusZoom) s=Meld.fokusZoom;
+  $t.css('zoom',s);
+  $w.toggleClass('meld-fokus-voll',!Meld.fokusZoom&&(b*s<=platzB+1&&h*s<=platzH+1));
+  $('#meld-zoom-wert').text(Math.round(s*100)+' %');
+  $('#meld-zoom-ganz').prop('disabled',!Meld.fokusZoom);
+  $('#meld-zoom-aus').prop('disabled',s<=MELD_FOKUS_ZOOM[0]+0.001);
+  $('#meld-zoom-ein').prop('disabled',s>=MELD_FOKUS_ZOOM[MELD_FOKUS_ZOOM.length-1]-0.001);
+}
+var MELD_FOKUS_ZOOM=[0.3,0.4,0.5,0.6,0.7,0.8,0.9,1,1.15,1.3,1.5,1.75,2];
+function meldFokusZoom(richtung){
+  if(!Meld.fokus) return;
+  var akt=Meld.fokusZoom||Meld.fokusGanz||1, neu=akt;
+  if(richtung>0){ neu=MELD_FOKUS_ZOOM[MELD_FOKUS_ZOOM.length-1]; $.each(MELD_FOKUS_ZOOM,function(i,z){ if(z>akt+0.001){ neu=z; return false; } }); }
+  else { neu=MELD_FOKUS_ZOOM[0]; $.each(MELD_FOKUS_ZOOM.slice().reverse(),function(i,z){ if(z<akt-0.001){ neu=z; return false; } }); }
+  Meld.fokusZoom=neu;
+  meldFokusPassen();
+}
+$(document).on('click','#meld-zoom-ein',function(){ meldFokusZoom(1); });
+$(document).on('click','#meld-zoom-aus',function(){ meldFokusZoom(-1); });
+$(document).on('click','#meld-zoom-ganz',function(){ Meld.fokusZoom=null; meldFokusPassen(); });
+$(document).on('click','#meld-tab-fokus',function(){ meldFokus(!Meld.fokus); });
+$(window).on('resize',function(){ if(Meld.fokus) meldFokusPassen(); });
+$(document).on('keydown',function(e){
+  if(!Meld.fokus) return;
+  if($('#meld-export-popup,#meld-auf-popup,.i-ov.open').length) return;   // erst das offene Fenster
+  if(e.key==='Escape'){ meldFokus(false); return; }
+  // + / − / 0 zoomen, aber nicht beim Tippen in ein Feld
+  if($(e.target).is('input,textarea,select')||e.ctrlKey||e.metaKey||e.altKey) return;
+  if(e.key==='+'){ e.preventDefault(); meldFokusZoom(1); }
+  else if(e.key==='-'){ e.preventDefault(); meldFokusZoom(-1); }
+  else if(e.key==='0'){ e.preventDefault(); Meld.fokusZoom=null; meldFokusPassen(); }
+});
 
 /* ── Raster bedienen ── */
 $(document).on('change','#meld-f-abschnitt',function(){ Meld.filter.abschnitt=$(this).val(); meldTabelle(); });
@@ -8340,7 +8401,7 @@ function meldStreckeWert(eingabe,strecken){
   return gefunden||text;
 }
 
-$('#meld-tab-zurueck').on('click',function(){ meldSchritt('kopf'); });
+$('#meld-tab-zurueck').on('click',function(){ if(Meld.fokus) meldFokus(false); meldSchritt('kopf'); });
 
 $('#meld-tab-speichern').on('click',function(){
   if(!Meld.kopf) return;

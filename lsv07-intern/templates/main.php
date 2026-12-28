@@ -1116,6 +1116,13 @@ window.lsv07iIsolate();
     <span><span class="meld-schritt">Schritt 2 von 2</span> <span id="meld-tab-titel">Meldeliste</span> <span class="i-bdg i-bdg-b" id="meld-summe">0 Starts</span></span>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
      <button id="meld-tab-zurueck" class="i-btn i-btn-g">Zurück</button>
+     <button id="meld-tab-fokus" class="i-btn i-btn-g" aria-pressed="false" title="Tabelle bildschirmfüllend und ganz sichtbar (Esc beendet)">Fokus</button>
+     <span class="meld-fokus-zoom" role="group" aria-label="Zoom">
+      <button type="button" class="i-btn i-btn-g" id="meld-zoom-aus" title="Kleiner (−)" aria-label="Kleiner">−</button>
+      <button type="button" class="i-btn i-btn-g" id="meld-zoom-ganz" title="Alles zeigen (0)">Alles zeigen</button>
+      <span class="meld-zoom-wert" id="meld-zoom-wert" aria-live="polite">100 %</span>
+      <button type="button" class="i-btn i-btn-g" id="meld-zoom-ein" title="Größer (+)" aria-label="Größer">+</button>
+     </span>
      <button id="meld-tab-speichern" class="i-btn i-btn-p">Speichern</button>
      <button id="meld-tab-export" class="i-btn i-btn-g">Exportieren</button>
      <button id="meld-tab-excel" class="i-btn i-btn-g" style="display:none" tabindex="-1" aria-hidden="true">Excel-Export</button>
