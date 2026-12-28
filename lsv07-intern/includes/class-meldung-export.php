@@ -331,7 +331,7 @@ class LSV07I_Meldung_Export {
         }
         $in_m = $meld_ids ? implode( ',', $meld_ids ) : '0';
         $starts = $wpdb->get_results(
-            "SELECT meldung_id, schwimmer_id, ist_staffel, schwimmer_name, jahrgang, abschnitt, wettkampf_nr, strecke, meldezeit, aufstellung
+            "SELECT id, meldung_id, schwimmer_id, ist_staffel, schwimmer_name, jahrgang, abschnitt, wettkampf_nr, strecke, meldezeit, aufstellung
                FROM {$p}lsv07i_meldung_start WHERE meldung_id IN ($in_m) ORDER BY FIELD(meldung_id, $in_m), sortierung ASC, id ASC", ARRAY_A ) ?: [];
         $wkl = [];
         foreach ( (array) $wpdb->get_results( $wpdb->prepare(
@@ -388,7 +388,9 @@ class LSV07I_Meldung_Export {
            internen Bereich (gleiche Bahnlänge, sonst die schnellste). */
         $bz = LSV07I_Ajax_Meldung::bestzeiten( $ids );
         $bahn = is_array( $meta ) ? (string) ( $meta['bahn'] ?? '' ) : '';
-        $aus_bz = 0; $doppelt = []; $schon = []; $je_wk = []; $reihen = [];   // 9.42.0: Reihenfolge wie in der Meldetabelle
+        $aus_bz = 0; $doppelt = []; $schon = []; $je_wk = []; $reihen = [];
+        // 9.43.0: Staffel-Nummer je Wettkampf über alle Mannschaften (nur eine „1. Mannschaft“)
+        $st_num = LSV07I_Ajax_Meldung::staffel_nummern( (int) $kopf['wettkampf_id'] );   // 9.42.0: Reihenfolge wie in der Meldetabelle
         $schwimmer = []; $staffeln = [];
         foreach ( $starts as $s ) {
             $wk = $wkl[ LSV07I_Ajax_Meldung::nr_schluessel( $s['wettkampf_nr'] ) ] ?? null;
@@ -397,7 +399,7 @@ class LSV07I_Meldung_Export {
             if ( (int) $s['ist_staffel'] === 1 ) {
                 $nr = LSV07I_Ajax_Meldung::nr_schluessel( $s['wettkampf_nr'] );
                 $je_wk[ $nr ] = ( $je_wk[ $nr ] ?? 0 ) + 1;
-                $start['mannschaft_nr'] = $je_wk[ $nr ];     // „1. Mannschaft“, „2. Mannschaft“ … je Wettkampf
+                $start['mannschaft_nr'] = $st_num[ (int) $s['id'] ] ?? $je_wk[ $nr ];     // „1. Mannschaft“, „2. Mannschaft“ … je Wettkampf über alle Mannschaften
                 $start['aufstellung'] = $s['aufstellung'];
                 $staffeln[] = $start;
                 $reihen[] = [ 'mannschaft' => $mname[ (int) $s['meldung_id'] ] ?? '', 'staffel' => true, 'sid' => 0, 'start' => $start ];
@@ -556,8 +558,7 @@ class LSV07I_Meldung_Export {
             'lenex'   => $ok( array_merge( $nur, $dsv_verein, $gemeinsam, $daten, $lenex, $ohne_zip ) ),
             'form101' => $ok( array_merge( $nur, $verein, $gemeinsam, $dok ) ),
             'form102' => $ok( array_merge( $nur, $verein, $gemeinsam, $dok ) ),
-            'easyclub'=> $ok( array_merge( $nur, $gemeinsam, $zip ? [] : $ohne_zip, self::easyclub_luecken( $m ),
-                             array_sum( array_map( fn( $s ) => count( $s['starts'] ), $m['schwimmer'] ) ) || $leer ? [] : [ 'Die Meldung hat nur Staffeln — die EasyClub-Tabelle enthält nur Einzelstarts.' ] ) ),
+            'easyclub'=> $ok( array_merge( $nur, $gemeinsam, $zip ? [] : $ohne_zip, self::easyclub_luecken( $m ) ) ) + [ 'hinweis' => self::easyclub_hinweis( $m ) ],
             'mail'    => self::mail_bereit( $c, $m ),
             'hinweise' => $hinweise,
         ];
@@ -1131,13 +1132,13 @@ class LSV07I_Meldung_Export {
     /** ZIP im Speicher bauen (Zwischendatei wird sofort gelöscht). */
     /**
      * Excel-Tabelle zum Einlesen in EasyClub (Veranstaltung → Bearbeiten →
-     * Import). Spalten (in EasyClub die Nummer eintragen; Jahrgang,
-     * „Vor- und Nachname“ und Startrecht = 0; Tabellenname „Meldung“;
-     * Daten beginnen in Zeile 2; Aufhören, wenn Spalte 1 leer ist):
+     * Import). Spalten (in EasyClub die Nummer eintragen; „Vor- und
+     * Nachname“ und Startrecht = 0; Tabellenname „Meldung“; Daten beginnen
+     * in Zeile 2; Aufhören, wenn Spalte 1 leer ist):
      *  1 Nachname · 2 Vorname · 3 Geburtstag · 4 Geschlecht · 5 DSV-Id ·
-     *  6 Merker Staffel · 7 Wk-Nummer · 8 Meldezeit
-     * Nur Einzelstarts (Merker Staffel N). Meldezeit im DSV-Format, ohne
-     * Zeit 00:00:00,00.
+     *  6 Merker Staffel · 7 Wk-Nummer · 8 Meldezeit · 9 Jahrgang
+     * Einzelstarts mit Merker Staffel N, Staffeln mit J. Meldezeit im
+     * DSV-Format, ohne Zeit 00:00:00,00.
      */
     /* 9.42.3: nach der EasyClub-Hilfe (Meldungen importieren): Pflicht sind
        Nachname, Vorname, Jahrgang (hier aus dem Geburtstag), Wettkampfnummer
@@ -1145,18 +1146,51 @@ class LSV07I_Meldung_Export {
        Die Spalte Jahrgang entfällt (in EasyClub „Jahrgang“ = 0), der
        Geburtstag steht als Text TT.MM.JJJJ wie im DSV-Standard. Alle Zellen
        sind Text, damit kein Leseweg Zahlen oder Datumswerte umdeutet. */
-    const EASYCLUB_SPALTEN = [ 'Nachname', 'Vorname', 'Geburtstag', 'Geschlecht', 'DSV-Id', 'Merker Staffel', 'Wk-Nummer', 'Meldezeit' ];
+    const EASYCLUB_SPALTEN = [ 'Nachname', 'Vorname', 'Geburtstag', 'Geschlecht', 'DSV-Id', 'Merker Staffel', 'Wk-Nummer', 'Meldezeit', 'Jahrgang' ];
+    /**
+     * 9.43.0: auch Staffeln (EasyClub-Hilfe: das Wort „Mannschaft“ im
+     * Namen und Merker Staffel = J). Nachname „2. Mannschaft“ (Nummer je
+     * Wettkampf über alle Mannschaften), Vorname = Verein, Geschlecht m/w/x,
+     * Jahrgang = Staffeljahrgang (ein Jahrgang oder 0 = offen). Die neue
+     * Spalte 9 „Jahrgang“ steht hinten, damit die Spalten 1–8 bleiben;
+     * bei Schwimmern ist es das Geburtsjahr.
+     */
     public static function easyclub_zeilen( array $m ) {
         $t = fn( $v ) => [ 'text' => (string) $v ];
         $z = [ self::EASYCLUB_SPALTEN ];
-        foreach ( $m['schwimmer'] as $s ) {
-            $nn = $s['nachname'] !== '' ? $s['nachname'] : $s['name_roh'];
-            foreach ( $s['starts'] as $st ) {
-                $z[] = [ $t( $nn ), $t( $s['vorname'] ), $t( self::datum_de( $s['geburtsdatum'] ) ), $t( $s['geschlecht'] ),
-                         $t( $s['dsv_id'] !== '' ? $s['dsv_id'] : '0' ), $t( 'N' ), $t( $st['nr'] ), $t( self::zeit_dsv( $st['zeit'] ) ) ];
+        $sw = []; foreach ( $m['schwimmer'] as $s ) $sw[ $s['id'] ] = $s;
+        $verein = $m['cfg']['verein'] !== '' ? $m['cfg']['verein'] : 'Staffel';
+        foreach ( $m['reihen'] as $r ) {
+            $st = $r['start'];
+            if ( $r['staffel'] ) {
+                $g = strtoupper( (string) ( $st['wk']['geschlecht'] ?? '' ) );
+                $z[] = [ $t( $st['mannschaft_nr'] . '. Mannschaft' ), $t( $verein ), $t( '' ), $t( in_array( $g, [ 'M', 'W' ], true ) ? $g : 'X' ),
+                         $t( '0' ), $t( 'J' ), $t( $st['nr'] ), $t( self::zeit_dsv( $st['zeit'] ) ), $t( self::easyclub_staffel_jg( $st ) ) ];
+                continue;
             }
+            $s = $sw[ $r['sid'] ] ?? null;
+            if ( ! $s ) continue;
+            $nn = $s['nachname'] !== '' ? $s['nachname'] : $s['name_roh'];
+            $z[] = [ $t( $nn ), $t( $s['vorname'] ), $t( self::datum_de( $s['geburtsdatum'] ) ), $t( $s['geschlecht'] ),
+                     $t( $s['dsv_id'] !== '' ? $s['dsv_id'] : '0' ), $t( 'N' ), $t( $st['nr'] ), $t( self::zeit_dsv( $st['zeit'] ) ),
+                     $t( $s['geburtsdatum'] !== '' ? substr( $s['geburtsdatum'], 0, 4 ) : ( $s['jahrgang'] ?: '' ) ) ];
         }
         return $z;
+    }
+    /** Staffeln mit Jahrgangsbereich gehen als 0 (offen) — EasyClub kennt keinen Bereich. */
+    private static function easyclub_hinweis( array $m ) {
+        $nr = [];
+        foreach ( $m['staffeln'] as $st ) {
+            $kl = self::staffel_klasse( $st['wk'] ?? [] );
+            if ( $kl && $kl[1] && $kl[2] && $kl[2] !== $kl[1] ) $nr[ $st['nr'] ] = true;
+        }
+        return $nr ? 'Staffel in Wettkampf ' . implode( ', ', array_keys( $nr ) ) . ': Jahrgangsbereich — in EasyClub als Jahrgang 0 (offen), dort bei Bedarf anpassen.' : '';
+    }
+    /** Staffeljahrgang für EasyClub: ein Jahrgang, sonst 0 (offen). */
+    private static function easyclub_staffel_jg( array $st ) {
+        $kl = self::staffel_klasse( $st['wk'] ?? [] );
+        if ( $kl && $kl[1] && ( ! $kl[2] || $kl[2] === $kl[1] ) ) return (string) $kl[1];
+        return '0';
     }
     /** 9.42.3: Was EasyClub sonst ablehnt (und den ganzen Import zurücknimmt). */
     private static function easyclub_luecken( array $m ) {

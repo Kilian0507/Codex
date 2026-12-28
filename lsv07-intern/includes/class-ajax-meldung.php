@@ -349,6 +349,49 @@ class LSV07I_Ajax_Meldung {
     /** Normalisierte Wettkampfnummer (für den Export). */
     public static function nr_schluessel( $nr ) { return self::nr_norm( $nr ); }
 
+    /**
+     * 9.43.0: Staffeln werden je Wettkampf über ALLE Mannschaften des
+     * Vereins durchnummeriert — es gibt nur eine „1. Mannschaft“, die
+     * weiteren folgen (Reihenfolge der Mannschaften wie in der Liste, dann
+     * die Reihenfolge in der Meldung). Liefert [ start_id => Nummer ].
+     */
+    public static function staffel_nummern( $wettkampf_id ) {
+        $je = []; $out = [];
+        foreach ( self::staffel_reihe( $wettkampf_id ) as $r ) {
+            $k = self::nr_norm( $r['wettkampf_nr'] );
+            $je[ $k ] = ( $je[ $k ] ?? 0 ) + 1;
+            $out[ (int) $r['id'] ] = $je[ $k ];
+        }
+        return $out;
+    }
+    /** Alle Staffel-Starts des Wettkampfs in der Reihenfolge der Mannschaften (wie im Export „alle“). */
+    private static function staffel_reihe( $wettkampf_id ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        return (array) $wpdb->get_results( $wpdb->prepare(
+            "SELECT ms.id, ms.meldung_id, ms.wettkampf_nr FROM {$p}lsv07i_meldung_start ms
+               JOIN {$p}lsv07i_meldung m ON m.id = ms.meldung_id
+          LEFT JOIN {$p}lsv07_gruppen g ON g.id = m.mannschaft_id
+              WHERE m.wettkampf_id = %d AND ms.ist_staffel = 1
+           ORDER BY g.sort_order ASC, g.name ASC, m.id ASC, ms.sortierung ASC, ms.id ASC", (int) $wettkampf_id ), ARRAY_A );
+    }
+    /** Wie viele Staffeln anderer Mannschaften stehen je Wettkampf-Nr. vor dieser Meldung? [ nr_norm => Anzahl ] */
+    public static function staffel_vorher( $wettkampf_id, $meldung_id ) {
+        global $wpdb;
+        $p = $wpdb->prefix;
+        $reihe = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare(
+            "SELECT m.id FROM {$p}lsv07i_meldung m LEFT JOIN {$p}lsv07_gruppen g ON g.id = m.mannschaft_id
+              WHERE m.wettkampf_id = %d ORDER BY g.sort_order ASC, g.name ASC, m.id ASC", (int) $wettkampf_id ) ) );
+        $pos = array_flip( $reihe ); $eigen = $pos[ (int) $meldung_id ] ?? PHP_INT_MAX;
+        $out = [];
+        foreach ( self::staffel_reihe( $wettkampf_id ) as $r ) {
+            if ( ( $pos[ (int) $r['meldung_id'] ] ?? PHP_INT_MAX ) >= $eigen ) continue;
+            $k = self::nr_norm( $r['wettkampf_nr'] );
+            $out[ $k ] = ( $out[ $k ] ?? 0 ) + 1;
+        }
+        return $out;
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     //  Endpunkte
     // ═══════════════════════════════════════════════════════════════════════
@@ -470,6 +513,7 @@ class LSV07I_Ajax_Meldung {
             'wettkampfliste' => self::wkl_laden( (int) $kopf['wettkampf_id'] ),
             'bahn'           => self::bahn( (int) $kopf['wettkampf_id'] ),
             'darf_liste'     => self::darf( LSV07I_Permissions::SCHWIMMEN_MELDUNG_EDIT ) && self::darf_wettkampf( (int) $kopf['wettkampf_id'] ),
+            'staffel_vorher' => (object) self::staffel_vorher( (int) $kopf['wettkampf_id'], $id ),
         ] );
     }
 
@@ -844,6 +888,7 @@ class LSV07I_Ajax_Meldung {
         wp_send_json_success( [
             'anzahl'  => count( $zeilen ),
             'starts'  => $gespeichert ?: [],
+            'staffel_vorher' => (object) self::staffel_vorher( (int) $kopf['wettkampf_id'], $meldung_id ),
             'message' => count( $zeilen ) === 1
                 ? 'Meldung gespeichert — 1 Start.'
                 : 'Meldung gespeichert — ' . count( $zeilen ) . ' Starts.',
