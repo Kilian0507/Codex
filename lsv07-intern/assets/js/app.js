@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.44.0';
+const LSV07I_APP='9.45.0';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -8501,7 +8501,7 @@ var MELD_NUR_TABELLE={pdf:1,xlsx:1,csv:1};   // entstehen im Browser aus der off
 var MeldExp={id:0,titel:'',quelle:'tabelle'};
 $('#meld-tab-export').on('click',function(){
   if(!Meld.kopf) return;
-  MeldExp={id:Meld.kopf.id,titel:meldTitel(),quelle:'tabelle'};
+  MeldExp={id:Meld.kopf.id,titel:meldTitel(),quelle:'tabelle',ohne:[]};
   if(!Meld.zeilen.length){ toast('Die Tabelle ist leer.','err'); return; }
   if(Meld.stand!==meldStandKey()){
     if(!(Meld.basis&&Meld.basis.darf_edit)){ toast('Die Tabelle wurde geändert, aber nicht gespeichert. Bitte neu laden.','err'); return; }
@@ -8539,7 +8539,7 @@ function meldExportPopup(){
 }
 function meldExportInhalt(umfang){
   skel($('#meld-export-inhalt'),'rows',4);
-  ajax('lsv07i_meld_export_info',{id:MeldExp.id,umfang:umfang}).done(function(r){
+  ajax('lsv07i_meld_export_info',{id:MeldExp.id,umfang:umfang,ohne:(MeldExp.ohne||[]).join(',')}).done(function(r){
     if(!r||!r.success){
       if(umfang==='alle'){ Meld.exportUmfang='eine'; meldExportInhalt('eine'); toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
       $('#meld-export-inhalt').html('<div class="i-notice i-notice-r">'+esc((r&&r.data&&r.data.message)||'Fehler.')+'</div>'); return;
@@ -8551,7 +8551,11 @@ function meldExportInhalt(umfang){
         +'<label><input type="radio" name="meld-export-umfang" value="eine"'+(r.data.umfang==='eine'?' checked':'')+'> Diese Mannschaft</label>'
         +'<label><input type="radio" name="meld-export-umfang" value="alle"'+(r.data.umfang==='alle'?' checked':'')+'> Alle freigegebenen Mannschaften ('+(a.mannschaften||[]).length+')</label>'
         +(r.data.umfang==='alle'?'<div class="i-muted" style="font-size:12px">'+esc((a.mannschaften||[]).join(', '))+' — zusammen '+a.anzahl+' Starts'
-          +((a.fehlen||[]).length?'<br><span style="color:#b45309">Noch nicht freigegeben: '+esc(a.fehlen.join(', '))+'</span>':'')+'</div>':'')
+          +((a.fehlen||[]).length?'<br><span style="color:#b45309">Noch nicht freigegeben: '+esc(a.fehlen.join(', '))+'</span>':'')+'</div>'
+          // 9.45.0: einzelne Mannschaften (z. B. schon erledigt) aus dem Export nehmen
+          +((a.liste||[]).length>1||(a.ausgeschlossen||[]).length?'<div class="meld-export-mannsch" role="group" aria-label="Mannschaften im Export">'
+            +$.map(a.liste||[],function(x){ return '<label><input type="checkbox" class="meld-export-mitm" value="'+(parseInt(x.id,10)||0)+'"'+(x.ohne?'':' checked')+'> '+esc(x.name)+'</label>'; }).join('')
+            +((a.ausgeschlossen||[]).length?'<div class="meld-export-ohne">Nicht im Export: '+esc(a.ausgeschlossen.join(', '))+'</div>':'')+'</div>':''):'')
         +'</div>';
     }
     // 9.40.0: Die Mannschaft (Trainer) exportiert nur PDF und gibt frei; alle Dateiformate macht der Meldungs-Empfänger
@@ -8626,6 +8630,10 @@ $(document).on('change','#meld-export-dsv',function(){
 });
 
 $(document).on('change','input[name="meld-export-umfang"]',function(){ meldExportInhalt($(this).val()); });
+$(document).on('change','.meld-export-mitm',function(){
+  MeldExp.ohne=$('.meld-export-mitm:not(:checked)').map(function(){ return parseInt(this.value,10)||0; }).get();
+  meldExportInhalt('alle');
+});
 $(document).on('click','#meld-export-zu',meldExportZu);
 $(document).on('click','#meld-export-popup',function(e){ if(e.target===this) meldExportZu(); });
 $(document).on('keydown',function(e){ if(e.key==='Escape'&&$('#meld-export-popup').length) meldExportZu(); });
@@ -8652,7 +8660,7 @@ $(document).on('click','.meld-export-los',function(){
     return;
   }
   $b.beschaeftigt('…');
-  ajax('lsv07i_meld_export',{id:MeldExp.id,format:f,umfang:Meld.exportUmfang||'eine'}).done(function(r){
+  ajax('lsv07i_meld_export',{id:MeldExp.id,format:f,umfang:Meld.exportUmfang||'eine',ohne:Meld.exportUmfang==='alle'?(MeldExp.ohne||[]).join(','):''}).done(function(r){
     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
     if(f==='pdf'){   // 9.42.0: PDF baut der Browser aus der Tabelle des Servers
       if(!window.jspdf||!window.jspdf.jsPDF){ toast('PDF-Bibliothek nicht geladen. Bitte Seite neu laden.','err'); return; }
@@ -8725,7 +8733,7 @@ function mempfLaden(){
 }
 $(document).on('click','#mempf-neu',mempfLaden);
 $(document).on('click','.mempf-export',function(){
-  MeldExp={id:parseInt($(this).data('id'),10)||0,titel:String($(this).data('titel')||''),quelle:'empfang',umfang:$(this).data('umfang')==='alle'?'alle':'eine'};
+  MeldExp={id:parseInt($(this).data('id'),10)||0,titel:String($(this).data('titel')||''),quelle:'empfang',umfang:$(this).data('umfang')==='alle'?'alle':'eine',ohne:[]};
   meldExportPopup();
 });
 /* Link aus der Mail (ab 9.39.0): #meldeempfang-WETTKAMPF öffnet die Freigaben */
@@ -15919,7 +15927,7 @@ function tpSessionAusZeile($r){
     if(sek>0)w.countdown=sek;
   }
   if($r.find('.tp-s-stoppuhr').is(':checked'))w.stoppuhr=1;
-  if(!$r.find('.tp-s-badeuhr').is(':checked'))w.badeuhr_aus=1;
+  w.badeuhr=$r.find('.tp-s-badeuhr').is(':checked')?1:0;   // 9.45.0: Badeuhr nur, wenn angehakt
   if($r.find('.tp-s-start').is(':checked')){
     w.start=1;
     var sc=tpStartCfgAusZeile($r).cfg;
@@ -16033,7 +16041,7 @@ function tpSessionZeile(s,offen){
     +'<input type="text" class="i-ctl tp-s-countdown" value="'+(w.countdown?tpSekInZeit(w.countdown):'')+'" placeholder="z.B. 3:00" style="width:90px;display:inline-block">'
     +'<label><input type="checkbox" class="tp-s-stoppuhr"'+(w.stoppuhr?' checked':'')+'> Stoppuhr</label>'
     +'<label><input type="checkbox" class="tp-s-start"'+(w.start?' checked':'')+'> Startsignal <span class="i-lbl-hint" style="display:inline">(langer Pfiff: bereitmachen, kurzer Pfiff je Start)</span></label>'
-    +'<label><input type="checkbox" class="tp-s-badeuhr"'+(w.badeuhr_aus?'':' checked')+'> Badeuhr</label>'
+    +'<label><input type="checkbox" class="tp-s-badeuhr"'+(tpBadeuhrAn(w)?' checked':'')+'> Badeuhr</label>'
     +'</div>'
     +tpStartCfgHtml(w)
     +'</details>'
@@ -16950,7 +16958,7 @@ function tpAnsichtZeigen(d,opt){
       if(w.countdown)wz.push('Countdown '+tpSekInZeit(w.countdown));
       if(w.stoppuhr)wz.push('Stoppuhr');
       if(w.start){ var stk=tpwStKurz(tpwStCfg(w)); wz.push('Startsignal'+(stk?' ('+stk+')':'')); }
-      if(w.badeuhr_aus)wz.push('ohne Badeuhr');
+      if(tpBadeuhrAn(w))wz.push('Badeuhr');
       if(wz.length)h+='<div class="i-muted" style="margin-top:4px;font-size:12px">Im Vollbild: '+esc(wz.join(' · '))+'</div>';
       h+='</div>';
     });
@@ -17204,6 +17212,9 @@ function tpwStReglerHtml(z){
   });
   return h+'</div>';
 }
+/* 9.45.0: Badeuhr je Session — neu standardmäßig aus („badeuhr“ 1/0).
+   Ältere Sessions rechnet der Server um (an, außer sie war abgeschaltet). */
+function tpBadeuhrAn(w){ return !!(w&&parseInt(w.badeuhr,10)); }
 /** Hat die Session ein Werkzeug? Die abgeschaltete Badeuhr allein zählt nicht. */
 function tpwHatWerkzeug(w){ return !!(w&&(w.countdown||w.stoppuhr||w.start)); }
 function tpwHtml(w,k){
@@ -17507,14 +17518,14 @@ $(document).on('click','#tp-vollbild .tpv-wz[data-wz]',function(){
    ändert die Grösse, der Knopf „Badeuhr" blendet sie aus und ein. Beides
    merkt sich das Gerät. */
 var TPV_BADEUHR_KEY='lsv07i_tp_badeuhr';
-var TPV_BU={an:true,groesse:1,lauf:null,kopfZeit:0};
+var TPV_BU={an:true,pdfAn:false,groesse:1,lauf:null,kopfZeit:0};
 var TPV_BU_GROESSEN=['tpv-bu-s','tpv-bu-m','tpv-bu-l'];
 var TPV_BU_FARBEN=['#e53935','#1e88e5','#43a047','#fdd835'];
 function tpvBuLaden(){
   try{ var v=JSON.parse(localStorage.getItem(TPV_BADEUHR_KEY)||'null');
-    if(v){ TPV_BU.an=v.an!==false; var g=parseInt(v.groesse,10); if(g>=0&&g<=2)TPV_BU.groesse=g; } }catch(e){}
+    if(v){ TPV_BU.an=v.an!==false; TPV_BU.pdfAn=v.pdf===true; var g=parseInt(v.groesse,10); if(g>=0&&g<=2)TPV_BU.groesse=g; } }catch(e){}
 }
-function tpvBuSpeichern(){ try{ localStorage.setItem(TPV_BADEUHR_KEY,JSON.stringify({an:TPV_BU.an,groesse:TPV_BU.groesse})); }catch(e){} }
+function tpvBuSpeichern(){ try{ localStorage.setItem(TPV_BADEUHR_KEY,JSON.stringify({an:TPV_BU.an,pdf:TPV_BU.pdfAn,groesse:TPV_BU.groesse})); }catch(e){} }
 function tpvBuSvg(){
   var h='<svg viewBox="-110 -110 220 220" role="img" aria-label="Badeuhr mit vier Zeigern">'
     +'<circle r="106" class="tpv-bu-rand"/><circle r="100" class="tpv-bu-blatt"/>';
@@ -17561,10 +17572,10 @@ function tpvBuErlaubt(){
   var ja=false;
   $.each(TPV.spuren,function(_,sp){
     var ss=sp.sessions||[];
-    if(!ss.length){ ja=true; return false; }
+    if(!ss.length){ ja='pdf'; return; }   // 9.45.0: nur PDF — Knopf da, Uhr erst nach Tippen
     var liste=(sp.fokus>=0&&ss[sp.fokus]&&!(sp.pdf>=0&&sp.dateien[sp.pdf]))?[ss[sp.fokus]]:ss;
-    $.each(liste,function(_,s){ if(!(s.werkzeuge&&s.werkzeuge.badeuhr_aus)){ ja=true; return false; } });
-    if(ja) return false;
+    $.each(liste,function(_,s){ if(tpBadeuhrAn(s.werkzeuge)){ ja=true; return false; } });
+    if(ja===true) return false;
   });
   return ja;
 }
@@ -17573,16 +17584,17 @@ function tpvBuAnwenden(){
   if(!$el.length) return;
   if(!$el.children('svg').length) $el.html(tpvBuSvg());
   $el.removeClass(TPV_BU_GROESSEN.join(' ')).addClass(TPV_BU_GROESSEN[TPV_BU.groesse]);
-  var erlaubt=tpvBuErlaubt(), zeigen=TPV_BU.an&&erlaubt;
+  var erlaubt=tpvBuErlaubt(), an=erlaubt==='pdf'?!!TPV_BU.pdfAn:TPV_BU.an, zeigen=an&&!!erlaubt;
+  TPV_BU.modus=erlaubt;
   $el.prop('hidden',!zeigen);
-  $('#tpv-badeuhr-btn').prop('hidden',!erlaubt).attr('aria-pressed',TPV_BU.an?'true':'false').toggleClass('an',TPV_BU.an);
+  $('#tpv-badeuhr-btn').prop('hidden',!erlaubt).attr('aria-pressed',an?'true':'false').toggleClass('an',an);
   tpvBuAus(true);
   if(zeigen&&!$('#tp-vollbild').prop('hidden')){ tpvBuZeichnen(); TPV_BU.lauf=requestAnimationFrame(tpvBuSchleife); }
 }
 function tpvBuAus(nurTakt){
   if(TPV_BU.lauf){ cancelAnimationFrame(TPV_BU.lauf); TPV_BU.lauf=null; }
 }
-$(document).on('click','#tpv-badeuhr-btn',function(e){ e.stopPropagation(); TPV_BU.an=!TPV_BU.an; tpvBuSpeichern(); tpvBuAnwenden(); });
+$(document).on('click','#tpv-badeuhr-btn',function(e){ e.stopPropagation(); if(TPV_BU.modus==='pdf') TPV_BU.pdfAn=!TPV_BU.pdfAn; else TPV_BU.an=!TPV_BU.an; tpvBuSpeichern(); tpvBuAnwenden(); });
 $(document).on('click','#tpv-badeuhr',function(e){ e.stopPropagation(); TPV_BU.groesse=(TPV_BU.groesse+1)%3; tpvBuSpeichern(); tpvBuAnwenden(); });
 
 /* ── Pfiff und Signalton (im Browser erzeugt, keine Tondatei) ─────────

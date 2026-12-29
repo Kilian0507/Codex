@@ -4935,6 +4935,9 @@ body.lsv-support-an #lsv07i-body{padding-bottom:72px}
 .meld-export-grund{font-size:12px;color:#b42318;margin-top:3px}
 .meld-export-hinweis{font-size:12px;color:#9a4a00;margin-top:3px}
 .meld-export-knoepfe{display:flex;flex-wrap:wrap;gap:8px}
+.meld-export-mannsch{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13px}
+.meld-export-mannsch label{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap,36px)}
+.meld-export-ohne{flex-basis:100%;font-size:12px;color:#b45309}
 .meld-export-knoepfe .i-btn{min-width:96px;justify-content:center}
 .mexp-knoepfe{display:flex;flex-wrap:wrap;gap:6px 16px}
 .mexp-knopf{display:inline-flex;align-items:center;gap:6px;font-size:13px;min-height:var(--tap,40px)}

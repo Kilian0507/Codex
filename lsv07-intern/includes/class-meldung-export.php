@@ -305,7 +305,7 @@ class LSV07I_Meldung_Export {
      *                    (nur, wenn der Nutzer jede davon sehen darf)
      * @return array|null
      */
-    public static function modell( $meldung_id, $alle = false ) {
+    public static function modell( $meldung_id, $alle = false, array $ohne = [] ) {
         $kopf = self::kopf_fuer_export( $meldung_id );
         if ( ! $kopf ) return null;
         if ( $alle && ! self::darf_alle() ) return null;
@@ -319,6 +319,7 @@ class LSV07I_Meldung_Export {
         }
         $meld_ids = [ (int) $kopf['id'] ]; $mannschaften = [ (string) $kopf['mannschaft_name'] ];
         $mname = [ (int) $kopf['id'] => (string) $kopf['mannschaft_name'] ];
+        $frei_liste = []; $ausgeschlossen = [];
         if ( $alle ) {
             // 9.39.0: nur freigegebene Meldungen (Empfänger/Admin); die übrigen werden als „fehlen“ genannt
             $meld_ids = []; $mannschaften = [];
@@ -326,6 +327,9 @@ class LSV07I_Meldung_Export {
                 "SELECT m.id, g.name, m.freigegeben_am FROM {$p}lsv07i_meldung m LEFT JOIN {$p}lsv07_gruppen g ON g.id = m.mannschaft_id
                   WHERE m.wettkampf_id = %d ORDER BY g.sort_order ASC, g.name ASC, m.id ASC", (int) $kopf['wettkampf_id'] ), ARRAY_A ) as $mr ) {
                 if ( empty( $mr['freigegeben_am'] ) ) { $fehlen[] = (string) $mr['name']; continue; }
+                $frei_liste[] = [ 'id' => (int) $mr['id'], 'name' => (string) $mr['name'], 'ohne' => in_array( (int) $mr['id'], $ohne, true ) ];
+                // 9.45.0: vom Empfänger abgewählt (z. B. schon erledigt) — nicht im Export
+                if ( in_array( (int) $mr['id'], $ohne, true ) ) { $ausgeschlossen[] = (string) $mr['name']; continue; }
                 $meld_ids[] = (int) $mr['id']; $mannschaften[] = (string) $mr['name']; $mname[ (int) $mr['id'] ] = (string) $mr['name'];
             }
         }
@@ -459,6 +463,7 @@ class LSV07I_Meldung_Export {
         foreach ( $schwimmer as $sw ) $namen[ $sw['id'] ] = $sw;
         return [ 'kopf' => $kopf, 'meta' => is_array( $meta ) ? $meta : null, 'schwimmer' => array_values( $schwimmer ), 'staffeln' => $staffeln,
                  'anzahl' => count( $starts ), 'cfg' => self::cfg(), 'jahr' => $jahr, 'alle' => (bool) $alle, 'mannschaften' => $mannschaften, 'fehlen' => $fehlen,
+                 'frei_liste' => $frei_liste, 'ausgeschlossen' => $ausgeschlossen,
                  'reihen' => $reihen, 'dsv_abweichung' => $dsv_abw,
                  'aus_bz' => $aus_bz, 'doppelt' => array_map( fn( $d ) => self::name( $namen[ $d[0] ] ) . ' (Wettkampf ' . $d[1] . ')', $doppelt ) ];
     }
@@ -674,7 +679,8 @@ class LSV07I_Meldung_Export {
             $c = self::cfg();
             wp_send_json_error( [ 'message' => 'Dateien für alle Mannschaften erstellt nur ' . ( $c['mail_name'] !== '' ? $c['mail_name'] . ' (Meldungs-Empfänger)' : 'der Meldungs-Empfänger' ) . ' oder der Admin.' ], 403 );
         }
-        $m = self::modell( absint( $_POST['id'] ?? 0 ), $alle );
+        $ohne = $alle ? array_values( array_filter( array_map( 'absint', explode( ',', (string) wp_unslash( $_POST['ohne'] ?? '' ) ) ) ) ) : [];
+        $m = self::modell( absint( $_POST['id'] ?? 0 ), $alle, $ohne );
         if ( ! $m ) wp_send_json_error( [ 'message' => 'Meldung nicht gefunden oder keine Berechtigung.' ], 403 );
         return $m;
     }
@@ -684,8 +690,10 @@ class LSV07I_Meldung_Export {
         $a = self::darf_alle() ? ( $m['alle'] ? $m : self::modell( absint( $_POST['id'] ?? 0 ), true ) ) : null;
         $k = $m['kopf'];
         wp_send_json_success( [ 'formate' => self::pruefen( $m ), 'anzahl' => $m['anzahl'], 'umfang' => $m['alle'] ? 'alle' : 'eine',
-            'alle' => [ 'moeglich' => (bool) $a && count( $a['mannschaften'] ) > 0, 'mannschaften' => $a ? $a['mannschaften'] : [], 'anzahl' => $a ? $a['anzahl'] : 0,
-                        'fehlen' => $a ? $a['fehlen'] : [] ],
+            'alle' => [ 'moeglich' => (bool) $a && count( $a['frei_liste'] ) > 0, 'mannschaften' => $a ? $a['mannschaften'] : [], 'anzahl' => $a ? $a['anzahl'] : 0,
+                        'fehlen' => $a ? $a['fehlen'] : [],
+                        // 9.45.0: freigegebene Mannschaften zum Ab-/Anwählen
+                        'liste' => $a ? $a['frei_liste'] : [], 'ausgeschlossen' => $a ? $a['ausgeschlossen'] : [] ],
             'freigabe' => [ 'am' => $k['freigegeben_am'] ?? null, 'von' => $k['freigegeben_von_name'] ?? '', 'empfaenger' => self::cfg()['mail_name'],
                             'darf_zurueck' => ! empty( $k['freigegeben_am'] ) && self::darf_team_export() && LSV07I_Ajax_Meldung::export_kopf( (int) $k['id'] ) !== null ],
             'darf_alle' => self::darf_alle(),
@@ -721,7 +729,8 @@ class LSV07I_Meldung_Export {
             wp_send_json_error( [ 'message' => 'Die Datei ließ sich nicht erzeugen: ' . $e->getMessage() ] );
         }
         LSV07I_Log::write( 'meldung.export', [ 'bereich' => 'Schwimmen', 'ziel_typ' => 'meldung', 'ziel_id' => (int) $m['kopf']['id'],
-            'ziel_name' => $m['kopf']['wettkampf_name'] . ' — ' . $m['kopf']['mannschaft_name'], 'details' => strtoupper( $format ) . ', ' . $m['anzahl'] . ' Starts' ] );
+            'ziel_name' => $m['kopf']['wettkampf_name'] . ' — ' . $m['kopf']['mannschaft_name'], 'details' => strtoupper( $format ) . ', ' . $m['anzahl'] . ' Starts'
+                . ( $m['ausgeschlossen'] ? ', ohne ' . implode( ', ', $m['ausgeschlossen'] ) : '' ) ] );
         if ( $format === 'pdf' ) wp_send_json_success( [ 'dateiname' => $name, 'titel' => self::titel( $m ), 'tabelle' => $tab ] );
         wp_send_json_success( [ 'dateiname' => $name, 'mime' => $mime, 'daten' => base64_encode( $bytes ) ] );
     }

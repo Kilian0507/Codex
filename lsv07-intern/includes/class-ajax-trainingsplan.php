@@ -418,7 +418,7 @@ class LSV07I_Ajax_Trainingsplan {
 
     /** Hat die Session ein Werkzeug? Die abgeschaltete Badeuhr allein ist kein Inhalt. */
     public static function werkzeuge_inhalt( array $w ) {
-        unset( $w['badeuhr_aus'] );
+        unset( $w['badeuhr_aus'], $w['badeuhr'] );
         return (bool) $w;
     }
 
@@ -434,8 +434,11 @@ class LSV07I_Ajax_Trainingsplan {
         $cd = isset( $roh['countdown'] ) ? (int) $roh['countdown'] : 0;
         if ( $cd >= 1 && $cd <= self::MAX_COUNTDOWN ) $w['countdown'] = $cd;
         if ( ! empty( $roh['stoppuhr'] ) ) $w['stoppuhr'] = 1;
-        /* Die Badeuhr ist je Session an; nur das Abschalten wird gemerkt. */
-        if ( ! empty( $roh['badeuhr_aus'] ) ) $w['badeuhr_aus'] = 1;
+        /* 9.45.0: Die Badeuhr ist je Session AUS, bis sie eingeschaltet wird
+           („badeuhr“ 1/0). Ältere Sessions ohne diese Angabe behalten ihr
+           Verhalten: an, außer „badeuhr_aus“. */
+        if ( array_key_exists( 'badeuhr', $roh ) ) $w['badeuhr'] = empty( $roh['badeuhr'] ) ? 0 : 1;
+        elseif ( ! empty( $roh['badeuhr_aus'] ) ) $w['badeuhr_aus'] = 1;
         if ( ! empty( $roh['start'] ) ) {
             $w['start'] = 1;
             /* Startsignal-Vorgaben: nur gültige Zahlen, sonst gilt die
@@ -459,7 +462,13 @@ class LSV07I_Ajax_Trainingsplan {
     public static function session_ausgeben( array $s ) {
         $v = json_decode( (string) ( $s['videos'] ?? '' ), true );
         $s['videos']    = is_array( $v ) ? self::videos_bereinigen( $v ) : [];
-        $s['werkzeuge'] = (object) self::werkzeuge_bereinigen( (string) ( $s['werkzeuge'] ?? '' ) );
+        $w = self::werkzeuge_bereinigen( (string) ( $s['werkzeuge'] ?? '' ) );
+        /* 9.45.0: ältere Sessions (ohne „badeuhr“) hatten die Badeuhr an,
+           außer sie war abgeschaltet — so bleibt es. Die Oberfläche sieht
+           nur noch „badeuhr“ 1/0. */
+        if ( ! array_key_exists( 'badeuhr', $w ) ) $w['badeuhr'] = empty( $w['badeuhr_aus'] ) ? 1 : 0;
+        unset( $w['badeuhr_aus'] );
+        $s['werkzeuge'] = (object) $w;
         $s['abgang']      = self::abgang_bereinigen( $s['abgang'] ?? 0 );
         $s['intensitaet'] = self::intensitaet_bereinigen( $s['intensitaet'] ?? '' );
         return $s;
