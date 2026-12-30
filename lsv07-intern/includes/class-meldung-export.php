@@ -1158,8 +1158,8 @@ class LSV07I_Meldung_Export {
     const EASYCLUB_SPALTEN = [ 'Nachname', 'Vorname', 'Geburtstag', 'Geschlecht', 'DSV-Id', 'Merker Staffel', 'Wk-Nummer', 'Meldezeit', 'Jahrgang' ];
     /**
      * 9.43.0: auch Staffeln (EasyClub-Hilfe: das Wort „Mannschaft“ im
-     * Namen und Merker Staffel = J). Nachname „2. Mannschaft“ (Nummer je
-     * Wettkampf über alle Mannschaften), Vorname = Verein, Geschlecht m/w/x,
+     * Namen und Merker Staffel = J). 9.46.0: Nachname „Mannschaft“, Vorname
+     * die Nummer (fest je Wettkampf über alle Mannschaften), Geschlecht m/w/x,
      * Jahrgang = Staffeljahrgang (ein Jahrgang oder 0 = offen). Die neue
      * Spalte 9 „Jahrgang“ steht hinten, damit die Spalten 1–8 bleiben;
      * bei Schwimmern ist es das Geburtsjahr.
@@ -1168,12 +1168,12 @@ class LSV07I_Meldung_Export {
         $t = fn( $v ) => [ 'text' => (string) $v ];
         $z = [ self::EASYCLUB_SPALTEN ];
         $sw = []; foreach ( $m['schwimmer'] as $s ) $sw[ $s['id'] ] = $s;
-        $verein = $m['cfg']['verein'] !== '' ? $m['cfg']['verein'] : 'Staffel';
         foreach ( $m['reihen'] as $r ) {
             $st = $r['start'];
             if ( $r['staffel'] ) {
                 $g = strtoupper( (string) ( $st['wk']['geschlecht'] ?? '' ) );
-                $z[] = [ $t( $st['mannschaft_nr'] . '. Mannschaft' ), $t( $verein ), $t( '' ), $t( in_array( $g, [ 'M', 'W' ], true ) ? $g : 'X' ),
+                // 9.46.0: wie EasyClub es erwartet — Nachname „Mannschaft“, Vorname die Nummer
+                $z[] = [ $t( 'Mannschaft' ), $t( $st['mannschaft_nr'] ), $t( '' ), $t( in_array( $g, [ 'M', 'W' ], true ) ? $g : 'X' ),
                          $t( '0' ), $t( 'J' ), $t( $st['nr'] ), $t( self::zeit_dsv( $st['zeit'] ) ), $t( self::easyclub_staffel_jg( $st ) ) ];
                 continue;
             }

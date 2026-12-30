@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.45.0';
+const LSV07I_APP='9.46.0';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -7597,7 +7597,7 @@ function meldLaden(vorgabe){
     Meld.liste=(rg.data&&rg.data.wettkampfliste)||[];
     Meld.darfListe=!!(rg.data&&rg.data.darf_liste);
     Meld.bahn=(rg.data&&rg.data.bahn)||'';
-    Meld.stVorher=(rg.data&&rg.data.staffel_vorher)||{};   // 9.43.0: Staffeln anderer Mannschaften davor
+    Meld.stBelegt=(rg.data&&rg.data.staffel_belegt)||{};   // 9.46.0: Staffel-Nummern anderer Mannschaften
     // 9.39.0: Freigabe-Stand immer frisch vom Server
     if(rg.data&&rg.data.kopf){ Meld.kopf.freigegeben_am=rg.data.kopf.freigegeben_am||null; Meld.kopf.freigegeben_von_name=rg.data.kopf.freigegeben_von_name||''; }
     $('#meld-tab-speichern').toggle(meldDarfEdit());
@@ -7615,7 +7615,8 @@ function meldLaden(vorgabe){
           name:st?'':s.schwimmer_name, jahrgang:st?'':s.jahrgang,
           abschnitt:s.abschnitt, wettkampf_nr:s.wettkampf_nr, strecke:s.strecke,
           meldezeit:meldZeitAnz(s.meldezeit), attest_bis:st?'':(s.attest_bis||''),
-          aufstellung:st?meldAufLesen(s.aufstellung):undefined
+          aufstellung:st?meldAufLesen(s.aufstellung):undefined,
+          staffel_nr:st?(parseInt(s.staffel_nr,10)||0):undefined
         });
       });
     }
@@ -8205,14 +8206,24 @@ function meldStaffelAnz(sp){ var m=/^\s*(\d+)\s*[x×]/i.exec(String(sp&&sp.strec
 /* 9.43.0: Staffel-Nummer über alle Mannschaften des Wettkampfs — nur eine
    „1. Mannschaft“; Staffeln anderer Mannschaften, die in der Liste davor
    stehen, zählen mit. */
-function meldStaffelVorher(nr){ return parseInt((Meld.stVorher||{})[String(nr||'').replace(/\s+/g,'').toLowerCase()],10)||0; }
+/* 9.46.0: feste Nummern — gespeicherte Staffeln zeigen ihre Nummer, neue die
+   nächste freie (Nummern anderer Mannschaften im selben Wettkampf zählen
+   als belegt). Vergeben wird beim Speichern auf dem Server, genauso. */
+function meldStaffelNummern(nr){
+  var k=String(nr||'').replace(/\s+/g,'').toLowerCase(), belegt={}, out=[];
+  $.each((Meld.stBelegt||{})[k]||[],function(_,n){ belegt[parseInt(n,10)]=true; });
+  var teams=$.grep(Meld.zeilen||[],function(z){ return z.ist_staffel&&String(z.wettkampf_nr||'').replace(/\s+/g,'').toLowerCase()===k; });
+  $.each(teams,function(_,z){ var n=parseInt(z.staffel_nr,10)||0; if(n&&!belegt[n]){ belegt[n]=true; out.push(n); } else out.push(0); });
+  $.each(out,function(i,n){ if(n) return; var f=1; while(belegt[f]) f++; belegt[f]=true; out[i]=f; });
+  return out;
+}
 function meldStaffelTeams(c){ return $.grep(Meld.zeilen,function(z){ return z.ist_staffel&&z.c===c; }); }
 function meldStaffelHtml(c,darfEdit){
   var sp=(Meld.spalten||[])[c], n=meldStaffelAnz(sp), h='';
   $.each(meldStaffelTeams(c),function(k,z){
     var a=z.aufstellung||[], voll=$.grep(a,function(x){ return x>0; }).length;
     var namen=$.map(a,function(sid){ var s=sid?meldSchwimmer(sid):null; return s?esc(s.nachname||s.name):null; }).join(', ');
-    var nrM=meldStaffelVorher(sp&&sp.nr)+k+1;
+    var nrM=meldStaffelNummern(sp&&sp.nr)[k]||k+1;
     h+='<div class="meld-st-team"><span class="meld-st-nr">'+nrM+'.</span>'
       +'<input type="text" class="i-ctl meld-st-zeit" data-c="'+c+'" data-k="'+k+'" value="'+esc(z.meldezeit||'')+'" placeholder="Zeit" inputmode="decimal" maxlength="12"'+(darfEdit?'':' disabled')+' aria-label="Meldezeit '+nrM+'. Mannschaft" data-no-save>'
       +'<button type="button" class="i-btn i-btn-g i-btn-sm meld-st-auf" data-c="'+c+'" data-k="'+k+'"'+(darfEdit?'':' disabled')+' title="'+(namen?esc(namen.replace(/&amp;/g,'&')):'Aufstellung (freiwillig)')+'">Aufstellung '+voll+'/'+n+'</button>'
@@ -8439,7 +8450,10 @@ $('#meld-tab-speichern').on('click',function(){
   }).done(function(r){
     if(!r||!r.success){ toast((r&&r.data&&r.data.message)||'Fehler.','err'); return; }
     toast((r.data&&r.data.message)||'Meldung gespeichert.');
-    if(r.data&&r.data.staffel_vorher) Meld.stVorher=r.data.staffel_vorher;
+    if(r.data&&r.data.staffel_belegt) Meld.stBelegt=r.data.staffel_belegt;
+    // 9.46.0: vom Server vergebene Staffel-Nummern übernehmen (gleiche Reihenfolge)
+    var stSrv=$.grep((r.data&&r.data.starts)||[],function(s){ return parseInt(s.ist_staffel,10)===1; }), stTab=$.grep(Meld.zeilen,function(z){ return z.ist_staffel; });
+    if(stSrv.length===stTab.length) $.each(stTab,function(i,z){ z.staffel_nr=parseInt(stSrv[i].staffel_nr,10)||0; });
     Meld.stand=meldStandKey();
     if(Meld.nachSpeichernExport){ Meld.nachSpeichernExport=false; meldExportPopup(); }
     // Gespeicherter Stand: Hinweise auf Doppeltes und Abweichendes sind erledigt
@@ -8853,11 +8867,11 @@ function meldPdf(logo){
   $.each(Meld.zeilen,function(i,z){
     lfd++;
     var nr=String(z.wettkampf_nr||'');
-    if(z.ist_staffel) staffelNr[nr]=(staffelNr[nr]||meldStaffelVorher(nr))+1;
+    if(z.ist_staffel){ staffelNr[nr]=(staffelNr[nr]||0)+1; }
     var zeit=z.ist_staffel?(z.meldezeit||''):(z.meldezeit||meldBestzeit(meldSchwimmer(z.schwimmer_id),z.strecke));
     var stNamen=z.ist_staffel?$.map(z.aufstellung||[],function(sid){ var s=sid?meldSchwimmer(sid):null; return s?(s.nachname||s.name):null; }).join(', '):'';
     rows.push([String(lfd),
-         z.ist_staffel?staffelNr[nr]+'. Mannschaft'+(stNamen?' ('+stNamen+')':''):oder(z.name),
+         z.ist_staffel?(meldStaffelNummern(nr)[staffelNr[nr]-1]||staffelNr[nr])+'. Mannschaft'+(stNamen?' ('+stNamen+')':''):oder(z.name),
          z.ist_staffel?'–':oder(z.jahrgang),
          oder(z.abschnitt), oder(z.wettkampf_nr),
          oder(z.strecke?(strecken[z.strecke]||z.strecke):''),
