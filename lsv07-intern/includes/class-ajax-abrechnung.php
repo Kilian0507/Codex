@@ -418,6 +418,50 @@ class LSV07I_Ajax_Abrechnung {
         return $abr;
     }
 
+    /**
+     * 9.47.0: Summe der eigenen Abrechnung eines Quartals — für die
+     * Startseite. Dieselbe Rechnung wie beim Öffnen der Abrechnung: Ist sie
+     * noch offen, werden zuerst wie dort die neuen Anwesenheiten und
+     * Wettkampftage eingetragen und alte Fitness-/Triathlon-Abrechnungen
+     * übernommen. Angelegt wird hier nichts. Sonderabrechnungen zählen
+     * nicht mit, sie haben ihren eigenen Reiter.
+     *
+     * @return array{summe:float,anzahl:int,status:array<string,bool>,id:int}
+     */
+    public static function quartal_summe( $trainer_id, $quartal, $jahr ) {
+        global $wpdb;
+        $p   = $wpdb->prefix;
+        $out = [ 'summe' => 0.0, 'anzahl' => 0, 'status' => [], 'id' => 0 ];
+        $trainer_id = (int) $trainer_id;
+        if ( ! $trainer_id ) return $out;
+        $haupt = $wpdb->get_row( $wpdb->prepare(
+            "SELECT id, abr_status FROM {$p}lsv07i_abrechnung
+              WHERE trainer_id = %d AND bereich = 'schwimmen' AND quartal = %s AND jahr = %d
+              LIMIT 1", $trainer_id, $quartal, (int) $jahr ), ARRAY_A );
+        if ( $haupt && self::ist_bearbeitbar( $haupt['abr_status'] ) ) {
+            if ( class_exists( 'LSV07I_Sparte_Abrechnung' ) ) {
+                LSV07I_Sparte_Abrechnung::alte_uebernehmen( $trainer_id, $quartal, (int) $jahr, (int) $haupt['id'] );
+            }
+            self::prefill_trainingstage( (int) $haupt['id'], $trainer_id, $quartal, (int) $jahr );
+            self::prefill_wettkampf( (int) $haupt['id'], $trainer_id, $quartal, (int) $jahr );
+        }
+        if ( $haupt ) $out['id'] = (int) $haupt['id'];
+        $ids = $wpdb->get_col( $wpdb->prepare(
+            "SELECT id FROM {$p}lsv07i_abrechnung
+              WHERE trainer_id = %d AND quartal = %s AND jahr = %d
+                AND bereich IN ( 'schwimmen', 'triathlon', 'fitness' )
+           ORDER BY id", $trainer_id, $quartal, (int) $jahr ) );
+        foreach ( (array) $ids as $id ) {
+            $abr = self::load_abrechnung( (int) $id );
+            if ( ! $abr ) continue;
+            $out['summe'] += (float) $abr['gesamt'];
+            $out['status'][ (string) $abr['abr_status'] ] = true;
+            $out['anzahl']++;
+        }
+        $out['summe'] = round( $out['summe'], 2 );
+        return $out;
+    }
+
     // ── Abrechnung laden / erstellen ──────────────────────────────────────────
     /*
      * Zugang: 'trainer' -- also wer einen Trainer-Datensatz hat ODER das Recht

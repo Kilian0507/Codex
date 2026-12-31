@@ -4972,3 +4972,10 @@ body.lsv-support-an #lsv07i-body{padding-bottom:72px}
 #lsv07i-root .meld-st-team .i-btn{white-space:nowrap}
 #lsv07i-root .meld-st-nr{font-weight:600;min-width:16px}
 #lsv07i-root .meld-st-namen{flex-basis:100%;color:#6b6e85;font-size:11px;line-height:1.3}
+
+/* 9.47.0: Kacheln der Startseite führen zu ihrer Seite */
+.i-home-ziel{cursor:pointer;transition:box-shadow .15s ease,transform .15s ease}
+.i-home-ziel:hover{box-shadow:0 4px 14px rgba(15,23,42,.12)}
+.i-home-ziel:focus-visible{outline:2px solid var(--c-blue);outline-offset:2px}
+.i-home-ziel select{cursor:auto}
+@media (prefers-reduced-motion:reduce){.i-home-ziel{transition:none}}

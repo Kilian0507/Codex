@@ -3,7 +3,7 @@
 
 const S={mann:[],slots:[],trainer:[],schwimmer:[],abr:null,adminDone:false};
 // Version dieser app.js — der Server vergleicht sie (alte Datei im Browser-Cache erkennen)
-const LSV07I_APP='9.46.0';
+const LSV07I_APP='9.47.0';
 const WD=['','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 
 // ── Ladebalken ────────────────────────────────────────────────────
@@ -1119,7 +1119,62 @@ function homeLaden(){
   homeTop5();
   homeUebersicht();
   loadHomeWidgets();
+  homeZieleStellen();
 }
+
+/* ── 9.47.0: Kacheln der Startseite führen zu ihrer Seite ───────────
+   Letzte Trainings → Mannschaftsbuch, Beste Schwimmer → Bestzeiten,
+   Abrechnung → Meine Abrechnung (das Quartal der Kachel), Nächster
+   Wettkampf → Termine, Nächstes Training → Trainingspläne. Klickbar
+   wird eine Kachel nur, wenn es die Seite für diesen Nutzer gibt —
+   ohne Recht kein Zeiger und kein Sprung ins Leere. */
+var HOME_ZIELE={
+  'home-karte-training':{sw:'i-p-mb'},
+  'home-karte-top':     {sw:'i-p-bz'},
+  'home-info-wk':       {sw:'i-p-wk'},
+  'home-info-tr':       {sw:'i-p-tp'},
+  'home-info-abr':      {abr:'i-p-tr-abr'}
+};
+var HOME_ABR={quartal:'',jahr:0,vorhanden:false};
+function homeZielDa(z){
+  if(z.sw) return $('#i-sec-s .i-subtabs .i-tab[data-panel="'+z.sw+'"]').length>0;
+  if(z.abr) return $('#i-sec-abr').length>0
+    && (lsvAbrModus()==='link' || $('#i-sec-abr .i-tab[data-panel="'+z.abr+'"]').length>0);
+  return false;
+}
+function homeZieleStellen(){
+  $.each(HOME_ZIELE,function(id,z){
+    var $k=$('#'+id); if(!$k.length) return;
+    var da=homeZielDa(z);
+    $k.toggleClass('i-home-ziel',da);
+    if(da) $k.attr({role:'link',tabindex:'0'});
+    else $k.removeAttr('role tabindex');
+  });
+}
+function homeZielOeffnen(id){
+  var z=HOME_ZIELE[id]; if(!z||!homeZielDa(z)) return false;
+  if(z.sw) return swReiterOeffnen(z.sw);
+  lsvBereichZeigen('abr');
+  if(lsvAbrModus()==='link') return true;           // dort steht nur der Verweis
+  $('#i-sec-abr .i-tab[data-panel="'+z.abr+'"]').first().trigger('click');
+  if(HOME_ABR.quartal){
+    $('#tr-quartal').val(HOME_ABR.quartal);
+    if(HOME_ABR.jahr) $('#tr-jahr').val(HOME_ABR.jahr);
+    /* Nur eine vorhandene Abrechnung laden — angelegt wird erst, wenn
+       der Nutzer selbst auf „Laden / Erstellen" drückt. */
+    if(HOME_ABR.vorhanden) $('#tr-laden').trigger('click');
+  }
+  return true;
+}
+$(document).on('click','.i-home-ziel',function(e){
+  /* Bedienelemente in der Kachel (Mannschaftsauswahl) bleiben, was sie sind. */
+  if($(e.target).closest('select,input,button,a,label,textarea').length) return;
+  homeZielOeffnen(this.id);
+});
+$(document).on('keydown','.i-home-ziel',function(e){
+  if(e.target!==this) return;
+  if(e.which===13||e.which===32){ e.preventDefault(); homeZielOeffnen(this.id); }
+});
 
 /* ── Letzte 5 Trainings ─────────────────────────────────────────── */
 function homeTrainings(auswahl){
@@ -1257,6 +1312,7 @@ function homeUebersicht(){
 
     // Abrechnung
     var a=d.abrechnung||{};
+    HOME_ABR={quartal:a.quartal||'',jahr:parseInt(a.jahr,10)||0,vorhanden:!!a.vorhanden};
     $('#home-abr-quartal').text((a.quartal||'')+' '+(a.jahr||''));
     if(a.vorhanden){
       $('#home-abr-betrag').html(eur(a.summe));

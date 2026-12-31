@@ -598,37 +598,19 @@ class LSV07I_Ajax_Home {
         // haben — sonst wäre die Angabe irreführend.
         $quartal  = 'Q' . (int) ceil( (int) current_time( 'n' ) / 3 );
         $jahr     = (int) current_time( 'Y' );
-        $summe    = 0.0;
         $status   = '';
-        $anz_abr  = 0;
+        /* 9.47.0: Der Betrag kommt aus derselben Rechnung wie die Seite
+           „Abrechnung" (load_abrechnung) — mit Vorbereitung, Sonderzeilen
+           und festgeschriebenem Satz. Vorher rechnete die Kachel selbst,
+           suchte unter den Sparten-IDs statt unter der Trainer-ID und kam
+           so auf einen anderen Betrag. */
+        $q = LSV07I_Ajax_Abrechnung::quartal_summe( (int) LSV07I_Access::get_trainer_id(), $quartal, $jahr );
+        $summe      = $q['summe'];
+        $anz_abr    = $q['anzahl'];
+        $status_set = $q['status'];
         $tids = [
             'schwimmen' => (int) LSV07I_Access::get_trainer_id(),
-            'triathlon' => (int) LSV07I_Access::get_tri_trainer_id(),
-            'fitness'   => (int) LSV07I_Access::get_fit_trainer_id(),
         ];
-        $status_set = [];
-        foreach ( $tids as $bereich => $tid ) {
-            if ( ! $tid ) continue;
-            $abr = $wpdb->get_row( $wpdb->prepare(
-                "SELECT a.id, a.abr_status,
-                        COALESCE((SELECT SUM(t.stunden * sd.stundensatz)
-                                    FROM {$p}lsv07i_abr_trainingstage t
-                                    JOIN {$p}lsv07i_trainer_stammdaten sd ON sd.trainer_id = a.trainer_id
-                                   WHERE t.abrechnung_id = a.id AND t.manuell_geloescht = 0), 0)
-                      + COALESCE((SELECT SUM(betrag) FROM {$p}lsv07i_abr_wettkampf
-                                   WHERE abrechnung_id = a.id AND manuell_geloescht = 0), 0)
-                      + COALESCE((SELECT SUM(betrag) FROM {$p}lsv07i_abr_kilometer
-                                   WHERE abrechnung_id = a.id), 0) AS summe
-                   FROM {$p}lsv07i_abrechnung a
-                  WHERE a.trainer_id = %d AND a.bereich = %s
-                    AND a.quartal = %s AND a.jahr = %d
-               ORDER BY a.id DESC LIMIT 1",
-                $tid, $bereich, $quartal, $jahr ), ARRAY_A );
-            if ( ! $abr ) continue;
-            $summe += (float) $abr['summe'];
-            $status_set[ (string) $abr['abr_status'] ] = true;
-            $anz_abr++;
-        }
         if ( count( $status_set ) === 1 ) $status = (string) array_key_first( $status_set );
 
         // ── Nächster Wettkampf ────────────────────────────────────────────
